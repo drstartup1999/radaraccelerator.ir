@@ -1,0 +1,11 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalEnv": ["NODE_ENV", "DATABASE_URL", "API_URL", "OTP_DEV_FIXED_CODE"],
+  "tasks": {
+    "generate": { "cache": false },
+    "build": { "dependsOn": ["^build", "generate"], "outputs": ["dist/**", ".next/**", "!.next/cache/**"] },
+    "typecheck": { "dependsOn": ["^build", "generate"] },
+    "test": { "dependsOn": ["^build", "generate"] },
+    "dev": { "dependsOn": ["^build", "generate"], "cache": false, "persistent": true }
+  }
+}

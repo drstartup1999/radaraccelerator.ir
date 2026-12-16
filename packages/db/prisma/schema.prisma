@@ -1,0 +1,14 @@
+// RADAR data model. One file per module (see docs/architecture/module-map.md).
+// A module owns its tables; other modules read them only through that module's service.
+// Cross-module foreign keys exist for integrity only.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}

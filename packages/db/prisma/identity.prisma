@@ -1,0 +1,92 @@
+// Module: identity — users, sign-in, sessions, personal appearance settings.
+
+enum UserStatus {
+  active
+  inactive
+  archived
+}
+
+model User {
+  id        String     @id @default(uuid()) @db.Uuid
+  mobile    String     @unique
+  email     String?
+  fullName  String
+  status    UserStatus @default(active)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  preference       UserPreference?
+  sessions         Session[]
+  roles            RoleAssignment[]
+  permissionGrants AdminPermissionGrant[]
+  programStaff     ProgramStaff[]
+  companyMembers   CompanyMember[]
+  coachAssignments CoachAssignment[] @relation("coach")
+
+  @@map("users")
+}
+
+enum ThemePreference {
+  light
+  dark
+  system
+}
+
+enum Density {
+  comfortable
+  compact
+}
+
+enum FontSize {
+  normal
+  large
+}
+
+enum CalendarSystem {
+  jalali
+  gregorian
+}
+
+model UserPreference {
+  userId           String          @id @db.Uuid
+  theme            ThemePreference @default(system)
+  density          Density         @default(comfortable)
+  fontSize         FontSize        @default(normal)
+  sidebarCollapsed Boolean         @default(false)
+  calendar         CalendarSystem  @default(jalali)
+  updatedAt        DateTime        @updatedAt
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+model OtpChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  mobile     String
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  ip         String?
+  createdAt  DateTime  @default(now())
+
+  @@index([mobile, createdAt])
+  @@map("otp_challenges")
+}
+
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  /// SHA-256 of the opaque cookie token; the token itself is never stored.
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}

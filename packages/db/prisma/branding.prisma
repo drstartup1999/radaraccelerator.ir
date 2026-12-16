@@ -1,0 +1,12 @@
+// Module: branding — central brand tokens edited by Admin (Brand & Appearance settings).
+
+model BrandSetting {
+  /// Single row: "default"
+  id        String   @id @default("default")
+  /// BrandTokens (packages/contracts/src/branding.ts)
+  tokens    Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?  @db.Uuid
+
+  @@map("brand_settings")
+}

@@ -1,0 +1,22 @@
+{
+  "name": "radar",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:up": "docker compose up -d postgres",
+    "db:migrate": "pnpm --filter @radar/db migrate:dev",
+    "db:deploy": "pnpm --filter @radar/db migrate:deploy",
+    "db:seed": "pnpm --filter @radar/db seed",
+    "e2e": "pnpm --filter @radar/web e2e",
+    "gen": "node tools/gen-module/index.mjs"
+  },
+  "devDependencies": {
+    "turbo": "2.11.16",
+    "typescript": "6.0.3"
+  }
+}

@@ -1,0 +1,16 @@
+// Module: audit — append-only activity log. Never updated or deleted by application code.
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  at         DateTime @default(now())
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String?
+  entityId   String?
+  data       Json?
+  ip         String?
+
+  @@index([actorId, at])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}

@@ -1,0 +1,166 @@
+import 'reflect-metadata';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AppModule } from '../src/app.module.js';
+import { configureApp } from '../src/bootstrap.js';
+import { PrismaService } from '../src/core/prisma.service.js';
+
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgresql://radar:radar@localhost:5432/radar_test';
+process.env.OTP_DEV_FIXED_CODE = '11111';
+process.env.APP_ENV = 'test';
+process.env.WEB_ORIGIN = 'http://localhost:3000';
+
+let app: INestApplication;
+let prisma: PrismaService;
+
+beforeAll(async () => {
+  const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  app = configureApp(mod.createNestApplication());
+  await app.init();
+  prisma = app.get(PrismaService);
+});
+afterAll(async () => app?.close());
+
+const http = () => request(app.getHttpServer());
+
+async function clearOtp(mobile: string) {
+  await prisma.client.otpChallenge.deleteMany({ where: { mobile } });
+}
+
+async function signIn(mobile: string): Promise<string> {
+  await clearOtp(mobile);
+  await http().post('/auth/otp/request').send({ mobile }).expect(200);
+  const res = await http().post('/auth/otp/verify').send({ mobile, code: '11111' }).expect(200);
+  const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('radar_session='));
+  expect(cookie).toBeDefined();
+  expect(cookie).toMatch(/HttpOnly/);
+  return cookie!.split(';')[0]!;
+}
+
+describe('health & branding', () => {
+  it('is healthy', () => http().get('/health').expect(200, { status: 'ok' }));
+  it('serves brand tokens publicly', async () => {
+    const res = await http().get('/branding').expect(200);
+    expect(res.body.primary).toBe('#35BDD1');
+    expect(res.body.primaryText).toBe('#000000');
+  });
+});
+
+describe('sign-in with mobile + OTP', () => {
+  it('requires a session for private routes', () => http().get('/me').expect(401));
+
+  it('rejects an invalid mobile with a Persian field message', async () => {
+    const res = await http().post('/auth/otp/request').send({ mobile: '12' }).expect(400);
+    expect(res.body.fields.mobile).toContain('موبایل');
+  });
+
+  it('signs in with Persian digits and returns the user', async () => {
+    const mobile = '۰۹۰۰۰۰۰۰۰۰۲';
+    await clearOtp('09000000002');
+    await http().post('/auth/otp/request').send({ mobile }).expect(200);
+    const res = await http().post('/auth/otp/verify').send({ mobile, code: '۱۱۱۱۱' }).expect(200);
+    const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? [])[0]!.split(';')[0]!;
+    const me = await http().get('/me').set('Cookie', cookie).expect(200);
+    expect(me.body.mobile).toBe('09000000002');
+    expect(me.body.workspaces).toEqual(['company']);
+  });
+
+  it('enforces the resend interval', async () => {
+    await clearOtp('09000000011');
+    await http().post('/auth/otp/request').send({ mobile: '09000000011' }).expect(200);
+    await http().post('/auth/otp/request').send({ mobile: '09000000011' }).expect(429);
+  });
+
+  it('locks a code after 5 wrong attempts', async () => {
+    const mobile = '09000000012';
+    await clearOtp(mobile);
+    await http().post('/auth/otp/request').send({ mobile }).expect(200);
+    for (let i = 0; i < 5; i++) await http().post('/auth/otp/verify').send({ mobile, code: '22222' }).expect(401);
+    await http().post('/auth/otp/verify').send({ mobile, code: '11111' }).expect(401);
+  });
+
+  it('answers the same for unknown numbers (no account discovery)', async () => {
+    const mobile = '09129999999';
+    await clearOtp(mobile);
+    const res = await http().post('/auth/otp/request').send({ mobile }).expect(200);
+    expect(res.body).toEqual({ resendAfter: 60, expiresIn: 120 });
+    await http().post('/auth/otp/verify').send({ mobile, code: '11111' }).expect(401);
+  });
+
+  it('logs out and revokes the session', async () => {
+    const cookie = await signIn('09000000014');
+    await http().post('/auth/logout').set('Cookie', cookie).expect(200);
+    await http().get('/me').set('Cookie', cookie).expect(401);
+  });
+
+  it('refuses state-changing requests from a foreign origin', async () => {
+    await http().post('/auth/otp/request').set('Origin', 'https://evil.example').send({ mobile: '09000000001' }).expect(403);
+  });
+
+  it('records sign-ins in the audit log', async () => {
+    const cookie = await signIn('09000000013');
+    const me = await http().get('/me').set('Cookie', cookie).expect(200);
+    const n = await prisma.client.auditLog.count({ where: { actorId: me.body.id, action: 'user.signed_in' } });
+    expect(n).toBeGreaterThan(0);
+  });
+});
+
+describe('workspace navigation from the capability engine', () => {
+  const cases: [string, string, number][] = [
+    ['09000000001', 'company', 6],
+    ['09000000011', 'coach', 5],
+    ['09000000012', 'mentor', 4],
+    ['09000000013', 'mentor', 2],
+    ['09000000014', 'council', 3],
+    ['09000000021', 'admin', 8],
+    ['09000000022', 'admin', 3],
+  ];
+  it.each(cases)('%s in %s sees %i modules', async (mobile, ws, count) => {
+    const cookie = await signIn(mobile);
+    const res = await http().get(`/me/navigation?workspace=${ws}`).set('Cookie', cookie).expect(200);
+    expect(res.body.items).toHaveLength(count);
+  });
+
+  it('a company user cannot open the admin workspace by URL or API', async () => {
+    const cookie = await signIn('09000000003');
+    await http().get('/me/navigation?workspace=admin').set('Cookie', cookie).expect(403);
+    await http().get('/me/navigation?workspace=coach').set('Cookie', cookie).expect(403);
+  });
+
+  it('gates the Learning Center for a level-1 company with a CTA to the application', async () => {
+    const cookie = await signIn('09000000001');
+    const res = await http().get('/me/navigation?workspace=company').set('Cookie', cookie).expect(200);
+    expect(res.body.lifecycle).toBe('registered');
+    const learning = res.body.items.find((i: { key: string }) => i.key === 'company.learning');
+    expect(learning.state).toBe('preview');
+    expect(learning.gate.cta.href).toBe('/workspace/company/application');
+  });
+
+  it('graduated company sees archived modules', async () => {
+    const cookie = await signIn('09000000004');
+    const res = await http().get('/me/navigation?workspace=company').set('Cookie', cookie).expect(200);
+    expect(res.body.lifecycle).toBe('graduated');
+    expect(res.body.items.find((i: { key: string }) => i.key === 'company.tasks').state).toBe('archived');
+  });
+
+  it('respects feature flags per workspace', async () => {
+    await prisma.client.moduleActivation.create({ data: { moduleKey: 'calendar', workspace: 'coach', enabled: false } });
+    try {
+      const cookie = await signIn('09000000031');
+      const res = await http().get('/me/navigation?workspace=coach').set('Cookie', cookie).expect(200);
+      expect(res.body.items.map((i: { key: string }) => i.key)).not.toContain('coach.meetings');
+    } finally {
+      await prisma.client.moduleActivation.deleteMany({ where: { moduleKey: 'calendar' } });
+    }
+  });
+
+  it('saves personal appearance preferences', async () => {
+    const cookie = await signIn('09000000031');
+    await http().patch('/me/preferences').set('Cookie', cookie).send({ theme: 'dark', density: 'compact' }).expect(200);
+    const me = await http().get('/me').set('Cookie', cookie).expect(200);
+    expect(me.body.preferences).toMatchObject({ theme: 'dark', density: 'compact' });
+    await http().patch('/me/preferences').set('Cookie', cookie).send({ theme: 'purple' }).expect(400);
+  });
+});
