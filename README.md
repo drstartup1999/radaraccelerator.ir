@@ -4,7 +4,7 @@
 
 ## وضعیت
 
-در حال ساخت، فاز ۰ (پایه‌ها). وضعیت لحظه‌ای و قدم بعدی در [`docs/process/STATUS.md`](docs/process/STATUS.md) و برنامه‌ی کامل در [`docs/process/build-plan.md`](docs/process/build-plan.md).
+در حال ساخت، فاز ۰ (پایه‌ها). اجرای محلی: [`docs/development.md`](docs/development.md). وضعیت لحظه‌ای و قدم بعدی در [`docs/process/STATUS.md`](docs/process/STATUS.md) و برنامه‌ی کامل در [`docs/process/build-plan.md`](docs/process/build-plan.md).
 
 ## مستندات
 
@@ -16,7 +16,9 @@
 | [`docs/architecture/module-map.md`](docs/architecture/module-map.md) | نقشه‌ی ماژول‌ها و قرارداد افزودن ماژول جدید |
 | [`docs/architecture/erd.md`](docs/architecture/erd.md) | مدل داده |
 | [`docs/brand/`](docs/brand) | برندبوک و لوگو |
+| [`docs/deployment/gerdoo.md`](docs/deployment/gerdoo.md) | استقرار روی گردو کلاد |
+| [`docs/reviews/`](docs/reviews) | اسکرین‌شات‌های بازبینی هر نقطه |
 
-## تکنولوژی (پیشنهادی)
+## تکنولوژی
 
-Turborepo + pnpm · Next.js + React · Tailwind CSS + shadcn/ui · NestJS (مونولیت ماژولار) · PostgreSQL + Prisma · Redis + BullMQ · ذخیره‌ساز سازگار با S3 · فونت Vazirmatn
+Turborepo + pnpm · Next.js 16 + React 19 · Tailwind CSS 4 · NestJS 12 (مونولیت ماژولار) · PostgreSQL 16 + Prisma 7 · Redis + BullMQ (از فاز ۵) · ذخیره‌ساز سازگار با S3 · فونت Vazirmatn · میزبانی گردو کلاد
