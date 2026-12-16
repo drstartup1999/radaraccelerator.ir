@@ -19,5 +19,6 @@ export default defineConfig({
   projects: [
     { name: 'flows', testMatch: /flows\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'screenshots', testMatch: /screenshots\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'directions', testMatch: /directions\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
   ],
 });
