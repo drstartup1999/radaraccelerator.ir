@@ -1,0 +1,53 @@
+// Module: access — roles, admin permission profiles. Capability states are computed, not stored.
+
+enum Role {
+  company_member
+  coach
+  mentor
+  evaluator
+  council
+  admin
+  super_admin
+}
+
+enum ScopeType {
+  platform
+  program
+}
+
+model RoleAssignment {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  role      Role
+  scopeType ScopeType @default(platform)
+  scopeId   String?   @db.Uuid
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role, scopeType, scopeId])
+  @@map("role_assignments")
+}
+
+model PermissionProfile {
+  id          String                 @id @default(uuid()) @db.Uuid
+  key         String                 @unique
+  name        String
+  /// List of AdminPermission keys (packages/contracts/src/access.ts).
+  permissions String[]
+  createdAt   DateTime               @default(now())
+  grants      AdminPermissionGrant[]
+
+  @@map("permission_profiles")
+}
+
+model AdminPermissionGrant {
+  id        String            @id @default(uuid()) @db.Uuid
+  userId    String            @db.Uuid
+  profileId String            @db.Uuid
+  createdAt DateTime          @default(now())
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile   PermissionProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, profileId])
+  @@map("admin_permission_grants")
+}

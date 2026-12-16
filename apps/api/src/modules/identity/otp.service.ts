@@ -1,0 +1,76 @@
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { OTP_LENGTH, type RequestOtpResult } from '@radar/contracts';
+import { APP_CONFIG, type AppConfig } from '../../core/config.js';
+import { PrismaService } from '../../core/prisma.service.js';
+import { SmsSender } from './sms.adapter.js';
+
+export const OTP_TTL_SECONDS = 120;
+export const OTP_MAX_ATTEMPTS = 5;
+
+function hashCode(challengeId: string, code: string): string {
+  return createHash('sha256').update(`${challengeId}:${code}`).digest('hex');
+}
+
+@Injectable()
+export class OtpService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sms: SmsSender,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  /**
+   * Issues a code. The response is identical whether or not the number belongs to a user,
+   * so the endpoint cannot be used to discover who is registered.
+   */
+  async request(mobile: string, ip: string | null): Promise<RequestOtpResult> {
+    const db = this.prisma.client;
+    const now = Date.now();
+    const recent = await db.otpChallenge.findMany({
+      where: { mobile, createdAt: { gte: new Date(now - 3600_000) } },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    });
+    const last = recent[0];
+    if (last) {
+      const wait = this.config.otpResendSeconds - Math.floor((now - last.createdAt.getTime()) / 1000);
+      if (wait > 0) throw new HttpException({ message: `لطفاً ${wait} ثانیه‌ی دیگر دوباره تلاش کنید.`, retryAfter: wait }, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (recent.length >= this.config.otpMaxPerHour) {
+      throw new HttpException('تعداد درخواست کد بیش از حد مجاز است. یک ساعت دیگر تلاش کنید.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    const code = this.config.otpFixedCode ?? String(randomInt(0, 10 ** OTP_LENGTH)).padStart(OTP_LENGTH, '0');
+    const challenge = await db.otpChallenge.create({
+      data: { mobile, codeHash: 'pending', expiresAt: new Date(now + OTP_TTL_SECONDS * 1000), ip },
+    });
+    await db.otpChallenge.update({ where: { id: challenge.id }, data: { codeHash: hashCode(challenge.id, code) } });
+
+    const user = await db.user.findUnique({ where: { mobile }, select: { status: true } });
+    if (user?.status === 'active') await this.sms.sendOtp(mobile, code);
+
+    return { resendAfter: this.config.otpResendSeconds, expiresIn: OTP_TTL_SECONDS };
+  }
+
+  /** Verifies and consumes the latest live code for this number. Returns true on success. */
+  async verify(mobile: string, code: string): Promise<boolean> {
+    const db = this.prisma.client;
+    const challenge = await db.otpChallenge.findFirst({
+      where: { mobile, consumedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!challenge) throw new UnauthorizedException('کد منقضی شده است. کد جدید بگیرید.');
+    if (challenge.attempts >= OTP_MAX_ATTEMPTS) {
+      throw new UnauthorizedException('تعداد تلاش‌ها بیش از حد مجاز است. کد جدید بگیرید.');
+    }
+    const expected = Buffer.from(challenge.codeHash, 'hex');
+    const actual = Buffer.from(hashCode(challenge.id, code), 'hex');
+    const ok = expected.length === actual.length && timingSafeEqual(expected, actual);
+    await db.otpChallenge.update({
+      where: { id: challenge.id },
+      data: ok ? { consumedAt: new Date() } : { attempts: { increment: 1 } },
+    });
+    return ok;
+  }
+}

@@ -1,0 +1,23 @@
+import { defineConfig, devices } from '@playwright/test';
+
+/**
+ * End-to-end tests run against a running web (3000) + API (4000) with the seeded test accounts.
+ * PW_CHROME_PATH lets environments without Playwright's own browser download use a local Chrome.
+ */
+export default defineConfig({
+  testDir: './e2e',
+  fullyParallel: false,
+  workers: 1,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? 'github' : 'list',
+  use: {
+    baseURL: process.env.WEB_URL ?? 'http://localhost:3000',
+    locale: 'fa-IR',
+    timezoneId: 'Asia/Tehran',
+    launchOptions: process.env.PW_CHROME_PATH ? { executablePath: process.env.PW_CHROME_PATH } : {},
+  },
+  projects: [
+    { name: 'flows', testMatch: /flows\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'screenshots', testMatch: /screenshots\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+  ],
+});

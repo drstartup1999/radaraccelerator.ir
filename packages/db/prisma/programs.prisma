@@ -1,0 +1,48 @@
+// Module: programs — acceleration programs and their staff (each program = its own coaching space, D-06).
+
+enum ProgramStatus {
+  draft
+  upcoming
+  ongoing
+  completed
+  archived
+}
+
+enum StaffRole {
+  coach
+  mentor
+  evaluator
+  council
+  admin
+}
+
+model Program {
+  id          String        @id @default(uuid()) @db.Uuid
+  title       String
+  status      ProgramStatus @default(draft)
+  startsOn    DateTime?     @db.Date
+  endsOn      DateTime?     @db.Date
+  applyFrom   DateTime?
+  applyUntil  DateTime?
+  capacity    Int?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  staff       ProgramStaff[]
+  enrollments Enrollment[]
+  activations ModuleActivation[]
+
+  @@map("programs")
+}
+
+model ProgramStaff {
+  id        String    @id @default(uuid()) @db.Uuid
+  programId String    @db.Uuid
+  userId    String    @db.Uuid
+  staffRole StaffRole
+  createdAt DateTime  @default(now())
+  program   Program   @relation(fields: [programId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([programId, userId, staffRole])
+  @@map("program_staff")
+}

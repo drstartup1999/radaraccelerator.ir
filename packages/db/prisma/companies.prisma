@@ -1,0 +1,100 @@
+// Module: companies — companies, team members, enrollments (lifecycle lives here, D-03/P-03), coach tags (D-05).
+
+enum MemberRole {
+  owner
+  member
+}
+
+enum InviteStatus {
+  invited
+  active
+  removed
+}
+
+enum LifecycleLevel {
+  registered
+  applicant
+  accepted
+}
+
+enum LifecycleSubStatus {
+  active
+  graduated
+  rejected
+  withdrawn
+}
+
+model Company {
+  id          String          @id @default(uuid()) @db.Uuid
+  name        String
+  nationalId  String?         @unique
+  sector      String?
+  profile     Json            @default("{}")
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  members     CompanyMember[]
+  enrollments Enrollment[]
+
+  @@map("companies")
+}
+
+model CompanyMember {
+  id           String       @id @default(uuid()) @db.Uuid
+  companyId    String       @db.Uuid
+  userId       String       @db.Uuid
+  memberRole   MemberRole   @default(member)
+  inviteStatus InviteStatus @default(active)
+  createdAt    DateTime     @default(now())
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, userId])
+  @@map("company_members")
+}
+
+model Enrollment {
+  id          String             @id @default(uuid()) @db.Uuid
+  companyId   String             @db.Uuid
+  programId   String             @db.Uuid
+  level       LifecycleLevel     @default(registered)
+  subStatus   LifecycleSubStatus @default(active)
+  graduatedAt DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  company     Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  program     Program            @relation(fields: [programId], references: [id], onDelete: Restrict)
+  history     LifecycleHistory[]
+  coaches     CoachAssignment[]
+
+  @@unique([companyId, programId])
+  @@map("enrollments")
+}
+
+model LifecycleHistory {
+  id           String     @id @default(uuid()) @db.Uuid
+  enrollmentId String     @db.Uuid
+  fromState    String?
+  toState      String
+  actorId      String?    @db.Uuid
+  reason       String?
+  at           DateTime   @default(now())
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@index([enrollmentId, at])
+  @@map("lifecycle_history")
+}
+
+model CoachAssignment {
+  id           String     @id @default(uuid()) @db.Uuid
+  enrollmentId String     @db.Uuid
+  coachUserId  String     @db.Uuid
+  assignedById String?    @db.Uuid
+  fromAt       DateTime   @default(now())
+  untilAt      DateTime?
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  coach        User       @relation("coach", fields: [coachUserId], references: [id], onDelete: Cascade)
+
+  @@index([enrollmentId])
+  @@index([coachUserId])
+  @@map("coach_assignments")
+}

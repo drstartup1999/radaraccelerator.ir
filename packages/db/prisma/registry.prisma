@@ -1,0 +1,23 @@
+// Module: registry — feature flags per workspace / program. Missing row = module default.
+
+enum WorkspaceKey {
+  company
+  coach
+  mentor
+  council
+  admin
+}
+
+model ModuleActivation {
+  id        String       @id @default(uuid()) @db.Uuid
+  moduleKey String
+  workspace WorkspaceKey
+  /// null = platform-wide
+  programId String?      @db.Uuid
+  enabled   Boolean
+  updatedAt DateTime     @updatedAt
+  program   Program?     @relation(fields: [programId], references: [id], onDelete: Cascade)
+
+  @@unique([moduleKey, workspace, programId])
+  @@map("module_activations")
+}

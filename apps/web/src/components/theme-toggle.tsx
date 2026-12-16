@@ -1,0 +1,47 @@
+'use client';
+
+import { cn } from '@radar/ui';
+import { Monitor, Moon, Sun } from 'lucide-react';
+import { useState } from 'react';
+import { api } from '@/lib/client-api';
+
+type Theme = 'light' | 'dark' | 'system';
+const OPTIONS: { value: Theme; label: string; Icon: typeof Sun }[] = [
+  { value: 'light', label: 'روشن', Icon: Sun },
+  { value: 'dark', label: 'تیره', Icon: Moon },
+  { value: 'system', label: 'سیستم', Icon: Monitor },
+];
+
+/** Applies instantly; saved to the account when signed in, otherwise to a cookie. */
+export function ThemeToggle({ initial, signedIn }: { initial: Theme; signedIn: boolean }) {
+  const [theme, setTheme] = useState<Theme>(initial);
+
+  function choose(value: Theme) {
+    setTheme(value);
+    document.documentElement.dataset.theme = value;
+    document.cookie = `radar_theme=${value}; path=/; max-age=31536000; samesite=lax`;
+    if (signedIn) void api('/me/preferences', { method: 'PATCH', body: { theme: value } }).catch(() => undefined);
+  }
+
+  return (
+    <div role="radiogroup" aria-label="تم" className="inline-flex rounded-control border border-border bg-surface-2 p-0.5">
+      {OPTIONS.map(({ value, label, Icon }) => (
+        <button
+          key={value}
+          type="button"
+          role="radio"
+          aria-checked={theme === value}
+          title={label}
+          onClick={() => choose(value)}
+          className={cn(
+            'grid size-8 place-items-center rounded-[8px] text-muted transition-colors',
+            theme === value && 'bg-surface text-text-strong shadow-card',
+          )}
+        >
+          <Icon className="size-4" aria-hidden />
+          <span className="sr-only">{label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

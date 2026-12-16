@@ -1,0 +1,42 @@
+import { cva, type VariantProps } from 'class-variance-authority';
+import type { ButtonHTMLAttributes } from 'react';
+import { cn } from './cn';
+
+export const buttonVariants = cva(
+  'inline-flex items-center justify-center gap-2 rounded-control font-medium whitespace-nowrap transition-[background-color,border-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-[18px] [&_svg]:shrink-0',
+  {
+    variants: {
+      variant: {
+        primary: 'bg-primary text-on-primary hover:bg-[color-mix(in_oklab,var(--color-primary)_88%,black)]',
+        secondary: 'border border-border-strong bg-surface text-text hover:bg-surface-2',
+        ghost: 'text-text hover:bg-surface-2',
+        destructive: 'bg-danger text-white hover:bg-[color-mix(in_oklab,var(--color-danger)_88%,black)]',
+        link: 'text-link underline-offset-4 hover:underline px-0 h-auto',
+      },
+      size: {
+        md: 'h-[var(--control-h)] px-5 text-[15px]',
+        sm: 'h-9 px-3 text-sm',
+        icon: 'size-10',
+      },
+    },
+    defaultVariants: { variant: 'primary', size: 'md' },
+  },
+);
+
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
+  loading?: boolean;
+}
+
+export function Button({ className, variant, size, loading, disabled, children, ...props }: ButtonProps) {
+  return (
+    <button
+      className={cn(buttonVariants({ variant, size }), className)}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      {...props}
+    >
+      {loading ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden /> : null}
+      {children}
+    </button>
+  );
+}
