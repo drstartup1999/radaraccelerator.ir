@@ -3,6 +3,9 @@
 ## Product
 RADAR is a Persian (RTL) export-acceleration platform: public website + Company, Coach, Mentor/Evaluator, Strategic Council and Admin workspaces on one backend. It is a FINAL product, not an MVP: every page ships complete (loading, empty, error, locked states; mobile; light/dark) or not at all.
 
+## Start here (every session)
+Read `docs/process/STATUS.md` first: it says where the build is, what is waiting on hamed, and the exact next step. Then `docs/process/README.md` for the rest of the process files.
+
 ## Sources of truth (in priority order)
 1. `docs/decisions.md` — approved decisions override the specs.
 2. `docs/specs/` — the original requirements, verbatim. Never edit requirement text; record changes in decisions.md.
@@ -27,3 +30,4 @@ RADAR is a Persian (RTL) export-acceleration platform: public website + Company,
 ## Workflow
 - Build one review checkpoint at a time (see the build plan). Each checkpoint ends with a PR, a staging preview and screenshots; merge only after hamed approves.
 - Keep PRs small and focused on one checkpoint.
+- **After every step, record it in GitHub (D-09).** In the same branch/PR: update `docs/process/STATUS.md` (current state + next step), add a dated entry to `docs/process/progress-log.md`, add hamed's new requests verbatim to `docs/process/conversation-requests.md`, new decisions to `docs/decisions.md`, and update `build-plan.md` / `inputs-needed.md` when they change. Nothing important may live only in chat or memory.
