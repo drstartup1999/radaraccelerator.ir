@@ -1,0 +1,112 @@
+import { expect, test } from '@playwright/test';
+import { ACCOUNTS, signIn, TEST_CODE } from './helpers';
+
+test('visitor is sent to login when opening a workspace', async ({ page }) => {
+  await page.goto('/admin/finance');
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin%2Ffinance/);
+});
+
+test('sign-in through the UI with Persian digits lands in the company workspace', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('شماره‌ی موبایل').fill('۰۹۰۰۰۰۰۰۰۰۱');
+  await page.getByRole('button', { name: 'دریافت کد ورود' }).click();
+  await expect(page.getByRole('heading', { name: 'کد ورود را وارد کنید' })).toBeVisible();
+  await page.getByLabel('کد ورود').fill(TEST_CODE); // auto-submits at 5 digits
+  await expect(page).toHaveURL(/\/workspace\/dashboard$/);
+  await expect(page.getByRole('heading', { name: 'کاربر آزمایشی شرکت سطح ۱' })).toBeVisible();
+});
+
+test('invalid mobile shows an inline error', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('شماره‌ی موبایل').fill('123');
+  await page.getByRole('button', { name: 'دریافت کد ورود' }).click();
+  await expect(page.locator('#login-error')).toContainText('شماره‌ی موبایل معتبر نیست');
+});
+
+test('wrong code shows an error and keeps the user on the code step', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('شماره‌ی موبایل').fill(ACCOUNTS.companyL2);
+  await page.getByRole('button', { name: 'دریافت کد ورود' }).click();
+  await page.getByLabel('کد ورود').fill('99999');
+  await expect(page.locator('#login-error')).toContainText('درست نیست');
+});
+
+const LANDING: [keyof typeof ACCOUNTS, RegExp, number][] = [
+  ['companyL3', /\/workspace\/dashboard$/, 6],
+  ['coach', /\/coach$/, 5],
+  ['mentor', /\/mentor$/, 4],
+  ['evaluator', /\/mentor$/, 2],
+  ['council', /\/council$/, 3],
+  ['superAdmin', /\/admin$/, 8],
+  ['financeAdmin', /\/admin$/, 3],
+];
+for (const [who, url, count] of LANDING) {
+  test(`${who} lands in its workspace with ${count} menu items`, async ({ page }) => {
+    await signIn(page, ACCOUNTS[who]);
+    await page.goto('/login');
+    await expect(page).toHaveURL(url);
+    await expect(page.getByRole('navigation', { name: 'منوی اصلی' }).getByRole('link')).toHaveCount(count);
+  });
+}
+
+test('a company user cannot open the admin workspace by URL', async ({ page }) => {
+  await signIn(page, ACCOUNTS.companyL3);
+  await page.goto('/admin/users');
+  await expect(page).toHaveURL(/\/workspace(\/dashboard)?$/);
+});
+
+test('level-1 company sees a gated Learning Center with a CTA to the application', async ({ page }) => {
+  await signIn(page, ACCOUNTS.companyL1);
+  await page.goto('/workspace/program');
+  await expect(page.getByRole('heading', { name: 'برنامه و آموزش' })).toBeVisible();
+  await expect(page.getByText('پیش‌نمایش').first()).toBeVisible();
+  const cta = page.getByRole('link', { name: 'تکمیل درخواست پذیرش' });
+  await expect(cta).toHaveAttribute('href', '/workspace/company/application');
+});
+
+test('graduated company sees archived modules as read-only', async ({ page }) => {
+  await signIn(page, ACCOUNTS.companyGraduated);
+  await page.goto('/workspace/tasks');
+  await expect(page.getByRole('main').getByText('بایگانی، فقط مشاهده')).toBeVisible();
+});
+
+test('a user with two roles can switch workspace', async ({ page }) => {
+  await signIn(page, ACCOUNTS.coachMentor);
+  await page.goto('/coach');
+  await page.getByRole('button', { name: /کوچ و منتور آزمایشی/ }).click();
+  await page.getByRole('menuitem', { name: 'فضای کاری منتور و ارزیاب' }).click();
+  await expect(page).toHaveURL(/\/mentor$/);
+});
+
+test('theme choice is saved to the account', async ({ page }) => {
+  await signIn(page, ACCOUNTS.coach);
+  await page.goto('/coach');
+  await page.getByRole('radio', { name: 'تیره' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('radio', { name: 'سیستم' }).click();
+  await page.waitForTimeout(400);
+});
+
+test('mobile: the menu opens as a drawer', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, ACCOUNTS.superAdmin);
+  await page.goto('/admin');
+  await page.getByRole('button', { name: 'باز کردن منو' }).click();
+  const drawer = page.getByRole('dialog', { name: 'منو' });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole('link', { name: 'مالی و پرداخت‌ها' }).click();
+  await expect(page).toHaveURL(/\/admin\/finance$/);
+});
+
+test('logout ends the session', async ({ page }) => {
+  await signIn(page, ACCOUNTS.council);
+  await page.goto('/council');
+  await page.getByRole('button', { name: /عضو آزمایشی شورای راهبردی/ }).click();
+  await page.getByRole('menuitem', { name: 'خروج از حساب' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await page.goto('/council');
+  await expect(page).toHaveURL(/\/login/);
+});

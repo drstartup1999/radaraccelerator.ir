@@ -9,6 +9,8 @@ export interface AppConfig {
   otpFixedCode: string | null;
   cookieSecure: boolean;
   sessionDays: number;
+  otpResendSeconds: number;
+  otpMaxPerHour: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -27,6 +29,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     otpFixedCode,
     cookieSecure: nodeEnv === 'production' || nodeEnv === 'staging',
     sessionDays: Number(env.SESSION_DAYS ?? 30),
+    // Relaxed only for automated browser tests; production keeps the defaults.
+    otpResendSeconds: nodeEnv === 'production' ? 60 : Number(env.OTP_RESEND_SECONDS ?? 60),
+    otpMaxPerHour: nodeEnv === 'production' ? 5 : Number(env.OTP_MAX_PER_HOUR ?? 5),
   };
 }
 

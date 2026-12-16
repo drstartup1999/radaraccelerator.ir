@@ -6,8 +6,6 @@ import { PrismaService } from '../../core/prisma.service.js';
 import { SmsSender } from './sms.adapter.js';
 
 export const OTP_TTL_SECONDS = 120;
-export const OTP_RESEND_SECONDS = 60;
-export const OTP_MAX_PER_HOUR = 5;
 export const OTP_MAX_ATTEMPTS = 5;
 
 function hashCode(challengeId: string, code: string): string {
@@ -36,10 +34,10 @@ export class OtpService {
     });
     const last = recent[0];
     if (last) {
-      const wait = OTP_RESEND_SECONDS - Math.floor((now - last.createdAt.getTime()) / 1000);
+      const wait = this.config.otpResendSeconds - Math.floor((now - last.createdAt.getTime()) / 1000);
       if (wait > 0) throw new HttpException({ message: `لطفاً ${wait} ثانیه‌ی دیگر دوباره تلاش کنید.`, retryAfter: wait }, HttpStatus.TOO_MANY_REQUESTS);
     }
-    if (recent.length >= OTP_MAX_PER_HOUR) {
+    if (recent.length >= this.config.otpMaxPerHour) {
       throw new HttpException('تعداد درخواست کد بیش از حد مجاز است. یک ساعت دیگر تلاش کنید.', HttpStatus.TOO_MANY_REQUESTS);
     }
 
@@ -52,7 +50,7 @@ export class OtpService {
     const user = await db.user.findUnique({ where: { mobile }, select: { status: true } });
     if (user?.status === 'active') await this.sms.sendOtp(mobile, code);
 
-    return { resendAfter: OTP_RESEND_SECONDS, expiresIn: OTP_TTL_SECONDS };
+    return { resendAfter: this.config.otpResendSeconds, expiresIn: OTP_TTL_SECONDS };
   }
 
   /** Verifies and consumes the latest live code for this number. Returns true on success. */
