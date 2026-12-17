@@ -26,6 +26,7 @@ export default defineConfig({
     { name: 'auth', testMatch: /auth\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'admin-users', testMatch: /admin-users\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'admin-programs', testMatch: /admin-programs\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'admin-templates', testMatch: /admin-templates\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'public-pages', testMatch: /public-pages\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
   ],
 });

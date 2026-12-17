@@ -1,0 +1,54 @@
+// Module: forms — form & assessment builder (Admin §4.5) and reusable templates (§10.5).
+// A template has an editable draft; publishing freezes it as a numbered, immutable version that activities,
+// submissions and evaluations reference, so later edits never change history.
+
+enum FormPurpose {
+  application
+  cv_review
+  interview
+  language
+  business_knowledge
+  council
+  company_report
+  staff_evaluation
+  project_evaluation
+  course_assessment
+  other
+}
+
+enum FormTemplateStatus {
+  active
+  archived
+}
+
+model FormTemplate {
+  id          String             @id @default(uuid()) @db.Uuid
+  name        String
+  purpose     FormPurpose
+  description String?
+  status      FormTemplateStatus @default(active)
+  /// Editable draft, validated by formDefinitionSchema (packages/contracts/src/forms.ts).
+  draft       Json
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  versions    FormVersion[]
+
+  @@index([status, purpose])
+  @@map("form_templates")
+}
+
+model FormVersion {
+  id            String       @id @default(uuid()) @db.Uuid
+  templateId    String       @db.Uuid
+  number        Int
+  /// Frozen copy of the draft at publish time. Never updated.
+  definition    Json
+  note          String?
+  publishedAt   DateTime     @default(now())
+  /// User id (identity module); kept as a plain id so the module stays self-contained.
+  publishedById String?      @db.Uuid
+  template      FormTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+
+  @@unique([templateId, number])
+  @@map("form_versions")
+}

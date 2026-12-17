@@ -9,3 +9,4 @@ export * from './pages.js';
 export * from './admin-users.js';
 export * from './jalali.js';
 export * from './admin-programs.js';
+export * from './forms.js';
