@@ -3,7 +3,7 @@ import { StatePanel } from '@radar/ui';
 import { ArrowLeft, CalendarClock, CloudOff } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { PageHero } from '@/components/site/programs/page-hero';
+import { PageHero } from '@/components/site/page-hero';
 import { ProgramCards } from '@/components/site/programs/program-cards';
 import { programDay, programHref } from '@/components/site/programs/program-format';
 import { formatNumber } from '@/lib/format';

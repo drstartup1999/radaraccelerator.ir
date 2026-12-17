@@ -3,9 +3,11 @@ import { buttonVariants, Card, ChevronField, ChevronMark, cn } from '@radar/ui';
 import { ArrowLeft, ChevronDown } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { CtaBand } from '@/components/site/cta-band';
 import { OfferingIconView } from '@/components/site/home/offering-icon';
 import { ProgramCards } from '@/components/site/programs/program-cards';
 import { getBranding, getHomeContent, getPublicPrograms } from '@/lib/server-api';
+import { jsonLd } from '@/lib/page-metadata';
 import { siteUrl } from '@/lib/site-url';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -138,23 +140,7 @@ function Faq({ content, faq }: { content: HomeContent; faq: { id: string; questi
 }
 
 function Closing({ content }: { content: HomeContent }) {
-  const { closing } = content;
-  return (
-    <section aria-labelledby="closing-title" className="mx-auto max-w-[1200px] px-5 pt-20 md:px-8 md:pt-24">
-      <div className="relative overflow-hidden rounded-hero bg-primary-soft px-6 py-12 md:px-12 md:py-14">
-        <ChevronField className="pointer-events-none absolute -end-12 -top-8 w-[380px] text-primary opacity-40" />
-        <div className="relative flex flex-col items-start gap-6 md:flex-row md:items-center md:justify-between">
-          <div className="max-w-[52ch]">
-            <h2 id="closing-title" className="text-[26px] font-black md:text-[32px]">{closing.title}</h2>
-            <p className="mt-3 leading-8 text-muted">{closing.text}</p>
-          </div>
-          <Link href={closing.cta.href} className={cn(buttonVariants({ size: 'lg' }), 'shrink-0')}>
-            {closing.cta.label} <ArrowLeft aria-hidden />
-          </Link>
-        </div>
-      </div>
-    </section>
-  );
+  return <CtaBand id="closing-title" title={content.closing.title} text={content.closing.text} cta={content.closing.cta} />;
 }
 
 /** Only facts we actually have (brand name and tagline from brand settings); no invented addresses or numbers. */
@@ -167,5 +153,5 @@ function StructuredData({ name, tagline }: { name: string; tagline: string | nul
     ...(tagline ? { description: tagline } : {}),
     ...(url ? { url } : {}),
   };
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, '\\u003c') }} />;
+  return <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(data)} />;
 }

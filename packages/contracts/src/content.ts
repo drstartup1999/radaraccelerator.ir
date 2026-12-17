@@ -8,10 +8,10 @@ import { z } from 'zod';
 export const OFFERING_ICONS = ['graduation-cap', 'users', 'handshake', 'network', 'file-text', 'globe'] as const;
 export type OfferingIcon = (typeof OFFERING_ICONS)[number];
 
-const text = (max: number) => z.string().trim().min(1, 'این فیلد را پر کنید.').max(max, `حداکثر ${max} کاراکتر.`);
+export const text = (max: number) => z.string().trim().min(1, 'این فیلد را پر کنید.').max(max, `حداکثر ${max} کاراکتر.`);
 /** Internal paths only ("/programs") or https links; no javascript: or protocol-relative URLs. */
-const href = z.string().trim().regex(/^(\/(?!\/)[^\s]*|https:\/\/[^\s]+)$/, 'پیوند باید با / یا https:// شروع شود.');
-const cta = z.object({ label: text(40), href });
+export const href = z.string().trim().regex(/^(\/(?!\/)[^\s]*|https:\/\/[^\s]+)$/, 'پیوند باید با / یا https:// شروع شود.');
+export const cta = z.object({ label: text(40), href });
 
 export const homeContentSchema = z.object({
   seo: z.object({ title: text(70), description: text(170) }),
@@ -28,6 +28,8 @@ export interface FaqItem {
   id: string;
   question: string;
   answer: string;
+  /** Group heading on the FAQ page; null = general. */
+  category?: string | null;
 }
 
 
@@ -37,7 +39,7 @@ export interface HomePayload {
   version: number;
 }
 
-const P = '[جای‌گذار]';
+export const P = '[جای‌گذار]';
 /** Served when Admin has not saved home content yet (also in production). */
 export const DEFAULT_HOME_CONTENT: HomeContent = {
   seo: { title: 'رادار، شتابدهنده آنلاین صادرات', description: `${P} توضیح کوتاه رادار برای موتورهای جست‌وجو، از بخش محتوا.` },

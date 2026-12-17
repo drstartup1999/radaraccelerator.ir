@@ -1,5 +1,5 @@
 import 'server-only';
-import { DEFAULT_HOME_CONTENT, type BrandTokens, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
+import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 
@@ -75,6 +75,43 @@ export async function getPublicPrograms(scope: 'current' | 'all' = 'current'): P
 export async function getPublicProgram(path: string): Promise<PublicProgramDetail | null> {
   try {
     return await apiGet<PublicProgramDetail>(`/programs/public/${encodeURIComponent(path)}`);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+/** A page block (about, services, contact, site). Falls back to the placeholder copy so the site never breaks. */
+export async function getPageBlock<K extends PageBlockKey>(key: K): Promise<PageBlockContent<K>> {
+  try {
+    return (await apiGet<{ content: PageBlockContent<K> }>(`/content/${key}`)).content;
+  } catch (e) {
+    unstable_rethrow(e);
+    console.error(`content block "${key}" unavailable, using defaults`, e);
+    return DEFAULT_PAGE_BLOCKS[key];
+  }
+}
+
+/** `null` = the API could not be reached (pages show an error state, not an empty one). */
+async function orNull<T>(what: string, run: () => Promise<T>): Promise<T | null> {
+  try {
+    return await run();
+  } catch (e) {
+    unstable_rethrow(e);
+    console.error(`${what} unavailable`, e);
+    return null;
+  }
+}
+
+export const getFaq = () => orNull('faq', () => apiGet<FaqItem[]>('/faq'));
+export const getResources = (kind: ResourceKind | null) => orNull('resources', () => apiGet<PublicResource[]>(`/resources${kind ? `?kind=${kind}` : ''}`));
+export const getArticles = (type: ArticleType | null, page: number) =>
+  orNull('articles', () => apiGet<ArticlePage>(`/articles?page=${page}${type ? `&type=${type}` : ''}`));
+
+/** One article; `null` when it does not exist or is not published. Other failures go to the error page. */
+export async function getArticle(slug: string): Promise<ArticleDetail | null> {
+  try {
+    return await apiGet<ArticleDetail>(`/articles/${encodeURIComponent(slug)}`);
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null;
     throw e;

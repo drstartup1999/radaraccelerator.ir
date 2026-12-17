@@ -41,3 +41,57 @@ model FaqItem {
   @@index([published, sortOrder])
   @@map("faq_items")
 }
+
+enum ArticleType {
+  news
+  blog
+}
+
+enum PublishStatus {
+  draft
+  published
+}
+
+/// News & Blog. Edited in Admin › Website & Content (3.5); body is plain text with light markup
+/// (blank line = paragraph, "## " heading, "- " list item), rendered without HTML.
+model Article {
+  id          String        @id @default(uuid()) @db.Uuid
+  slug        String        @unique
+  type        ArticleType
+  title       String
+  excerpt     String
+  body        String
+  status      PublishStatus @default(draft)
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  updatedBy   String?       @db.Uuid
+
+  @@index([status, type, publishedAt])
+  @@map("articles")
+}
+
+enum ResourceKind {
+  guide
+  article
+  video
+  file
+  link
+}
+
+/// Public resources (Resources & Content). href is an internal path or https link; files arrive with the files module.
+model PublicResource {
+  id          String        @id @default(uuid()) @db.Uuid
+  title       String
+  summary     String
+  kind        ResourceKind
+  href        String
+  status      PublishStatus @default(draft)
+  sortOrder   Int           @default(0)
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status, sortOrder])
+  @@map("public_resources")
+}

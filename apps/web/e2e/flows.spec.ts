@@ -176,3 +176,55 @@ test.describe('public programs', () => {
     await expect(page).toHaveURL(/\/programs$/);
   });
 });
+
+test.describe('public content pages', () => {
+  test('every page in the site menu opens with its own heading', async ({ page }) => {
+    await page.goto('/');
+    const labels = ['درباره ما', 'برنامه‌ها', 'خدمات', 'منابع و محتوا', 'اخبار و بلاگ', 'سؤالات متداول', 'تماس با ما'];
+    for (const label of labels) {
+      await page.getByRole('navigation', { name: 'منوی سایت' }).getByRole('link', { name: label, exact: true }).click();
+      await expect(page.getByRole('link', { name: label, exact: true }).first()).toHaveAttribute('aria-current', 'page');
+      await expect(page.locator('main h1')).toBeVisible();
+    }
+  });
+
+  test('news filter, article page and related posts', async ({ page }) => {
+    await page.goto('/news');
+    await page.getByRole('navigation', { name: 'نوع مطلب' }).getByRole('link', { name: 'بلاگ' }).click();
+    await expect(page).toHaveURL(/\/news\?type=blog$/);
+    const list = page.getByRole('list', { name: 'مطالب' });
+    await expect(list.getByRole('listitem')).not.toHaveCount(0);
+    await expect(list.getByText('خبر', { exact: true })).toHaveCount(0);
+    await list.getByRole('link').first().click();
+    await expect(page).toHaveURL(/\/news\/test-blog-/);
+    await expect(page.getByRole('heading', { name: 'یادداشت‌های دیگر' })).toBeVisible();
+    const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!);
+    expect(ld['@type']).toBe('BlogPosting');
+    expect((await page.goto('/news/test-draft'))?.status()).toBe(404);
+  });
+
+  test('FAQ search narrows the list and says when nothing matches', async ({ page }) => {
+    await page.goto('/faq');
+    const all = await page.locator('details').count();
+    await page.getByRole('searchbox', { name: 'جست‌وجو در سؤالات' }).fill('پیامکی');
+    await expect(page.locator('details')).toHaveCount(1);
+    expect(all).toBeGreaterThan(1);
+    await page.getByRole('searchbox', { name: 'جست‌وجو در سؤالات' }).fill('واژه‌ای که نیست');
+    await expect(page.getByText(/سؤالی با «واژه‌ای که نیست» پیدا نشد/)).toBeVisible();
+    await page.getByRole('button', { name: 'پاک کردن جست‌وجو' }).click();
+    await expect(page.locator('details')).toHaveCount(all);
+  });
+
+  test('contact page never shows invented contact details', async ({ page }) => {
+    await page.goto('/contact');
+    await expect(page.getByText('[جای‌گذار] از تنظیمات سایت وارد می‌شود.')).toHaveCount(4);
+    await expect(page.locator('a[href^="tel:"], a[href^="mailto:"]')).toHaveCount(0);
+  });
+
+  test('resources can be filtered by kind', async ({ page }) => {
+    await page.goto('/resources');
+    await page.getByRole('navigation', { name: 'نوع منبع' }).getByRole('link', { name: 'ویدیو' }).click();
+    await expect(page).toHaveURL(/kind=video/);
+    await expect(page.getByRole('list', { name: 'منابع' }).getByRole('listitem')).toHaveCount(1);
+  });
+});

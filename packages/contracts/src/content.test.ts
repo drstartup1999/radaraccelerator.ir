@@ -42,3 +42,19 @@ describe('program public info', () => {
     expect(programPublicInfoSchema.safeParse({ description: null, eligibility: ['  '] }).success).toBe(false);
   });
 });
+
+describe('page blocks', () => {
+  it('every default parses with its schema', async () => {
+    const { PAGE_BLOCKS, DEFAULT_PAGE_BLOCKS } = await import('./pages.js');
+    for (const key of Object.keys(PAGE_BLOCKS) as (keyof typeof PAGE_BLOCKS)[]) {
+      expect(PAGE_BLOCKS[key].safeParse(DEFAULT_PAGE_BLOCKS[key]).success, key).toBe(true);
+    }
+  });
+  it('contact facts are never invented by default, and only safe links are accepted', async () => {
+    const { contactContentSchema, DEFAULT_PAGE_BLOCKS } = await import('./pages.js');
+    const c = DEFAULT_PAGE_BLOCKS.contact;
+    expect([c.address, c.phone, c.email, c.hours, c.mapUrl]).toEqual([null, null, null, null, null]);
+    expect(contactContentSchema.safeParse({ ...c, mapUrl: 'javascript:alert(1)' }).success).toBe(false);
+    expect(contactContentSchema.safeParse({ ...c, email: 'not-an-email' }).success).toBe(false);
+  });
+});
