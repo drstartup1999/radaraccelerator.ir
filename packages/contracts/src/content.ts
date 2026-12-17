@@ -30,17 +30,6 @@ export interface FaqItem {
   answer: string;
 }
 
-export interface PublicProgram {
-  id: string;
-  title: string;
-  status: 'upcoming' | 'ongoing';
-  startsOn: string | null;
-  applyFrom: string | null;
-  applyUntil: string | null;
-  capacity: number | null;
-  /** True while now is inside the application window. */
-  applicationOpen: boolean;
-}
 
 export interface HomePayload {
   content: HomeContent;
@@ -77,7 +66,7 @@ export const DEFAULT_HOME_CONTENT: HomeContent = {
       { title: 'ورود به بازار هدف', text: `${P} توضیح کوتاه مرحله.` },
     ],
   },
-  programs: { title: 'برنامه‌های پیش رو', empty: 'فعلاً ثبت‌نام هیچ برنامه‌ای باز نیست. با ساختن حساب، از برنامه‌های بعدی باخبر می‌شوید.' },
+  programs: { title: 'برنامه‌های پیش رو', empty: 'فعلاً ثبت‌نام هیچ برنامه‌ای باز نیست. برنامه‌های بعدی همین‌جا اعلام می‌شوند.' },
   faq: { title: 'سؤالات متداول', subtitle: null },
   closing: { title: 'آماده‌ی شروع هستید؟', text: `${P} یک جمله برای دعوت به ثبت‌نام، از بخش محتوا.`, cta: { label: 'ثبت‌نام شرکت', href: '/register' } },
 };

@@ -2,9 +2,8 @@ import type { PublicProgram } from '@radar/contracts';
 import { Badge, ChevronField, cn, StatePanel } from '@radar/ui';
 import { ArrowLeft, CalendarClock, CloudOff } from 'lucide-react';
 import Link from 'next/link';
-import { formatJalaliDate, formatNumber } from '@/lib/format';
-
-const day = (iso: string) => formatJalaliDate(new Date(iso), { day: 'numeric', month: 'long', year: 'numeric' });
+import { formatNumber } from '@/lib/format';
+import { programDay as day, programHref, programStatusLabel } from './program-format';
 
 /** Open calls first get the dark card; everything else is a calm card. Data comes from the programs module. */
 export function ProgramCards({ programs, emptyText }: { programs: PublicProgram[] | null; emptyText: string }) {
@@ -18,7 +17,7 @@ export function ProgramCards({ programs, emptyText }: { programs: PublicProgram[
   if (programs.length === 0) {
     return (
       <div className="rounded-hero border border-dashed border-border-strong bg-surface">
-        <StatePanel icon={<CalendarClock />} title="فعلاً فراخوان بازی نداریم" description={emptyText} action={<Link href="/register" className="font-semibold text-link hover:underline">ساختن حساب شرکت</Link>} />
+        <StatePanel icon={<CalendarClock />} title="فراخوان بازی نداریم" description={emptyText} />
       </div>
     );
   }
@@ -49,11 +48,12 @@ function Facts({ p, onInk }: { p: PublicProgram; onInk?: boolean }) {
 
 function OpenCard({ p }: { p: PublicProgram }) {
   return (
-    <Link href="/programs" className="group relative flex h-full min-h-[240px] flex-col overflow-hidden rounded-hero border border-on-ink/10 bg-ink-block p-7 text-on-ink outline-offset-4 md:p-8">
+    <Link href={programHref(p)} className="group relative flex h-full min-h-[240px] flex-col overflow-hidden rounded-hero border border-primary/30 bg-ink-block p-7 text-on-ink outline-offset-4 md:p-8">
       <ChevronField className="pointer-events-none absolute -end-16 -top-10 w-[360px] text-primary opacity-30" />
       <div className="relative flex flex-1 flex-col">
         <Badge dot className="self-start bg-primary text-black">در حال ثبت‌نام</Badge>
         <h3 className="mt-auto pt-10 text-2xl font-black leading-snug text-on-ink">{p.title}</h3>
+        {p.summary ? <p className="mt-2 max-w-[52ch] leading-7 text-on-ink/75">{p.summary}</p> : null}
         <Facts p={p} onInk />
         <span className="mt-6 inline-flex items-center gap-2 font-semibold text-primary">
           جزئیات و درخواست <ArrowLeft className="size-4 transition-transform duration-200 group-hover:-translate-x-1" aria-hidden />
@@ -64,13 +64,18 @@ function OpenCard({ p }: { p: PublicProgram }) {
 }
 
 function PlainCard({ p }: { p: PublicProgram }) {
-  const ongoing = p.status === 'ongoing';
+  const { label, tone } = programStatusLabel(p);
+  const ongoing = tone === 'ongoing';
   return (
-    <Link href="/programs" className="group flex h-full min-h-[240px] flex-col rounded-hero border border-border bg-surface p-7 transition-colors duration-150 hover:border-border-strong md:p-8">
-      <Badge dot tone={ongoing ? 'success' : undefined} className="self-start">{ongoing ? 'در حال برگزاری' : 'به‌زودی'}</Badge>
+    <Link href={programHref(p)} className="group flex h-full min-h-[240px] flex-col rounded-hero border border-border bg-surface p-7 transition-colors duration-150 hover:border-border-strong md:p-8">
+      <Badge dot tone={ongoing ? 'success' : undefined} className="self-start">{label}</Badge>
       <h3 className="mt-auto pt-10 text-2xl font-black leading-snug">{p.title}</h3>
+      {p.summary ? <p className="mt-2 max-w-[52ch] leading-7 text-muted">{p.summary}</p> : null}
       <Facts p={p} />
-      <span className="mt-6 text-sm text-muted">{ongoing ? 'ثبت‌نام این دوره بسته شده است' : 'اطلاع‌رسانی بعد از باز شدن ثبت‌نام'}</span>
+      <span className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-link">
+        {tone === 'upcoming' ? 'ثبت‌نام هنوز باز نشده است' : 'ثبت‌نام این دوره بسته شده است'}
+        <ArrowLeft className="size-4 transition-transform duration-200 group-hover:-translate-x-1" aria-hidden />
+      </span>
     </Link>
   );
 }

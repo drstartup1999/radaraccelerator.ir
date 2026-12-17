@@ -19,6 +19,12 @@ enum StaffRole {
 model Program {
   id          String        @id @default(uuid()) @db.Uuid
   title       String
+  /// Public URL segment (/programs/<slug>); lowercase latin, digits and hyphens. Null → the id is used.
+  slug        String?       @unique
+  /// One or two sentences for cards and search results.
+  summary     String?
+  /// Public page content, validated by programPublicInfoSchema (packages/contracts/src/programs.ts).
+  publicInfo  Json?
   status      ProgramStatus @default(draft)
   startsOn    DateTime?     @db.Date
   endsOn      DateTime?     @db.Date

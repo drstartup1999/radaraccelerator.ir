@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { reviewEnabled } from '@/components/review/directions';
+import { reviewEnabled } from '@/components/review/enabled';
 import type { ScreenKey } from '@/components/review/screens/nav';
 import { makeGo, SCREENS } from '@/components/review/screens/registry';
 

@@ -215,8 +215,41 @@ describe('public programs', () => {
       expect(open.startsOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       const ongoing = res.body.find((p: { status: string }) => p.status === 'ongoing');
       expect(ongoing.applicationOpen).toBe(false);
+      expect(res.body.map((p: { status: string }) => p.status)).not.toContain('completed');
+      // The open call is listed first.
+      expect(res.body[0].applicationOpen).toBe(true);
+
+      const all = await http().get('/programs/public?scope=all').expect(200);
+      expect(all.body.map((p: { status: string }) => p.status)).toContain('completed');
+      expect(all.body.map((p: { title: string }) => p.title)).not.toContain('پیش‌نویس پنهان');
     } finally {
       await prisma.client.program.delete({ where: { id: draft.id } });
+    }
+  });
+});
+
+describe('public program details', () => {
+  it('finds a program by slug or id, with validated public info', async () => {
+    const bySlug = await http().get('/programs/public/next-export-acceleration').expect(200);
+    expect(bySlug.body.path).toBe('next-export-acceleration');
+    expect(bySlug.body.eligibility.length).toBeGreaterThan(0);
+    expect(bySlug.body.description).toContain('\n\n');
+    await http().get(`/programs/public/${bySlug.body.id}`).expect(200);
+  });
+
+  it('hides drafts and archived programs, and malformed info', async () => {
+    const draft = await prisma.client.program.create({ data: { title: 'پیش‌نویس', status: 'draft', slug: 'hidden-draft' } });
+    const archived = await prisma.client.program.create({ data: { title: 'بایگانی', status: 'archived', slug: 'hidden-archived' } });
+    const broken = await prisma.client.program.create({ data: { title: 'داده‌ی خراب', status: 'upcoming', slug: 'broken-info', publicInfo: { eligibility: 'not a list' } } });
+    try {
+      await http().get('/programs/public/hidden-draft').expect(404);
+      await http().get('/programs/public/hidden-archived').expect(404);
+      await http().get(`/programs/public/${draft.id}`).expect(404);
+      await http().get('/programs/public/no-such-program').expect(404);
+      const res = await http().get('/programs/public/broken-info').expect(200);
+      expect(res.body).toMatchObject({ description: null, eligibility: [] });
+    } finally {
+      await prisma.client.program.deleteMany({ where: { id: { in: [draft.id, archived.id, broken.id] } } });
     }
   });
 });

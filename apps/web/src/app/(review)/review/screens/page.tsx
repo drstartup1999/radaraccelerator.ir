@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { Card, ChevronField } from '@radar/ui';
-import { reviewEnabled } from '@/components/review/directions';
+import { reviewEnabled } from '@/components/review/enabled';
 import type { ScreenKey } from '@/components/review/screens/nav';
 import { SCREENS } from '@/components/review/screens/registry';
 

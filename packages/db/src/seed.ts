@@ -28,7 +28,20 @@ export const DEFAULT_BRAND: BrandTokens = {
 const PROGRAM_ID = '00000000-0000-4000-8000-000000000001';
 /** A second test program with an open application window, so the public site shows a live call. */
 const UPCOMING_PROGRAM_ID = '00000000-0000-4000-8000-000000000002';
+/** A finished test program, so the public programs page shows its "completed" section. */
+const COMPLETED_PROGRAM_ID = '00000000-0000-4000-8000-000000000003';
 const DAY = 24 * 60 * 60 * 1000;
+
+/** Placeholder public content for test programs; real text is entered by Admin in the program builder. */
+const testPublic = (slug: string) => ({
+  slug,
+  summary: '[جای‌گذار] خلاصه‌ی یک‌خطی برنامه که مدیر در تنظیمات برنامه وارد می‌کند.',
+  publicInfo: {
+    description:
+      '[جای‌گذار] معرفی برنامه از تنظیمات برنامه خوانده می‌شود: هدف، مخاطب و آن‌چه شرکت‌ها در پایان به دست می‌آورند.\n\n[جای‌گذار] پاراگراف دوم معرفی.',
+    eligibility: ['[جای‌گذار] شرط اول از تنظیمات برنامه', '[جای‌گذار] شرط دوم از تنظیمات برنامه', '[جای‌گذار] شرط سوم از تنظیمات برنامه'],
+  },
+});
 
 /** Placeholder FAQ for test/staging only. Real questions come from hamed (inputs-needed.md). */
 const SEED_FAQ = [
@@ -85,17 +98,22 @@ async function main() {
 
   await prisma.program.upsert({
     where: { id: PROGRAM_ID },
-    create: { id: PROGRAM_ID, title: '[آزمایشی] برنامه‌ی شتاب‌دهی نمونه', status: 'ongoing' },
-    update: {},
+    create: { id: PROGRAM_ID, title: '[آزمایشی] برنامه‌ی شتاب‌دهی نمونه', status: 'ongoing', ...testPublic('sample-acceleration') },
+    update: testPublic('sample-acceleration'),
   });
 
   const now = Date.now();
   const callWindow = { applyFrom: new Date(now - 3 * DAY), applyUntil: new Date(now + 30 * DAY), startsOn: new Date(now + 45 * DAY) };
   await prisma.program.upsert({
     where: { id: UPCOMING_PROGRAM_ID },
-    create: { id: UPCOMING_PROGRAM_ID, title: '[آزمایشی] دوره‌ی بعدی شتاب‌دهی صادرات', status: 'upcoming', capacity: 30, ...callWindow },
+    create: { id: UPCOMING_PROGRAM_ID, title: '[آزمایشی] دوره‌ی بعدی شتاب‌دهی صادرات', status: 'upcoming', capacity: 30, ...callWindow, ...testPublic('next-export-acceleration') },
     // Dates move with each seed run so the test call for applications stays open.
-    update: callWindow,
+    update: { ...callWindow, ...testPublic('next-export-acceleration') },
+  });
+  await prisma.program.upsert({
+    where: { id: COMPLETED_PROGRAM_ID },
+    create: { id: COMPLETED_PROGRAM_ID, title: '[آزمایشی] دوره‌ی برگزارشده', status: 'completed', startsOn: new Date('2026-03-21'), endsOn: new Date('2026-09-22'), capacity: 20, ...testPublic('past-cohort') },
+    update: testPublic('past-cohort'),
   });
 
   for (const [i, f] of SEED_FAQ.entries()) {

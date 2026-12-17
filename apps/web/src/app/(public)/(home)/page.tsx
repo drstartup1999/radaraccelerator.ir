@@ -4,7 +4,7 @@ import { ArrowLeft, ChevronDown } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { OfferingIconView } from '@/components/site/home/offering-icon';
-import { ProgramCards } from '@/components/site/home/program-cards';
+import { ProgramCards } from '@/components/site/programs/program-cards';
 import { getBranding, getHomeContent, getPublicPrograms } from '@/lib/server-api';
 import { siteUrl } from '@/lib/site-url';
 
