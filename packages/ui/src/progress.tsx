@@ -24,7 +24,7 @@ export type StepState = 'done' | 'current' | 'todo';
  */
 export function ChevronSteps({ steps, current, surface = 'plain', className }: { steps: string[]; current: number; surface?: 'plain' | 'ink'; className?: string }) {
   return (
-    <ol className={cn('flex gap-1', className)} aria-label="مراحل">
+    <ol className={cn('relative flex gap-1', className)} aria-label="مراحل">
       {steps.map((label, i) => {
         const state: StepState = i < current ? 'done' : i === current ? 'current' : 'todo';
         return (
