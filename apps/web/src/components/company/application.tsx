@@ -13,6 +13,7 @@ import {
   type ApplicationDetail,
   type ApplicationPage,
   type FormDefinition,
+  type FileMeta,
   type FormField,
 } from '@radar/contracts';
 import { Alert, Badge, Button, buttonVariants, Card, Dialog, ProgressBar, StatePanel, cn } from '@radar/ui';
@@ -20,14 +21,15 @@ import { ArrowLeft, ArrowRight, CalendarRange, Check, CircleAlert, CircleCheck, 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FormRenderer } from '@/components/forms/form-renderer';
-import { api, type ClientApiError } from '@/lib/client-api';
-import { formatJalaliDate, formatJalaliDateTime, formatNumber, formatSince, toPersianDigits } from '@/lib/format';
+import { FormRenderer, type FileSupport } from '@/components/forms/form-renderer';
+import { api, apiUpload, type ClientApiError } from '@/lib/client-api';
+import { formatBytes, formatJalaliDate, formatJalaliDateTime, formatNumber, formatSince, toPersianDigits } from '@/lib/format';
 import { COMPANY_BASE } from './bits';
 
 const n = (v: number) => toPersianDigits(String(v));
 const day = (iso: string) => formatJalaliDate(new Date(iso.length === 10 ? `${iso}T00:00:00+03:30` : iso), { dateStyle: 'long' });
 const AUTOSAVE_MS = 1200;
+const fileHref = (id: string) => `/api/workspace/company/files/${id}`;
 
 /** Company workspace › Admission application (§13.2 C): choose a program, fill in step by step, review and submit. */
 export function ApplicationScreen({ page }: { page: ApplicationPage }) {
@@ -163,6 +165,7 @@ function DraftEditor({ detail, page }: { detail: ApplicationDetail; page: Applic
   const form = detail.form?.definition ?? null;
   const editable = page.canApply && detail.program.applicationOpen && !!form;
   const [answers, setAnswers] = useState<Answers>(detail.answers);
+  const [fileMeta, setFileMeta] = useState<Record<string, FileMeta>>(detail.files);
   const [save, setSave] = useState<SaveState>({ kind: 'idle' });
   const [step, setStep] = useState(0);
   const [touched, setTouched] = useState<Set<string>>(new Set());
@@ -280,6 +283,18 @@ function DraftEditor({ detail, page }: { detail: ApplicationDetail; page: Applic
     }
   };
 
+  const files: FileSupport = {
+    meta: fileMeta,
+    href: fileHref,
+    upload: editable
+      ? async (fieldId, file) => {
+          const meta = await apiUpload<FileMeta>(`/workspace/company/application/${detail.id}/files?field=${encodeURIComponent(fieldId)}&name=${encodeURIComponent(file.name)}`, file);
+          setFileMeta((m) => ({ ...m, [meta.id]: meta }));
+          return meta;
+        }
+      : undefined,
+  };
+
   const startAt = sections.slice(0, step).reduce((a, s) => a + s.fields.length, 0);
   const shownErrors = progress && sections[step] && touched.has(sections[step]!.id) ? progress.errors : {};
 
@@ -326,6 +341,7 @@ function DraftEditor({ detail, page }: { detail: ApplicationDetail; page: Applic
                     disabled={!editable}
                     idPrefix="app"
                     startAt={startAt}
+                    files={files}
                   />
                   <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
                     {step > 0 ? (
@@ -338,7 +354,7 @@ function DraftEditor({ detail, page }: { detail: ApplicationDetail; page: Applic
                   </div>
                 </Card>
               ) : (
-                <Review detail={detail} form={form} answers={answers} page={page} blockers={blockers} editable={editable} onEdit={(i) => go(i)} onSubmit={() => setDialog('submit')} />
+                <Review detail={detail} form={form} answers={answers} files={fileMeta} page={page} blockers={blockers} editable={editable} onEdit={(i) => go(i)} onSubmit={() => setDialog('submit')} />
               )}
             </div>
             <aside className="min-w-0 space-y-4 xl:sticky xl:top-24 xl:self-start">
@@ -478,6 +494,7 @@ function Review({
   detail,
   form,
   answers,
+  files,
   page,
   blockers,
   editable,
@@ -487,6 +504,7 @@ function Review({
   detail: ApplicationDetail;
   form: FormDefinition;
   answers: Answers;
+  files: Record<string, FileMeta>;
   page: ApplicationPage;
   blockers: string[];
   editable: boolean;
@@ -520,7 +538,7 @@ function Review({
 
       <ProfileSummary profile={detail.profile} team={detail.team} title="پروفایل شرکت" action={page.completion.percent < 100 ? <Link href={COMPANY_BASE} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>تکمیل پروفایل</Link> : <Link href={COMPANY_BASE} className="text-sm font-medium text-link hover:underline">ویرایش</Link>} />
 
-      <AnswerList form={form} answers={answers} onEdit={editable ? onEdit : undefined} />
+      <AnswerList form={form} answers={answers} files={files} onEdit={editable ? onEdit : undefined} />
     </div>
   );
 }
@@ -566,7 +584,7 @@ function Submitted({ detail }: { detail: ApplicationDetail }) {
               ))}
             </ol>
           </Card>
-          {detail.form ? <AnswerList form={detail.form.definition} answers={detail.answers} note={`نسخه‌ی ${n(detail.form.version)} فرم «${detail.form.name}»`} title="پاسخ‌های ارسال‌شده" /> : null}
+          {detail.form ? <AnswerList form={detail.form.definition} answers={detail.answers} files={detail.files} note={`نسخه‌ی ${n(detail.form.version)} فرم «${detail.form.name}»`} title="پاسخ‌های ارسال‌شده" /> : null}
         </div>
         <div className="min-w-0 space-y-6">
           <Card className="p-5">
@@ -630,7 +648,7 @@ function ProfileSummary({ profile, team, title, note, action }: { profile: Appli
   );
 }
 
-function AnswerList({ form, answers, onEdit, title = 'پاسخ‌ها', note }: { form: FormDefinition; answers: Answers; onEdit?: (step: number) => void; title?: string; note?: string }) {
+function AnswerList({ form, answers, files, onEdit, title = 'پاسخ‌ها', note }: { form: FormDefinition; answers: Answers; files: Record<string, FileMeta>; onEdit?: (step: number) => void; title?: string; note?: string }) {
   let q = 0;
   return (
     <Card className="min-w-0">
@@ -656,7 +674,20 @@ function AnswerList({ form, answers, onEdit, title = 'پاسخ‌ها', note }: 
                   <div key={f.id}>
                     <dt className="text-sm text-muted">{`${n(q)}. ${f.label}`}</dt>
                     <dd className={cn('mt-0.5 whitespace-pre-line text-[15px] leading-7', empty ? (f.required ? 'text-danger' : 'text-muted') : 'text-text-strong')}>
-                      {empty ? (f.required ? 'پاسخ داده نشده' : 'بدون پاسخ') : formatAnswer(f, v!)}
+                      {empty ? (
+                        f.required ? 'پاسخ داده نشده' : 'بدون پاسخ'
+                      ) : f.type === 'file' && Array.isArray(v) ? (
+                        <ul className="space-y-1">
+                          {v.map((fid) => (
+                            <li key={fid}>
+                              <a href={fileHref(fid)} className="text-link hover:underline" dir="auto">{files[fid]?.name ?? 'فایل'}</a>
+                              {files[fid] ? <span className="text-sm text-muted">{` · ${formatBytes(files[fid].size)}`}</span> : null}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        formatAnswer(f, v!)
+                      )}
                     </dd>
                   </div>
                 );

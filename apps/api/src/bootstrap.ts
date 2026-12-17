@@ -1,9 +1,13 @@
 import { BadRequestException, StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
+import { MAX_UPLOAD_MB } from '@radar/contracts';
 import cookieParser from 'cookie-parser';
+import { raw } from 'express';
 
 /** Shared by main.ts and tests so both run the exact same pipeline. */
 export function configureApp(app: INestApplication): INestApplication {
   app.use(cookieParser());
+  // File uploads arrive as a raw application/octet-stream body (P-35); JSON routes are unaffected.
+  app.use(raw({ type: 'application/octet-stream', limit: `${MAX_UPLOAD_MB + 1}mb` }));
   app.useGlobalPipes(
     new StandardSchemaValidationPipe({
       // One readable Persian message for the form, plus per-field messages.

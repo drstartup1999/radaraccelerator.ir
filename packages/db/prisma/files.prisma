@@ -1,0 +1,36 @@
+// Module: files — one storage abstraction for the platform (global spec: Files, Documents & Learning Resources).
+// Bytes live in the storage driver (disk or S3-compatible); this table holds metadata and who may reach them.
+
+enum FileScanStatus {
+  /// No scanner is connected yet (P-35); the hook records the result once one is.
+  skipped
+  pending
+  clean
+  infected
+}
+
+model StoredFile {
+  id           String         @id @default(uuid()) @db.Uuid
+  /// Whose file it is, e.g. "company" + the company id. Access is decided from this in the backend.
+  ownerType    String
+  ownerId      String         @db.Uuid
+  /// Where it was uploaded, e.g. "application".
+  purpose      String
+  name         String
+  /// Detected from the content, never from the name.
+  mime         String
+  size         Int
+  sha256       String
+  storageKey   String         @unique
+  scanStatus   FileScanStatus @default(skipped)
+  uploadedById String         @db.Uuid
+  /// The final record the file belongs to (e.g. a submitted application). Linked files are never deleted.
+  linkedType   String?
+  linkedId     String?        @db.Uuid
+  createdAt    DateTime       @default(now())
+  deletedAt    DateTime?
+
+  @@index([ownerType, ownerId])
+  @@index([linkedType, linkedId])
+  @@map("files")
+}

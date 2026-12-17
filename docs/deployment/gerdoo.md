@@ -24,6 +24,9 @@
 | `WEB_ORIGIN` | `https://staging.radaraccelerator.ir` | `https://radaraccelerator.ir` |
 | `OTP_DEV_FIXED_CODE` | `11111` (تا انتخاب سرویس پیامک) | **تعریف نشود** (API بالا نمی‌آید) |
 | `SEED_ON_START` | `true` (حساب‌های آزمایشی) | **تعریف نشود** |
+| `FILES_DRIVER` | `disk` یا `s3` | `s3` اگر فضای ذخیره‌سازی اشیای گردو فعال است، وگرنه `disk` |
+| `FILES_DIR` | پوشه‌ی دیسک ماندگار (مثلاً `/data/files`) | با `disk` **لازم است** (بدون آن API بالا نمی‌آید)؛ روی دیسک ماندگار گردو |
+| `FILES_S3_*` | — | با `s3`: `BUCKET`، `ENDPOINT`، `REGION`، `ACCESS_KEY_ID`، `SECRET_ACCESS_KEY` (P-35) |
 
 **web**
 

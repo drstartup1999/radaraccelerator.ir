@@ -37,3 +37,16 @@ describe('applications', () => {
     expect(submitBlockers({ completion: { percent: 100 }, detail: { ...detail, answers: { why1: 'x' }, program: { ...detail.program, applicationOpen: true } } })).toEqual([]);
   });
 });
+
+describe('file questions', () => {
+  it('need at least one kind and count files against the limit', async () => {
+    const { formFieldSchema, validateAnswers } = await import('./forms.js');
+    expect(formFieldSchema.safeParse({ id: 'doc1', type: 'file', label: 'مدرک', required: true, fileKinds: [] }).success).toBe(false);
+    const f = { id: 'doc1', type: 'file' as const, label: 'مدرک', required: true, fileKinds: ['pdf' as const], maxFiles: 1 };
+    const d = { scoring: { min: 1, max: 5 }, sections: [{ id: 'sec1', title: 'س', fields: [f] }] };
+    const id = '11111111-1111-4111-8111-111111111111';
+    expect(validateAnswers(d, { doc1: [] }).doc1).toBe('به این پرسش پاسخ دهید.');
+    expect(validateAnswers(d, { doc1: [id] }).doc1).toBeUndefined();
+    expect(validateAnswers(d, { doc1: [id, id] }).doc1).toBe('حداکثر ۱ فایل.');
+  });
+});

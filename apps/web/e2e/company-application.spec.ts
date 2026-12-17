@@ -2,8 +2,8 @@ import path from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { ACCOUNTS, signIn, TEST_CODE } from './helpers';
 
-/** Checkpoint 4.2: admission application — choose a program, fill in step by step, review, submit → docs/reviews/4.2/. */
-const OUT = path.resolve(import.meta.dirname, '../../../docs/reviews/4.2');
+/** Checkpoints 4.2 and 4.2b: admission application with file questions → docs/reviews/4.2b/ (4.2's own set stays in docs/reviews/4.2/). */
+const OUT = path.resolve(import.meta.dirname, '../../../docs/reviews/4.2b');
 const VIEWPORTS = [
   { name: 'desktop', width: 1440, height: 900 },
   { name: 'tablet', width: 834, height: 1112 },
@@ -12,6 +12,7 @@ const VIEWPORTS = [
 const ORIGIN = { origin: 'http://localhost:3000' };
 const API = process.env.API_URL ?? 'http://localhost:4000';
 const OPEN_PROGRAM = '[آزمایشی] دوره‌ی بعدی شتاب‌دهی صادرات';
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'.padEnd(48_000, ' '));
 const mobile = () => `09${String(Date.now()).slice(-6)}${Math.floor(Math.random() * 900 + 100)}`;
 
 async function call<T>(req: APIRequestContext, method: 'get' | 'post' | 'put', url: string, data?: unknown): Promise<T> {
@@ -78,6 +79,8 @@ async function answerAll(page: Page) {
   await page.getByRole('group', { name: /کارت بازرگانی/ }).getByRole('radio', { name: 'بله' }).check();
   await page.locator('#app-staff').fill('۱۲');
   await page.getByRole('checkbox', { name: '[آزمایشی] کشورهای همسایه' }).check();
+  await page.locator('#app-catalog').setInputFiles({ name: '[آزمایشی] کاتالوگ محصول.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await expect(page.getByRole('link', { name: '[آزمایشی] کاتالوگ محصول.pdf' })).toBeVisible();
   await page.getByRole('button', { name: /^بعدی:/ }).click();
   await page.locator('#app-owner').fill('[آزمایشی] سارا محمدی');
   await page.getByRole('group', { name: /جلسات هفتگی/ }).getByRole('radio', { name: 'بله' }).check();
@@ -98,9 +101,17 @@ test.describe('company application', () => {
     await page.getByRole('button', { name: /^بعدی:/ }).click();
     await page.getByRole('button', { name: /انگیزه و هدف/ }).first().click();
     await expect(page.getByText('به این پرسش پاسخ دهید.')).toBeVisible();
+    // A file whose content is not what its name says is refused by the server.
+    await page.getByRole('button', { name: /^بعدی:/ }).click();
+    await page.locator('#app-catalog').setInputFiles({ name: 'نامه.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not really a pdf') });
+    await expect(page.getByRole('alert').filter({ hasText: 'این نوع فایل پذیرفته نیست' })).toBeVisible();
+    await page.getByRole('navigation', { name: 'بخش‌های فرم درخواست' }).getByRole('button', { name: /انگیزه و هدف/ }).click();
     await answerAll(page);
     await page.getByRole('button', { name: 'بازبینی و ارسال' }).last().click();
     await expect(page.getByText('همه‌چیز برای ارسال آماده است.')).toBeVisible();
+    const download = await page.context().request.get(await page.getByRole('link', { name: '[آزمایشی] کاتالوگ محصول.pdf' }).getAttribute('href') ?? '', { headers: ORIGIN });
+    expect(download.status()).toBe(200);
+    expect(download.headers()['content-type']).toBe('application/pdf');
     await expect(page.getByText('[آزمایشی] کشورهای همسایه')).toBeVisible();
     await page.getByRole('button', { name: 'ارسال درخواست' }).first().click();
     const dialog = page.getByRole('dialog', { name: 'ارسال نهایی درخواست' });
@@ -176,6 +187,8 @@ test('screenshots', async ({ browser }) => {
   await expect(done.getByRole('heading', { name: 'درخواست شما ارسال شد' })).toBeVisible();
   const applicant = await browser.newPage();
   await signIn(applicant, ACCOUNTS.companyL2);
+  const admin = await browser.newPage();
+  await signIn(admin, ACCOUNTS.superAdmin);
 
   const toReview = async (p: Page) => {
     await p.getByRole('navigation', { name: 'بخش‌های فرم درخواست' }).getByRole('button', { name: /بازبینی و ارسال/ }).click();
@@ -197,6 +210,17 @@ test('screenshots', async ({ browser }) => {
         await expect(p.getByText('کمترین مقدار ۱ است.')).toBeVisible();
       },
     },
+    {
+      name: 'draft-files',
+      page: ready,
+      url: '/workspace/company/application',
+      all: true,
+      full: true,
+      before: async (p) => {
+        await p.getByRole('navigation', { name: 'بخش‌های فرم درخواست' }).getByRole('button', { name: /آمادگی صادراتی/ }).click();
+        await expect(p.getByRole('link', { name: '[آزمایشی] کاتالوگ محصول.pdf' })).toBeVisible();
+      },
+    },
     { name: 'review-blocked', page: draft, url: '/workspace/company/application', full: true, before: toReview },
     { name: 'review-ready', page: ready, url: '/workspace/company/application', all: true, full: true, before: toReview },
     {
@@ -211,9 +235,19 @@ test('screenshots', async ({ browser }) => {
     },
     { name: 'submitted', page: done, url: '/workspace/company/application', all: true, full: true },
     { name: 'dashboard-draft', page: draft, url: '/workspace/dashboard', full: true },
+    {
+      name: 'builder-file-question',
+      page: admin,
+      url: '/admin/reports/templates/00000000-0000-4000-8200-000000000001',
+      before: async (p) => {
+        await p.getByText('[آزمایشی] کاتالوگ محصول یا معرفی‌نامه‌ی شرکت').first().click();
+        await expect(p.getByText('نوع فایل‌های مجاز')).toBeVisible();
+        await p.getByText('نوع فایل‌های مجاز').scrollIntoViewIfNeeded();
+      },
+    },
     { name: 'applicant-no-application', page: applicant, url: '/workspace/company/application', full: true },
   ];
-  const pages = [choose, draft, ready, done, applicant];
+  const pages = [choose, draft, ready, done, applicant, admin];
   for (const theme of ['light', 'dark'] as const) {
     for (const p of pages) {
       await p.request.patch('/api/me/preferences', { data: { theme }, headers: ORIGIN });
@@ -227,7 +261,7 @@ test('screenshots', async ({ browser }) => {
         await s.page.waitForLoadState('networkidle');
         await s.page.evaluate(() => document.fonts.ready);
         if (s.before) await s.before(s.page);
-        await s.page.evaluate(() => window.scrollTo(0, 0));
+        if (s.full) await s.page.evaluate(() => window.scrollTo(0, 0));
         await s.page.waitForTimeout(350);
         const overflow = await s.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         expect(overflow, `${s.name} ${vp.name} has horizontal overflow`).toBeLessThanOrEqual(0);

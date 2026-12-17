@@ -37,3 +37,20 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   }
   return body as T;
 }
+
+/** Uploads one file as the raw request body (the API checks its real type and size). */
+export async function apiUpload<T>(path: string, file: File): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file, credentials: 'same-origin' });
+  } catch {
+    throw { status: 0, message: 'بارگذاری انجام نشد. اینترنت خود را بررسی کنید و دوباره تلاش کنید.' } satisfies ClientApiError;
+  }
+  const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!res.ok) {
+    const m = body?.message as { message?: string } | string | undefined;
+    const message = typeof m === 'string' && m ? m : typeof m === 'object' && m?.message ? m.message : res.status === 413 ? 'حجم فایل بیش از اندازه است.' : 'بارگذاری انجام نشد.';
+    throw { status: res.status, message } satisfies ClientApiError;
+  }
+  return body as T;
+}

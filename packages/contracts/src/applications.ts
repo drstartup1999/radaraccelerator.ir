@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { LifecyclePosition } from './access.js';
 import type { AdmissionStageKind } from './admission.js';
 import type { CompanyProfile, MemberRole, profileCompletion } from './company-workspace.js';
+import type { FileMeta } from './files.js';
 import { allFields, validateAnswers, type AnswerValue, type Answers, type FormDefinition } from './forms.js';
 
 /**
@@ -42,12 +43,19 @@ export function applicationProgress(d: FormDefinition, answers: Answers) {
   return { sections, errors, complete: Object.keys(errors).length === 0, percent: required ? Math.round((answered / required) * 100) : 100 };
 }
 
+/** Ids of uploaded files the answers point at. */
+export function answerFileIds(d: FormDefinition, answers: Answers): string[] {
+  return allFields(d)
+    .filter((f) => f.type === 'file')
+    .flatMap((f) => (Array.isArray(answers[f.id]) ? (answers[f.id] as string[]) : []));
+}
+
 export const isEmptyAnswer = (v: AnswerValue | undefined) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
 
 // ── input ─────────────────────────────────────────────────────────────────────
 
 const answerId = z.string().regex(/^[a-z0-9]{4,24}$/);
-const answerValue = z.union([z.string().max(10_000), z.number().finite(), z.boolean(), z.array(z.string().max(24)).max(30), z.null()]);
+const answerValue = z.union([z.string().max(10_000), z.number().finite(), z.boolean(), z.array(z.string().max(40)).max(30), z.null()]);
 export const answersSchema = z.record(answerId, answerValue).refine((a) => Object.keys(a).length <= 800, 'پاسخ‌ها بیش از اندازه است.');
 
 export const startApplicationSchema = z.object({ programId: z.uuid() });
@@ -74,6 +82,8 @@ export interface ApplicationDetail {
   /** The applicant part of the form version the answers belong to; null when the program has no form yet. */
   form: { name: string; version: number; definition: FormDefinition } | null;
   answers: Answers;
+  /** Files referenced by file answers, by id. */
+  files: Record<string, FileMeta>;
   /** Live profile for a draft, the frozen snapshot once submitted. */
   profile: CompanyProfile;
   team: { fullName: string; title: string | null; role: MemberRole }[];

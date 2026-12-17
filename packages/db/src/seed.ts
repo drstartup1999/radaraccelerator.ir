@@ -57,6 +57,7 @@ const TEST_APPLICATION_FORM: FormDefinition = {
         { id: 'tradecard', type: 'yes_no', label: '[آزمایشی] کارت بازرگانی دارید؟', required: true },
         { id: 'staff', type: 'number', label: '[آزمایشی] تعداد کارکنان', required: false, min: 1, max: 5000 },
         { id: 'markets', type: 'multi_choice', label: '[آزمایشی] بازارهای هدف', required: true, options: opts('[آزمایشی] کشورهای همسایه', '[آزمایشی] آسیای میانه', '[آزمایشی] اروپا', '[آزمایشی] آفریقا') },
+        { id: 'catalog', type: 'file', label: '[آزمایشی] کاتالوگ محصول یا معرفی‌نامه‌ی شرکت', help: '[جای‌گذار] PDF یا تصویر، حداکثر سه فایل.', required: false, fileKinds: ['pdf', 'image'], maxFiles: 3, maxSizeMb: 10 },
       ],
     },
     {

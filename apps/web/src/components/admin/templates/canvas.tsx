@@ -1,7 +1,7 @@
 'use client';
 
-import { FIELD_TYPE_LABELS, FIELD_TYPES, FORM_LIMITS, newFormId, type FieldType, type FormDefinition, type FormField, type FormSection } from '@radar/contracts';
-import { Badge, Button, Card, Dialog, Field, Input, Select, Switch, Textarea, cn } from '@radar/ui';
+import { DEFAULT_UPLOAD_MB, FILE_KIND_LABELS, FILE_KINDS, FIELD_TYPE_LABELS, FIELD_TYPES, FORM_LIMITS, MAX_UPLOAD_MB, newFormId, type FieldType, type FormDefinition, type FormField, type FormSection } from '@radar/contracts';
+import { Badge, Button, Card, Checkbox, Dialog, Field, Input, Select, Switch, Textarea, cn } from '@radar/ui';
 import { ArrowDown, ArrowUp, ChevronDown, CircleAlert, Copy, LayoutList, Plus, Trash2, X } from 'lucide-react';
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { formatNumber, toPersianDigits } from '@/lib/format';
@@ -404,6 +404,36 @@ function TypeSettings({ field: f, update, err, editable, id }: { field: FormFiel
         <Field id={`${id}-max`} label="بیشینه" optional error={err('max')}>
           <Input id={`${id}-max`} inputMode="numeric" defaultValue={f.max !== undefined ? toPersianDigits(String(f.max)) : ''} onChange={(e) => update((x) => (x.max = numOrUndef(e.target.value)))} disabled={!editable} aria-invalid={!!err('max') || undefined} />
         </Field>
+      </div>
+    );
+  }
+  if (f.type === 'file') {
+    const kinds = f.fileKinds ?? [];
+    return (
+      <div className="space-y-4">
+        <fieldset aria-describedby={err('fileKinds') ? `${id}-kinds-error` : undefined}>
+          <legend className="mb-1.5 text-sm font-medium text-text-strong">نوع فایل‌های مجاز</legend>
+          <div className="grid gap-x-6 sm:grid-cols-2">
+            {FILE_KINDS.map((k) => (
+              <Checkbox
+                key={k}
+                label={FILE_KIND_LABELS[k]}
+                checked={kinds.includes(k)}
+                disabled={!editable}
+                onChange={(e) => update((x) => (x.fileKinds = e.target.checked ? FILE_KINDS.filter((y) => y === k || (x.fileKinds ?? []).includes(y)) : (x.fileKinds ?? []).filter((y) => y !== k)))}
+              />
+            ))}
+          </div>
+          {err('fileKinds') ? <p id={`${id}-kinds-error`} className="mt-1 text-[13px] text-danger">{err('fileKinds')}</p> : null}
+        </fieldset>
+        <div className="grid grid-cols-2 gap-4 sm:max-w-sm">
+          <Field id={`${id}-maxFiles`} label="حداکثر تعداد" error={err('maxFiles')}>
+            <Input id={`${id}-maxFiles`} inputMode="numeric" defaultValue={toPersianDigits(String(f.maxFiles ?? 1))} onChange={(e) => update((x) => (x.maxFiles = numOrUndef(e.target.value) ?? 1))} disabled={!editable} aria-invalid={!!err('maxFiles') || undefined} />
+          </Field>
+          <Field id={`${id}-maxSizeMb`} label="حجم هر فایل (مگابایت)" hint={`حداکثر ${toPersianDigits(String(MAX_UPLOAD_MB))}`} error={err('maxSizeMb')}>
+            <Input id={`${id}-maxSizeMb`} inputMode="numeric" defaultValue={toPersianDigits(String(f.maxSizeMb ?? DEFAULT_UPLOAD_MB))} onChange={(e) => update((x) => (x.maxSizeMb = numOrUndef(e.target.value) ?? DEFAULT_UPLOAD_MB))} disabled={!editable} aria-invalid={!!err('maxSizeMb') || undefined} />
+          </Field>
+        </div>
       </div>
     );
   }

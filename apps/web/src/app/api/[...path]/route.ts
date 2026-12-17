@@ -6,7 +6,7 @@ import type { NextRequest } from 'next/server';
  * every environment.
  */
 const FORWARD_REQUEST = ['content-type', 'cookie', 'origin', 'user-agent', 'accept', 'accept-language'];
-const FORWARD_RESPONSE = ['content-type', 'set-cookie', 'retry-after', 'cache-control'];
+const FORWARD_RESPONSE = ['content-type', 'set-cookie', 'retry-after', 'cache-control', 'content-disposition', 'content-length', 'x-content-type-options'];
 
 async function proxy(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params;
