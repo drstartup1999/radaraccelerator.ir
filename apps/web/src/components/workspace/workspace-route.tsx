@@ -2,9 +2,9 @@ import { WORKSPACE_BASE_PATH, type AccessState, type WorkspaceKey } from '@radar
 import { notFound, redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { formatJalaliDate } from '@/lib/format';
-import { getBranding, getMe, getNavigation } from '@/lib/server-api';
+import { getBranding, getCompanyDashboard, getMe, getNavigation } from '@/lib/server-api';
 import { DashboardIntro } from './dashboard-intro';
-import { GatePage } from './gate-page';
+import { GatePage, type NextStep } from './gate-page';
 import { ModulePlaceholder } from './module-placeholder';
 import { WorkspaceShell } from './shell';
 
@@ -39,7 +39,9 @@ export async function WorkspacePage({ ws, slug }: { ws: WorkspaceKey; slug: stri
     notFound();
   }
   if (item === nav.items[0] && path === item.href) return <DashboardIntro me={me} nav={nav} />;
-  if (item.state === 'preview' || item.state === 'locked' || item.state === 'archived') return <GatePage item={item} />;
+  if (item.state === 'preview' || item.state === 'locked' || item.state === 'archived') {
+    return <GatePage item={item} next={ws === 'company' ? await companyNextStep() : null} />;
+  }
   return <ModulePlaceholder item={item} />;
 }
 
@@ -53,4 +55,14 @@ export async function requireModule(ws: WorkspaceKey, navKey: string, allow: rea
   const item = nav.items.find((i) => i.key === navKey);
   if (!item || !allow.includes(item.state)) notFound();
   return { me, item, nav };
+}
+
+/**
+ * The company's actual next step (Company spec §15.B–C: the CTA goes to the next incomplete step, not the
+ * dashboard). Taken from the dashboard's own step list; the optional team step is never "the" next step.
+ */
+async function companyNextStep(): Promise<NextStep | null> {
+  const dash = await getCompanyDashboard().catch(() => null);
+  const step = dash?.steps.find((s) => !s.done && s.cta && s.key !== 'team');
+  return step?.cta ? { title: step.title, text: step.text, cta: step.cta } : null;
 }

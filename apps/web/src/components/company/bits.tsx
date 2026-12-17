@@ -8,6 +8,7 @@ const TABS = [
   { key: 'profile', label: 'پروفایل شرکت', href: COMPANY_BASE },
   { key: 'team', label: 'اعضای تیم', href: `${COMPANY_BASE}/team` },
   { key: 'application', label: 'درخواست پذیرش', href: `${COMPANY_BASE}/application` },
+  { key: 'documents', label: 'مدارک', href: `${COMPANY_BASE}/documents` },
 ] as const;
 export type CompanyTab = (typeof TABS)[number]['key'];
 
@@ -30,7 +31,7 @@ export function CompanyHeader({ title, subtitle, current, actions }: { title: st
               href={t.href}
               aria-current={current === t.key ? 'page' : undefined}
               className={cn(
-                '-mb-px inline-flex min-h-11 items-center border-b-2 px-3 text-[15px] font-medium whitespace-nowrap transition-colors',
+                '-mb-px inline-flex min-h-11 items-center border-b-2 px-2.5 text-[14.5px] font-medium whitespace-nowrap transition-colors sm:px-3 sm:text-[15px]',
                 current === t.key ? 'border-primary text-text-strong' : 'border-transparent text-muted hover:text-text-strong',
               )}
             >

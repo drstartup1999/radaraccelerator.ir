@@ -1,6 +1,6 @@
-import type { NavItem } from '@radar/contracts';
+import type { DashboardNextStep, NavItem } from '@radar/contracts';
 import { buttonVariants, Card } from '@radar/ui';
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check, Footprints } from 'lucide-react';
 import Link from 'next/link';
 import { NavIconView } from '../icons';
 import { StateBadge } from './state-badge';
@@ -9,8 +9,12 @@ import { StateBadge } from './state-badge';
  * Access-gated page (Company spec §15.B): module name, what it offers, why it is unavailable,
  * the required level, the steps to unlock, and a CTA to the actual next step.
  */
-export function GatePage({ item }: { item: NavItem }) {
+export type NextStep = DashboardNextStep & { cta: { label: string; href: string } };
+
+export function GatePage({ item, next }: { item: NavItem; next?: NextStep | null }) {
   const gate = item.gate!;
+  // A real next step from the company's own state beats the generic lifecycle CTA.
+  const cta = next?.cta ?? gate.cta;
   return (
     <div className="mx-auto max-w-2xl py-4 md:py-10">
       <Card className="overflow-hidden">
@@ -47,9 +51,19 @@ export function GatePage({ item }: { item: NavItem }) {
               </ol>
             </div>
           ) : null}
-          {gate.cta ? (
-            <Link href={gate.cta.href} className={buttonVariants({ variant: 'primary' })}>
-              {gate.cta.label}
+          {next ? (
+            <div className="rounded-[14px] border border-primary/40 bg-primary-soft px-5 py-4">
+              <div className="flex items-center gap-2 text-sm font-semibold text-link">
+                <Footprints className="size-4" aria-hidden />
+                قدم بعدی شما
+              </div>
+              <div className="mt-1.5 font-semibold text-text-strong">{next.title}</div>
+              <p className="mt-0.5 text-sm leading-7 text-muted">{next.text}</p>
+            </div>
+          ) : null}
+          {cta ? (
+            <Link href={cta.href} className={buttonVariants({ variant: 'primary' })}>
+              {cta.label}
               <ArrowLeft aria-hidden />
             </Link>
           ) : item.state === 'archived' ? (

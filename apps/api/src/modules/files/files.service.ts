@@ -83,6 +83,22 @@ export class FilesService {
     await tx.storedFile.updateMany({ where: { id: { in: [...ids] }, ownerType: owner.type, ownerId: owner.id, linkedId: null }, data: { linkedType: record.type, linkedId: record.id } });
   }
 
+  /** Every live file of an owner, newest first, with what the caller needs to place it (P-36). */
+  async list(owner: FileOwner): Promise<(FileMeta & { purpose: string; uploadedById: string; linked: { type: string; id: string } | null })[]> {
+    const rows = await this.prisma.client.storedFile.findMany({
+      where: { ownerType: owner.type, ownerId: owner.id, OR: [{ deletedAt: null }, { linkedId: { not: null } }] },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    return rows.map((r) => ({ ...toMeta(r), purpose: r.purpose, uploadedById: r.uploadedById, linked: r.linkedType && r.linkedId ? { type: r.linkedType, id: r.linkedId } : null }));
+  }
+
+  /** Soft delete (global spec: soft delete by default). A file linked to a final record cannot be removed. */
+  async remove(owner: FileOwner, id: string): Promise<void> {
+    const n = await this.prisma.client.storedFile.updateMany({ where: { id, ownerType: owner.type, ownerId: owner.id, deletedAt: null, linkedId: null }, data: { deletedAt: new Date() } });
+    if (!n.count) throw new NotFoundException('فایل پیدا نشد یا قابل حذف نیست.');
+  }
+
   /** Opens a file for an authorized download. The caller has already decided the reader may see this owner's files. */
   async open(owner: FileOwner, id: string): Promise<{ meta: FileMeta; mime: string; stream: Readable }> {
     const row = await this.prisma.client.storedFile.findFirst({ where: { id, ownerType: owner.type, ownerId: owner.id, OR: [{ deletedAt: null }, { linkedId: { not: null } }] } });
