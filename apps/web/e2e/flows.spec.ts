@@ -11,7 +11,7 @@ test('sign-in through the UI with Persian digits lands in the company workspace'
   await page.getByLabel('شماره‌ی موبایل').fill('۰۹۰۰۰۰۰۰۰۰۱');
   await page.getByRole('button', { name: 'دریافت کد ورود' }).click();
   await expect(page.getByRole('heading', { name: 'کد ورود را وارد کنید' })).toBeVisible();
-  await page.getByLabel('کد ورود').fill(TEST_CODE); // auto-submits at 5 digits
+  await page.locator('#code').fill(TEST_CODE); // fills all boxes and auto-submits at 5 digits
   await expect(page).toHaveURL(/\/workspace\/dashboard$/);
   await expect(page.getByRole('heading', { name: 'کاربر آزمایشی شرکت سطح ۱' })).toBeVisible();
 });
@@ -20,15 +20,16 @@ test('invalid mobile shows an inline error', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('شماره‌ی موبایل').fill('123');
   await page.getByRole('button', { name: 'دریافت کد ورود' }).click();
-  await expect(page.locator('#login-error')).toContainText('شماره‌ی موبایل معتبر نیست');
+  await expect(page.locator('#mobile-error')).toContainText('شماره‌ی موبایل معتبر نیست');
 });
 
 test('wrong code shows an error and keeps the user on the code step', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('شماره‌ی موبایل').fill(ACCOUNTS.companyL2);
   await page.getByRole('button', { name: 'دریافت کد ورود' }).click();
-  await page.getByLabel('کد ورود').fill('99999');
-  await expect(page.locator('#login-error')).toContainText('درست نیست');
+  await page.locator('#code').fill('99999');
+  await expect(page.locator('#auth-error')).toContainText('درست نیست');
+  await expect(page.getByRole('heading', { name: 'کد ورود را وارد کنید' })).toBeVisible();
 });
 
 const LANDING: [keyof typeof ACCOUNTS, RegExp, number][] = [

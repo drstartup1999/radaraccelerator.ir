@@ -1,6 +1,6 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
-import { OTP_LENGTH, type RequestOtpResult } from '@radar/contracts';
+import { OTP_LENGTH, type OtpPurpose, type RequestOtpResult } from '@radar/contracts';
 import { APP_CONFIG, type AppConfig } from '../../core/config.js';
 import { PrismaService } from '../../core/prisma.service.js';
 import { SmsSender } from './sms.adapter.js';
@@ -23,8 +23,10 @@ export class OtpService {
   /**
    * Issues a code. The response is identical whether or not the number belongs to a user,
    * so the endpoint cannot be used to discover who is registered.
+   * `sign_in` texts only existing active accounts; `register` also texts numbers with no account.
+   * Disabled accounts never receive a code.
    */
-  async request(mobile: string, ip: string | null): Promise<RequestOtpResult> {
+  async request(mobile: string, ip: string | null, purpose: OtpPurpose = 'sign_in'): Promise<RequestOtpResult> {
     const db = this.prisma.client;
     const now = Date.now();
     const recent = await db.otpChallenge.findMany({
@@ -40,6 +42,12 @@ export class OtpService {
     if (recent.length >= this.config.otpMaxPerHour) {
       throw new HttpException('تعداد درخواست کد بیش از حد مجاز است. یک ساعت دیگر تلاش کنید.', HttpStatus.TOO_MANY_REQUESTS);
     }
+    if (ip) {
+      const fromIp = await db.otpChallenge.count({ where: { ip, createdAt: { gte: new Date(now - 3600_000) } } });
+      if (fromIp >= this.config.otpMaxPerIpHour) {
+        throw new HttpException('تعداد درخواست کد بیش از حد مجاز است. یک ساعت دیگر تلاش کنید.', HttpStatus.TOO_MANY_REQUESTS);
+      }
+    }
 
     const code = this.config.otpFixedCode ?? String(randomInt(0, 10 ** OTP_LENGTH)).padStart(OTP_LENGTH, '0');
     const challenge = await db.otpChallenge.create({
@@ -48,7 +56,8 @@ export class OtpService {
     await db.otpChallenge.update({ where: { id: challenge.id }, data: { codeHash: hashCode(challenge.id, code) } });
 
     const user = await db.user.findUnique({ where: { mobile }, select: { status: true } });
-    if (user?.status === 'active') await this.sms.sendOtp(mobile, code);
+    const send = user ? user.status === 'active' : purpose === 'register';
+    if (send) await this.sms.sendOtp(mobile, code);
 
     return { resendAfter: this.config.otpResendSeconds, expiresIn: OTP_TTL_SECONDS };
   }

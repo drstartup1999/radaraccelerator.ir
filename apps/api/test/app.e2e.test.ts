@@ -10,6 +10,7 @@ import { PrismaService } from '../src/core/prisma.service.js';
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgresql://radar:radar@localhost:5432/radar_test';
 process.env.OTP_DEV_FIXED_CODE = '11111';
 process.env.APP_ENV = 'test';
+process.env.OTP_MAX_PER_IP_HOUR = '100000';
 process.env.WEB_ORIGIN = 'http://localhost:3000';
 
 let app: INestApplication;
@@ -104,6 +105,62 @@ describe('sign-in with mobile + OTP', () => {
     const me = await http().get('/me').set('Cookie', cookie).expect(200);
     const n = await prisma.client.auditLog.count({ where: { actorId: me.body.id, action: 'user.signed_in' } });
     expect(n).toBeGreaterThan(0);
+  });
+});
+
+describe('company sign-up', () => {
+  const details = { fullName: 'کاربر   ثبت‌نامی', companyName: ' شرکت ثبت‌نامی آزمایشی ' };
+
+  it('creates a level-1 company owned by the new user and signs them in', async () => {
+    const mobile = '09000000501';
+    await clearOtp(mobile);
+    await http().post('/auth/otp/request').send({ mobile, purpose: 'register' }).expect(200);
+    const res = await http().post('/auth/register').send({ ...details, mobile, code: '11111' }).expect(200);
+    expect(res.body).toEqual({ created: true });
+    const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('radar_session='))!.split(';')[0]!;
+    const me = await http().get('/me').set('Cookie', cookie).expect(200);
+    expect(me.body.fullName).toBe('کاربر ثبت‌نامی');
+    expect(me.body.roles).toEqual(['company_member']);
+    expect(me.body.company.name).toBe('شرکت ثبت‌نامی آزمایشی');
+    expect(me.body.workspaces[0]).toBe('company');
+    const member = await prisma.client.companyMember.findFirstOrThrow({ where: { user: { mobile } }, include: { company: { include: { enrollments: true } } } });
+    expect(member.memberRole).toBe('owner');
+    expect(member.company.enrollments).toHaveLength(0);
+    const audit = await prisma.client.auditLog.findFirst({ where: { action: 'user.registered', entityId: member.companyId } });
+    expect(audit?.actorId).toBe(member.userId);
+  });
+
+  it('signs an existing number in without changing its account or company', async () => {
+    const mobile = '09000000001';
+    await clearOtp(mobile);
+    const before = await prisma.client.user.findUniqueOrThrow({ where: { mobile }, include: { companyMembers: true } });
+    await http().post('/auth/otp/request').send({ mobile, purpose: 'register' }).expect(200);
+    const res = await http().post('/auth/register').send({ ...details, mobile, code: '11111' }).expect(200);
+    expect(res.body).toEqual({ created: false });
+    const after = await prisma.client.user.findUniqueOrThrow({ where: { mobile }, include: { companyMembers: true } });
+    expect(after.fullName).toBe(before.fullName);
+    expect(after.companyMembers).toHaveLength(before.companyMembers.length);
+  });
+
+  it('refuses a wrong code and creates nothing', async () => {
+    const mobile = '09000000502';
+    await clearOtp(mobile);
+    await http().post('/auth/otp/request').send({ mobile, purpose: 'register' }).expect(200);
+    await http().post('/auth/register').send({ ...details, mobile, code: '22222' }).expect(401);
+    expect(await prisma.client.user.findUnique({ where: { mobile } })).toBeNull();
+  });
+
+  it('validates the form with Persian messages', async () => {
+    const res = await http().post('/auth/register').send({ mobile: '09000000503', code: '11111', fullName: ' ', companyName: 'ش' }).expect(400);
+    expect(JSON.stringify(res.body)).toContain('نام و نام خانوادگی');
+  });
+
+  it('does not let a disabled account in through sign-up', async () => {
+    const mobile = '09000000504';
+    await prisma.client.user.upsert({ where: { mobile }, update: { status: 'inactive' }, create: { mobile, fullName: 'غیرفعال', status: 'inactive' } });
+    await clearOtp(mobile);
+    await http().post('/auth/otp/request').send({ mobile, purpose: 'register' }).expect(200);
+    await http().post('/auth/register').send({ ...details, mobile, code: '11111' }).expect(401);
   });
 });
 

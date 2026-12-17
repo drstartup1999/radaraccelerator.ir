@@ -71,6 +71,7 @@ model OtpChallenge {
   createdAt  DateTime  @default(now())
 
   @@index([mobile, createdAt])
+  @@index([ip, createdAt])
   @@map("otp_challenges")
 }
 
