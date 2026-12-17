@@ -12,3 +12,4 @@ export * from './admin-programs.js';
 export * from './forms.js';
 export * from './admission.js';
 export * from './admin-companies.js';
+export * from './admin-content.js';

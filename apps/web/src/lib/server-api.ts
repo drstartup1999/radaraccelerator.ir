@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -216,4 +216,56 @@ export async function getAdminCompany(id: string): Promise<AdminCompanyDetail | 
     if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
     throw e;
   }
+}
+
+// ── Admin › Website & Content (3.5) ────────────────────────────────────────────
+const qs = (query: Record<string, string | number | undefined>) => {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '' && v !== 'all' && !(k === 'page' && v === 1)) sp.set(k, String(v));
+  return sp.size ? `?${sp}` : '';
+};
+
+export function getContentBlocks(): Promise<ContentBlockRow[]> {
+  return apiGet<ContentBlockRow[]>('/admin/content/blocks');
+}
+
+export async function getContentBlock(key: ContentBlockKey, version?: number): Promise<ContentBlockDetail | null> {
+  try {
+    return await apiGet<ContentBlockDetail>(`/admin/content/blocks/${key}${version ? `?version=${version}` : ''}`);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
+    throw e;
+  }
+}
+
+export function getAdminArticles(query: { q?: string; type?: string; status?: string; page?: number }): Promise<AdminArticlePage> {
+  return apiGet<AdminArticlePage>(`/admin/content/articles${qs(query)}`);
+}
+
+export async function getAdminArticle(id: string): Promise<AdminArticle | null> {
+  try {
+    return await apiGet<AdminArticle>(`/admin/content/articles/${encodeURIComponent(id)}`);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
+    throw e;
+  }
+}
+
+export function getAdminResources(): Promise<AdminResource[]> {
+  return apiGet<AdminResource[]>('/admin/content/resources');
+}
+
+export function getAdminFaq(): Promise<AdminFaqItem[]> {
+  return apiGet<AdminFaqItem[]>('/admin/content/faq');
+}
+
+export function getAdminMessages(query: { q?: string; status?: string; page?: number }): Promise<AdminMessagePage> {
+  // 'open' is the server default; 'all' must be sent explicitly.
+  const { status, ...rest } = query;
+  const s = status && status !== 'open' ? `${qs(rest) ? '&' : '?'}status=${encodeURIComponent(status)}` : '';
+  return apiGet<AdminMessagePage>(`/admin/content/messages${qs(rest)}${s}`);
+}
+
+export function getBrandSettings(): Promise<BrandSettingsView> {
+  return apiGet<BrandSettingsView>('/admin/content/brand');
 }

@@ -3,6 +3,7 @@ import { Card } from '@radar/ui';
 import { Clock, ExternalLink, Mail, MapPin, Phone, type LucideIcon } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ContactForm } from '@/components/site/contact-form';
 import { PageHero } from '@/components/site/page-hero';
 import { toPersianDigits } from '@/lib/format';
 import { pageMetadata } from '@/lib/page-metadata';
@@ -50,6 +51,13 @@ export default async function ContactPage() {
         ))}
         {c.mapUrl ? <MapLink url={c.mapUrl} /> : null}
       </div>
+      <section aria-labelledby="contact-form-title" className="mx-auto grid max-w-[1200px] gap-8 px-5 pt-14 md:px-8 md:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <div>
+          <h2 id="contact-form-title" className="text-2xl font-bold text-text-strong">پیام بفرستید</h2>
+          <p className="mt-3 text-[15px] leading-8 text-muted">برای پرسش درباره‌ی برنامه‌ها، همکاری یا گزارش مشکل سایت، پیام بگذارید. پیام مستقیم به تیم رادار می‌رسد.</p>
+        </div>
+        <ContactForm />
+      </section>
       <div className="mx-auto max-w-[1200px] px-5 pt-10 md:px-8">
         <p className="text-[15px] leading-8 text-muted">
           اگر شرکت شما در رادار حساب دارد، برای پیگیری کارها از بخش «پشتیبانی» در فضای کاری تیکت ثبت کنید. پاسخ‌های رایج را در <Link href="/faq" className="font-semibold text-link hover:underline">سؤالات متداول</Link> ببینید.
