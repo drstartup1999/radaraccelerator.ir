@@ -4,6 +4,7 @@ import { CompaniesModule } from '../companies/companies.service.js';
 import { AuthController } from './auth.controller.js';
 import { OtpService } from './otp.service.js';
 import { RegistrationService } from './registration.service.js';
+import { UserDirectoryService } from './user-directory.service.js';
 import { UsersAdminController } from './users-admin.controller.js';
 import { UsersAdminService } from './users-admin.service.js';
 import { SessionGuard } from './session.guard.js';
@@ -14,7 +15,7 @@ import { LogSmsSender, SmsSender } from './sms.adapter.js';
   imports: [AccessModule, CompaniesModule],
   controllers: [AuthController, UsersAdminController],
   // The real SMS provider replaces LogSmsSender here once chosen (inputs-needed.md).
-  providers: [OtpService, RegistrationService, UsersAdminService, SessionService, SessionGuard, { provide: SmsSender, useClass: LogSmsSender }],
-  exports: [SessionService, SessionGuard],
+  providers: [OtpService, RegistrationService, UsersAdminService, UserDirectoryService, SessionService, SessionGuard, { provide: SmsSender, useClass: LogSmsSender }],
+  exports: [SessionService, SessionGuard, UserDirectoryService],
 })
 export class IdentityModule {}

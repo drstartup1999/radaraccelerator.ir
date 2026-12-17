@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminUserDetail, AdminUserPage, PermissionProfileView } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -147,4 +147,24 @@ export async function getPermissionProfile(id: string): Promise<PermissionProfil
     if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
     throw e;
   }
+}
+
+export function getAdminPrograms(query: { q?: string; status?: string; page?: number }): Promise<AdminProgramPage> {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '' && v !== 'all') qs.set(k, String(v));
+  return apiGet<AdminProgramPage>(`/admin/programs${qs.size ? `?${qs}` : ''}`);
+}
+
+/** null when the program does not exist (404). */
+export async function getAdminProgram(id: string): Promise<AdminProgramDetail | null> {
+  try {
+    return await apiGet<AdminProgramDetail>(`/admin/programs/${encodeURIComponent(id)}`);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
+    throw e;
+  }
+}
+
+export function getStaffCandidates(): Promise<StaffCandidate[]> {
+  return apiGet<StaffCandidate[]>('/admin/programs/staff-candidates');
 }

@@ -7,3 +7,5 @@ export * from './content.js';
 export * from './programs.js';
 export * from './pages.js';
 export * from './admin-users.js';
+export * from './jalali.js';
+export * from './admin-programs.js';
