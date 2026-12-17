@@ -557,3 +557,74 @@ describe('admin programs (Admin spec §4.1–4.2)', () => {
     expect(list.body.counts.all).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe('form templates (Admin spec §4.5, §10.5)', () => {
+  const SUPER = '09000000021';
+  const FINANCE = '09000000022';
+  const v = (b: { updatedAt: string }) => ({ expectedUpdatedAt: b.updatedAt });
+  const definition = (label: string) => ({
+    scoring: { min: 1, max: 5 },
+    sections: [
+      {
+        id: 'secaaaa1',
+        title: 'ارزیابی',
+        fields: [
+          { id: 'critaaa1', type: 'score', label, required: true, weight: 2 },
+          { id: 'noteaaa1', type: 'long_text', label: 'یادداشت', required: false },
+        ],
+      },
+    ],
+  });
+
+  it('drafts, publishes immutable versions and audits them', async () => {
+    const cookie = await signIn(SUPER);
+    let t = await http().post('/admin/templates').set('Cookie', cookie).send({ name: 'قالب تست API', purpose: 'interview', description: '' }).expect(201);
+    expect(t.body.latestVersion).toBeNull();
+    expect(t.body.unpublishedChanges).toBe(true);
+    // An empty form cannot be published.
+    await http().post(`/admin/templates/${t.body.id}/versions`).set('Cookie', cookie).send({ ...v(t.body) }).expect(400);
+    // Invalid definitions are refused (a choice question needs two options).
+    await http().put(`/admin/templates/${t.body.id}/draft`).set('Cookie', cookie)
+      .send({ definition: { scoring: { min: 1, max: 5 }, sections: [{ id: 'secaaaa1', title: 'ب', fields: [{ id: 'chaaaaa1', type: 'single_choice', label: 'پ', required: true, options: [] }] }] }, ...v(t.body) })
+      .expect(400);
+
+    t = await http().put(`/admin/templates/${t.body.id}/draft`).set('Cookie', cookie).send({ definition: definition('آمادگی صادراتی'), ...v(t.body) }).expect(200);
+    const stale = t.body;
+    t = await http().post(`/admin/templates/${t.body.id}/versions`).set('Cookie', cookie).send({ note: 'نسخه‌ی اول', ...v(t.body) }).expect(201);
+    expect(t.body.latestVersion).toBe(1);
+    expect(t.body.unpublishedChanges).toBe(false);
+    expect(t.body.versions[0].publishedBy.fullName).toBe('مدیر ارشد آزمایشی');
+    // Publishing an unchanged draft again, or from a stale page, is refused.
+    await http().post(`/admin/templates/${t.body.id}/versions`).set('Cookie', cookie).send({ ...v(t.body) }).expect(400);
+    await http().put(`/admin/templates/${t.body.id}/draft`).set('Cookie', cookie).send({ definition: definition('x'), ...v(stale) }).expect(409);
+
+    // Editing the draft never changes a published version.
+    t = await http().put(`/admin/templates/${t.body.id}/draft`).set('Cookie', cookie).send({ definition: definition('آمادگی صادراتی (ویرایش)'), ...v(t.body) }).expect(200);
+    expect(t.body.unpublishedChanges).toBe(true);
+    t = await http().post(`/admin/templates/${t.body.id}/versions`).set('Cookie', cookie).send({ ...v(t.body) }).expect(201);
+    const v1 = await http().get(`/admin/templates/${t.body.id}/versions/1`).set('Cookie', cookie).expect(200);
+    expect(v1.body.definition.sections[0].fields[0].label).toBe('آمادگی صادراتی');
+    expect(t.body.versions.map((x: { number: number }) => x.number)).toEqual([2, 1]);
+
+    // Duplicates copy the draft only.
+    const copy = await http().post('/admin/templates').set('Cookie', cookie).send({ name: 'رونوشت قالب تست API', purpose: 'interview', description: '', copyOf: t.body.id }).expect(201);
+    expect(copy.body.fieldCount).toBe(2);
+    expect(copy.body.versions).toEqual([]);
+
+    // Archived templates are read-only until restored.
+    t = await http().put(`/admin/templates/${t.body.id}/status`).set('Cookie', cookie).send({ status: 'archived', ...v(t.body) }).expect(200);
+    await http().put(`/admin/templates/${t.body.id}/draft`).set('Cookie', cookie).send({ definition: definition('y'), ...v(t.body) }).expect(400);
+    t = await http().put(`/admin/templates/${t.body.id}/status`).set('Cookie', cookie).send({ status: 'active', ...v(t.body) }).expect(200);
+
+    const actions = (await prisma.client.auditLog.findMany({ where: { entityType: 'form_template', entityId: t.body.id }, orderBy: { at: 'asc' } })).map((a) => a.action);
+    expect(actions).toEqual(['form_template.created', 'form_template.published', 'form_template.published', 'form_template.archived', 'form_template.restored']);
+  });
+
+  it('needs templates.view to read and templates.manage to write', async () => {
+    const finance = await signIn(FINANCE);
+    await http().get('/admin/templates').set('Cookie', finance).expect(403);
+    await http().post('/admin/templates').set('Cookie', finance).send({ name: 'نباید', purpose: 'other', description: '' }).expect(403);
+    const list = await http().get('/admin/templates?status=all&purpose=interview').set('Cookie', await signIn(SUPER)).expect(200);
+    expect(list.body.items.every((i: { purpose: string }) => i.purpose === 'interview')).toBe(true);
+  });
+});
