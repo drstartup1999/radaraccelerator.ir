@@ -12,3 +12,18 @@ export interface BrandTokens {
   name: string;
   tagline: string;
 }
+
+/** The approved brand (brandbook + D-04). Used until Admin saves brand settings. */
+export const DEFAULT_BRAND_TOKENS: BrandTokens = {
+  primary: '#35BDD1',
+  primaryText: '#000000',
+  link: '#0E7C8C',
+  accent: '#FFA62F',
+  accentText: '#000000',
+  ink: '#000000',
+  background: '#FAF9F6',
+  fontFamily: 'Vazirmatn',
+  logo: { horizontal: null, vertical: null, logotype: null, symbol: null },
+  name: 'رادار',
+  tagline: 'شتابدهنده آنلاین اتاق بازرگانی اصفهان',
+};

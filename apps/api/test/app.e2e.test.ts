@@ -705,3 +705,93 @@ describe('companies and coach tags (Admin spec §6, D-05)', () => {
     await http().get('/admin/companies').set('Cookie', await signIn(FINANCE)).expect(403);
   });
 });
+
+describe('website & content admin (Admin spec §7, D-13)', () => {
+  const SUPER = '09000000021';
+  const FINANCE = '09000000022';
+  const article = (slug: string, over: Record<string, unknown> = {}) => ({
+    type: 'news',
+    title: '[آزمایشی] خبر تست',
+    slug,
+    excerpt: '[آزمایشی] خلاصه.',
+    body: '[آزمایشی] متن خبر.',
+    tags: ['صادرات'],
+    featured: false,
+    status: 'draft',
+    publishedAt: null,
+    ...over,
+  });
+
+  it('creates, schedules and publishes an article; a stale save and a taken slug are refused', async () => {
+    const cookie = await signIn(SUPER);
+    const slug = `t-${Date.now().toString(36)}`;
+    await http().post('/admin/content/articles').set('Cookie', cookie).send(article(slug, { status: 'published' })).expect(400); // published needs a time
+    const a = (await http().post('/admin/content/articles').set('Cookie', cookie).send(article(slug)).expect(201)).body;
+    await http().post('/admin/content/articles').set('Cookie', cookie).send(article(slug)).expect(400);
+    await http().get(`/articles/${slug}`).expect(404); // drafts are not public
+    const later = new Date(Date.now() + 86_400_000).toISOString();
+    const s = (await http().put(`/admin/content/articles/${a.id}`).set('Cookie', cookie).send({ article: article(slug, { status: 'published', publishedAt: later }), expectedUpdatedAt: a.updatedAt }).expect(200)).body;
+    await http().get(`/articles/${slug}`).expect(404); // scheduled
+    const list = (await http().get('/admin/content/articles?status=scheduled').set('Cookie', cookie).expect(200)).body;
+    expect(list.items.map((x: { id: string }) => x.id)).toContain(a.id);
+    await http().put(`/admin/content/articles/${a.id}`).set('Cookie', cookie).send({ article: article(slug), expectedUpdatedAt: a.updatedAt }).expect(409);
+    const now = new Date(Date.now() - 1000).toISOString();
+    const p = (await http().put(`/admin/content/articles/${a.id}`).set('Cookie', cookie).send({ article: article(slug, { status: 'published', publishedAt: now, featured: true }), expectedUpdatedAt: s.updatedAt }).expect(200)).body;
+    expect(p.featured).toBe(true);
+    await http().get(`/articles/${slug}`).expect(200);
+    await http().put(`/admin/content/articles/${a.id}`).set('Cookie', cookie).send({ article: article(slug, { status: 'archived', publishedAt: now }), expectedUpdatedAt: p.updatedAt }).expect(200);
+    await http().get(`/articles/${slug}`).expect(404);
+    expect(await prisma.client.auditLog.count({ where: { entityId: a.id, action: { startsWith: 'article.' } } })).toBe(4);
+  });
+
+  it('edits and reorders the FAQ', async () => {
+    const cookie = await signIn(SUPER);
+    const f = (await http().post('/admin/content/faq').set('Cookie', cookie).send({ item: { question: '[آزمایشی] پرسش تست؟', answer: '[آزمایشی] پاسخ.', category: '', published: false, showOnHome: false } }).expect(201)).body;
+    expect(f.category).toBeNull();
+    const all = (await http().get('/admin/content/faq').set('Cookie', cookie).expect(200)).body as { id: string }[];
+    expect(all.at(-1)!.id).toBe(f.id);
+    const ids = [f.id, ...all.filter((x) => x.id !== f.id).map((x) => x.id)];
+    const ordered = (await http().put('/admin/content/faq/order').set('Cookie', cookie).send({ ids }).expect(200)).body as { id: string }[];
+    expect(ordered[0]!.id).toBe(f.id);
+    await http().put('/admin/content/faq/order').set('Cookie', cookie).send({ ids: ids.slice(1) }).expect(409);
+    const pub = (await http().get('/faq').expect(200)).body as { id: string }[];
+    expect(pub.some((x) => x.id === f.id)).toBe(false); // unpublished stays private
+    await prisma.client.faqItem.delete({ where: { id: f.id } });
+  });
+
+  it('receives contact messages, limits them per IP, and keeps them out of reach of other admins', async () => {
+    await prisma.client.contactMessage.deleteMany({});
+    const msg = { name: 'فرستنده‌ی آزمایشی', email: '', phone: '۰۹۱۲ ۰۰۰ ۰۰۰۰', topic: 'programs', message: 'پیام آزمایشی برای فرم تماس.' };
+    await http().post('/contact').send({ ...msg, phone: '' }).expect(400); // email or phone
+    await http().post('/contact').send(msg).expect(201);
+    await http().post('/contact').send({ ...msg, website: 'http://spam' }).expect(201); // honeypot: same answer, nothing stored
+    expect(await prisma.client.contactMessage.count()).toBe(1);
+    for (let i = 0; i < 4; i++) await http().post('/contact').send(msg).expect(201);
+    await http().post('/contact').send(msg).expect(429);
+
+    const cookie = await signIn(SUPER);
+    const page = (await http().get('/admin/content/messages').set('Cookie', cookie).expect(200)).body;
+    expect(page.counts.new).toBe(5);
+    expect(page.items[0].phone).toBe('09120000000');
+    const opened = (await http().post(`/admin/content/messages/${page.items[0].id}/open`).set('Cookie', cookie).expect(200)).body;
+    expect(opened.status).toBe('read');
+    const done = (await http().put(`/admin/content/messages/${opened.id}`).set('Cookie', cookie).send({ status: 'answered', note: 'تماس گرفته شد.', expectedUpdatedAt: opened.updatedAt }).expect(200)).body;
+    expect(done.handledBy.fullName).toBe('مدیر ارشد آزمایشی');
+    await http().put(`/admin/content/messages/${opened.id}`).set('Cookie', cookie).send({ status: 'archived', note: null, expectedUpdatedAt: opened.updatedAt }).expect(409);
+    await http().get('/admin/content/messages').set('Cookie', await signIn(FINANCE)).expect(403);
+    await prisma.client.contactMessage.deleteMany({});
+  });
+
+  it('changes the visual identity only with readable colours and the brand permission', async () => {
+    const cookie = await signIn(SUPER);
+    const cur = (await http().get('/admin/content/brand').set('Cookie', cookie).expect(200)).body;
+    const { logo: _logo, ...tokens } = cur.tokens;
+    await http().put('/admin/content/brand').set('Cookie', cookie).send({ brand: { ...tokens, primaryText: '#FFFFFF' }, expectedUpdatedAt: cur.updatedAt }).expect(400); // white on #35BDD1 is 2.25:1
+    const saved = (await http().put('/admin/content/brand').set('Cookie', cookie).send({ brand: { ...tokens, tagline: 'شعار آزمایشی' }, expectedUpdatedAt: cur.updatedAt }).expect(200)).body;
+    expect((await http().get('/branding').expect(200)).body.tagline).toBe('شعار آزمایشی');
+    expect(saved.tokens.logo).toEqual(cur.tokens.logo); // logo files are never touched here
+    await http().put('/admin/content/brand').set('Cookie', cookie).send({ brand: tokens, expectedUpdatedAt: cur.updatedAt }).expect(409);
+    await http().put('/admin/content/brand').set('Cookie', cookie).send({ brand: tokens, expectedUpdatedAt: saved.updatedAt }).expect(200);
+    await http().get('/admin/content/brand').set('Cookie', await signIn(FINANCE)).expect(403);
+  });
+});

@@ -4,26 +4,14 @@
  */
 import path from 'node:path';
 import { config } from 'dotenv';
-import type { BrandTokens } from '@radar/contracts';
+import { DEFAULT_BRAND_TOKENS, type BrandTokens } from '@radar/contracts';
 import { createPrismaClient, type LifecycleLevel, type LifecycleSubStatus, type Role } from './index.js';
 
 config({ path: path.resolve(import.meta.dirname, '../../../.env') });
 
 const prisma = createPrismaClient();
 
-export const DEFAULT_BRAND: BrandTokens = {
-  primary: '#35BDD1',
-  primaryText: '#000000',
-  link: '#0E7C8C',
-  accent: '#FFA62F',
-  accentText: '#000000',
-  ink: '#000000',
-  background: '#FAF9F6',
-  fontFamily: 'Vazirmatn',
-  logo: { horizontal: null, vertical: null, logotype: null, symbol: null },
-  name: 'رادار',
-  tagline: 'شتابدهنده آنلاین اتاق بازرگانی اصفهان',
-};
+export const DEFAULT_BRAND: BrandTokens = DEFAULT_BRAND_TOKENS;
 
 const PROGRAM_ID = '00000000-0000-4000-8000-000000000001';
 /** A second test program with an open application window, so the public site shows a live call. */
@@ -92,7 +80,7 @@ const BUILT_IN_PROFILES = [
     key: 'full_admin',
     name: 'مدیر کامل',
     description: 'همه‌ی بخش‌های پنل ادمین، به‌جز پشتیبان‌گیری و بازیابی.',
-    permissions: ['programs.manage', 'users.manage', 'users.permissions', 'companies.manage', 'content.manage', 'finance.manage', 'support.manage', 'reports.export', 'templates.manage', 'system.manage'],
+    permissions: ['programs.manage', 'users.manage', 'users.permissions', 'companies.manage', 'content.manage', 'content.brand', 'finance.manage', 'support.manage', 'reports.export', 'templates.manage', 'system.manage'],
   },
   { key: 'financial_admin', name: 'مدیر مالی', description: 'مالی و پرداخت‌ها و گزارش‌ها.', permissions: ['finance.manage', 'reports.view'] },
   { key: 'user_manager', name: 'مدیر کاربران', description: 'ساخت و ویرایش حساب کوچ، منتور، ارزیاب و شورا؛ بدون تغییر مجوز مدیران.', permissions: ['users.manage'] },

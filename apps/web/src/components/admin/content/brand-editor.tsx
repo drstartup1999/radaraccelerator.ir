@@ -1,0 +1,258 @@
+'use client';
+
+import { BRAND_FONTS, BRAND_PAIRS, brandInputSchema, contrastRatio, DEFAULT_BRAND_TOKENS, MIN_CONTRAST, type BrandInput, type BrandSettingsView } from '@radar/contracts';
+import { Alert, Button, Card, Field, Input, Select, cn } from '@radar/ui';
+import { Check, ImageOff, RotateCcw, TriangleAlert } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import { api, type ClientApiError } from '@/lib/client-api';
+import { formatSince, toPersianDigits } from '@/lib/format';
+
+const COLORS: { key: keyof BrandInput; label: string; role: string }[] = [
+  { key: 'primary', label: 'رنگ اصلی', role: 'دکمه‌ی اصلی، حالت فعال، نمودارها' },
+  { key: 'primaryText', label: 'متن روی رنگ اصلی', role: 'نوشته‌ی دکمه‌ی اصلی' },
+  { key: 'link', label: 'پیوند', role: 'پیوندها و متن آبی' },
+  { key: 'accent', label: 'رنگ تأکیدی', role: 'تأکید محدود، مقایسه در نمودار' },
+  { key: 'accentText', label: 'متن روی رنگ تأکیدی', role: 'نوشته روی برچسب‌های تأکیدی' },
+  { key: 'ink', label: 'متن', role: 'متن و آیکون‌ها' },
+  { key: 'background', label: 'زمینه', role: 'زمینه‌ی صفحه‌ها در حالت روشن' },
+];
+const LOGOS: { key: keyof BrandSettingsView['tokens']['logo']; label: string; use: string }[] = [
+  { key: 'horizontal', label: 'افقی', use: 'سربرگ سایت' },
+  { key: 'vertical', label: 'عمودی', use: 'ورود و ثبت‌نام' },
+  { key: 'logotype', label: 'نوشتاری', use: 'فوتر' },
+  { key: 'symbol', label: 'نشانه', use: 'آیکون مرورگر، منوی جمع‌شده' },
+];
+
+const pick = (t: BrandSettingsView['tokens']): BrandInput => ({
+  name: t.name,
+  tagline: t.tagline,
+  primary: t.primary,
+  primaryText: t.primaryText,
+  link: t.link,
+  accent: t.accent,
+  accentText: t.accentText,
+  ink: t.ink,
+  background: t.background,
+  fontFamily: (BRAND_FONTS as readonly string[]).includes(t.fontFamily) ? (t.fontFamily as BrandInput['fontFamily']) : 'Vazirmatn',
+});
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const ratio = (a: string, b: string) => (HEX.test(a) && HEX.test(b) ? contrastRatio(a, b) : null);
+
+/**
+ * Global visual identity (Admin spec §7.4). Colours apply to every section of the platform at once;
+ * a pair that people could not read is refused here and by the server. Logo files are never edited.
+ */
+export function BrandEditor({ view, canEdit }: { view: BrandSettingsView; canEdit: boolean }) {
+  const router = useRouter();
+  const initial = useMemo(() => pick(view.tokens), [view]);
+  const [b, setB] = useState<BrandInput>(initial);
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const dirty = JSON.stringify(b) !== JSON.stringify(initial);
+  const def = pick(DEFAULT_BRAND_TOKENS);
+  const isDefault = JSON.stringify(b) === JSON.stringify(def);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const set = (k: keyof BrandInput, v: string) => {
+    setB((x) => ({ ...x, [k]: v }));
+    setSaved(false);
+  };
+  const checks = BRAND_PAIRS.map((p) => ({ ...p, ratio: ratio(b[p.fg] as string, b[p.bg] as string) }));
+  const failing = checks.filter((c) => c.ratio === null || c.ratio < MIN_CONTRAST);
+
+  async function save() {
+    setError(null);
+    const parsed = brandInputSchema.safeParse(b);
+    if (!parsed.success) {
+      const e: Record<string, string> = {};
+      for (const i of parsed.error.issues) e[String(i.path[0])] ??= i.message;
+      setErrors(e);
+      setError('چند فیلد را باید درست کنید.');
+      return;
+    }
+    if (failing.length) {
+      setError('چند رنگ با هم کنتراست کافی ندارند؛ بخش «خوانایی» را ببینید.');
+      return;
+    }
+    setErrors({});
+    setBusy(true);
+    try {
+      await api(`/admin/content/brand`, { method: 'PUT', body: { brand: parsed.data, expectedUpdatedAt: view.updatedAt } });
+      setSaved(true);
+      // The new tokens are written into every page's <head>; reload so this page uses them too.
+      router.refresh();
+    } catch (err) {
+      const x = err as ClientApiError;
+      setError(x.status === 409 ? 'هویت بصری در این فاصله تغییر کرده است. صفحه را دوباره باز کنید.' : x.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const disabled = !canEdit;
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <form
+        noValidate
+        className="min-w-0 space-y-6"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        {!canEdit ? <Alert tone="info" title="فقط دیدن">تغییر هویت بصری مجوز جداگانه‌ی «تغییر هویت بصری» لازم دارد.</Alert> : null}
+        <Card className="space-y-4 p-5 md:p-6">
+          <h2 className="text-lg font-semibold">نام و شعار</h2>
+          <div className="grid gap-4 sm:grid-cols-[200px_minmax(0,1fr)]">
+            <Field id="brand-name" label="نام" error={errors.name}>
+              <Input id="brand-name" value={b.name} disabled={disabled} onChange={(e) => set('name', e.target.value)} />
+            </Field>
+            <Field id="brand-tagline" label="شعار" error={errors.tagline} hint="کنار لوگو و در عنوان صفحه‌ها.">
+              <Input id="brand-tagline" value={b.tagline} disabled={disabled} onChange={(e) => set('tagline', e.target.value)} />
+            </Field>
+          </div>
+        </Card>
+
+        <Card className="p-5 md:p-6">
+          <h2 className="text-lg font-semibold">رنگ‌ها</h2>
+          <p className="mt-1 text-sm text-muted">هر رنگ یک نقش دارد و در همه‌ی بخش‌ها، از سایت تا پنل‌ها، یک‌جا عوض می‌شود. حالت تیره از همین رنگ‌ها ساخته می‌شود.</p>
+          <ul className="mt-5 divide-y divide-border">
+            {COLORS.map((c) => {
+              const v = b[c.key] as string;
+              const id = `brand-${c.key}`;
+              return (
+                <li key={c.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+                  <label htmlFor={id} className="min-w-0">
+                    <span className="block font-medium text-text-strong">{c.label}</span>
+                    <span className="block text-xs text-muted">{c.role}</span>
+                    {errors[c.key] ? <span className="block text-[13px] text-danger">{errors[c.key]}</span> : null}
+                  </label>
+                  <div className="flex items-center gap-2" dir="ltr">
+                    <input
+                      type="color"
+                      aria-label={`انتخاب ${c.label}`}
+                      value={HEX.test(v) ? v.toLowerCase() : '#000000'}
+                      disabled={disabled}
+                      onChange={(e) => set(c.key, e.target.value.toUpperCase())}
+                      className="size-11 shrink-0 cursor-pointer rounded-control border border-border-strong bg-surface p-1 disabled:cursor-not-allowed"
+                    />
+                    <Input id={id} value={v} disabled={disabled} onChange={(e) => set(c.key, e.target.value.trim())} className="w-28 font-mono text-sm uppercase sm:w-full" aria-invalid={!HEX.test(v) || undefined} maxLength={7} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+
+        <Card className="p-5 md:p-6">
+          <h2 className="text-lg font-semibold">قلم</h2>
+          <div className="mt-4 grid gap-4 sm:grid-cols-[240px_minmax(0,1fr)] sm:items-end">
+            <Field id="brand-font" label="قلم همه‌ی صفحه‌ها">
+              <Select id="brand-font" value={b.fontFamily} disabled={disabled} onChange={(e) => set('fontFamily', e.target.value)}>
+                {BRAND_FONTS.map((f) => <option key={f} value={f}>{f === 'Vazirmatn' ? 'وزیرمتن (Vazirmatn)' : f}</option>)}
+              </Select>
+            </Field>
+            <p className="text-xs leading-6 text-muted">قلم‌ها روی خود سرور نگه داشته می‌شوند. قلم تازه (مثلاً ایران‌سنس با مجوز) با فایل‌هایش اضافه می‌شود، نه فقط با نام.</p>
+          </div>
+        </Card>
+
+        <Card className="p-5 md:p-6">
+          <h2 className="text-lg font-semibold">لوگوها</h2>
+          <p className="mt-1 text-sm text-muted">فایل‌های رسمی لوگو همان‌طور که هستند استفاده می‌شوند و هرگز دوباره ساخته، کشیده، چرخانده یا رنگ‌عوض نمی‌شوند. بارگذاری فایل با بخش «فایل‌ها» فعال می‌شود.</p>
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+            {LOGOS.map((l) => {
+              const url = view.tokens.logo[l.key];
+              return (
+                <li key={l.key} className="flex items-center gap-3 rounded-control border border-border p-3">
+                  <span className="grid size-14 shrink-0 place-items-center rounded-control border border-dashed border-border-strong bg-surface-2/50 text-muted">
+                    {url ? <img src={url} alt="" className="max-h-10 max-w-12 object-contain" /> : <ImageOff className="size-5" aria-hidden />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-medium text-text-strong">{`نسخه‌ی ${l.label}`}</span>
+                    <span className="block text-xs text-muted">{l.use}</span>
+                    <span className="block text-xs text-muted">{url ? 'فایل رسمی' : 'فایل SVG رسمی هنوز نرسیده'}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+
+        {canEdit ? (
+          <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-bg/95 px-4 py-3 backdrop-blur md:mx-0 md:rounded-card md:border md:px-5">
+            <div className={cn('text-sm', error ? 'text-danger' : 'text-muted')} role="status" aria-live="polite">
+              {error ?? (saved ? <span className="text-success">ذخیره شد و همه‌ی بخش‌ها با این رنگ‌ها نشان داده می‌شوند.</span> : dirty ? 'تغییرات ذخیره نشده‌اند.' : view.updatedBy ? `آخرین تغییر: ${view.updatedBy.fullName}، ${formatSince(new Date(view.updatedAt!))}` : 'رنگ‌های برندبوک.')}
+            </div>
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" disabled={isDefault} onClick={() => { setB(def); setSaved(false); }}>
+                <RotateCcw aria-hidden /> رنگ‌های برندبوک
+              </Button>
+              <Button type="submit" loading={busy} disabled={!dirty}>ذخیره برای همه</Button>
+            </div>
+          </div>
+        ) : null}
+      </form>
+
+      <aside className="space-y-4 xl:sticky xl:top-24 xl:self-start">
+        <Card className="p-5">
+          <h2 className="font-semibold">پیش‌نمایش</h2>
+          <div className="mt-4 overflow-hidden rounded-card border border-border" style={{ background: HEX.test(b.background) ? b.background : undefined, color: HEX.test(b.ink) ? b.ink : undefined }} aria-hidden>
+            <div className="flex items-center justify-between border-b border-black/10 px-4 py-3">
+              <div>
+                <div className="text-[15px] font-bold">{b.name || '—'}</div>
+                <div className="text-[11px] opacity-70">{b.tagline}</div>
+              </div>
+              <span className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style={{ background: b.accent, color: b.accentText }}>تازه</span>
+            </div>
+            <div className="space-y-3 px-4 py-5">
+              <div className="text-lg font-bold leading-snug">صادرات را جدی شروع کنید</div>
+              <p className="text-[13px] leading-6 opacity-80">
+                متن نمونه برای دیدن رنگ متن روی زمینه، با یک <span className="font-semibold underline" style={{ color: b.link }}>پیوند نمونه</span> در میان آن.
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <span className="inline-flex h-10 items-center rounded-[10px] px-4 text-sm font-semibold" style={{ background: b.primary, color: b.primaryText }}>ثبت‌نام شرکت</span>
+                <span className="inline-flex h-10 items-center rounded-[10px] border border-black/15 bg-white/60 px-4 text-sm font-semibold">برنامه‌ها</span>
+              </div>
+              <div className="flex h-16 items-end gap-1.5 pt-2">
+                {[40, 65, 50, 85, 70].map((h, i) => (
+                  <span key={i} className="flex-1 rounded-t-[4px]" style={{ height: `${h}%`, background: i === 3 ? b.accent : b.primary }} />
+                ))}
+              </div>
+            </div>
+          </div>
+        </Card>
+        <Card className="p-5">
+          <h2 className="font-semibold">خوانایی</h2>
+          <p className="mt-1 text-xs text-muted">{`هر جفت دست‌کم ${toPersianDigits('4.5')}:۱ (استاندارد WCAG AA).`}</p>
+          <ul className="mt-3 space-y-2.5">
+            {checks.map((c) => {
+              const ok = c.ratio !== null && c.ratio >= MIN_CONTRAST;
+              return (
+                <li key={c.key} className="flex items-center gap-3 text-sm">
+                  <span className={cn('grid size-6 shrink-0 place-items-center rounded-full', ok ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger')}>
+                    {ok ? <Check className="size-3.5" aria-hidden /> : <TriangleAlert className="size-3.5" aria-hidden />}
+                  </span>
+                  <span className="min-w-0 flex-1">{c.label}</span>
+                  <span className={cn('tabular text-xs', ok ? 'text-muted' : 'font-semibold text-danger')}>
+                    {c.ratio === null ? '—' : `${toPersianDigits(c.ratio.toFixed(2))}:۱`}
+                    <span className="sr-only">{ok ? ' (خوانا)' : ' (کم)'}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      </aside>
+    </div>
+  );
+}

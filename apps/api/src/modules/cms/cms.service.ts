@@ -97,7 +97,7 @@ export class CmsService {
   async articles(type: ArticleType | null, page: number, now = new Date()): Promise<ArticlePage> {
     const where = { ...this.visible(now), ...(type ? { type } : {}) };
     const [rows, total] = await Promise.all([
-      this.prisma.client.article.findMany({ where, orderBy: [{ publishedAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * ARTICLE_PAGE_SIZE, take: ARTICLE_PAGE_SIZE }),
+      this.prisma.client.article.findMany({ where, orderBy: [{ featured: 'desc' }, { publishedAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * ARTICLE_PAGE_SIZE, take: ARTICLE_PAGE_SIZE }),
       this.prisma.client.article.count({ where }),
     ]);
     return { items: rows.map((r) => this.summary(r)), page, pageSize: ARTICLE_PAGE_SIZE, total };
