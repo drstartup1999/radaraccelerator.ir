@@ -27,6 +27,16 @@ export class AuditService {
       },
     });
   }
+
+  /** Latest entries where the user acted or was acted on (Admin spec §5.1 "view account activity"). */
+  async forUser(userId: string, limit = 12) {
+    return this.prisma.client.auditLog.findMany({
+      where: { OR: [{ actorId: userId }, { entityType: 'user', entityId: userId }] },
+      orderBy: { at: 'desc' },
+      take: limit,
+      select: { id: true, at: true, action: true, actorId: true, entityType: true, entityId: true, data: true },
+    });
+  }
 }
 
 @Global()

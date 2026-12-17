@@ -14,6 +14,7 @@ export const ACCOUNTS = {
   council: '09000000014',
   superAdmin: '09000000021',
   financeAdmin: '09000000022',
+  userManager: '09000000023',
   coachMentor: '09000000031',
 } as const;
 

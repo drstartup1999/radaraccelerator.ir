@@ -1,3 +1,4 @@
+import type { Prisma } from '@radar/db';
 import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { CookieOptions } from 'express';
@@ -52,6 +53,11 @@ export class SessionService {
       await db.session.update({ where: { id: s.id }, data: { lastSeenAt: new Date() } });
     }
     return { userId: s.userId, sessionId: s.id };
+  }
+
+  /** Ends every open session of a user (deactivation, archive). */
+  async revokeAll(userId: string, tx: Prisma.TransactionClient = this.prisma.client): Promise<void> {
+    await tx.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
   }
 
   async revoke(sessionId: string): Promise<void> {

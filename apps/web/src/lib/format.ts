@@ -15,3 +15,19 @@ export function formatToman(irr: number): string {
 export function toPersianDigits(value: string): string {
   return value.replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]!);
 }
+
+/** Jalali date and time in Tehran, e.g. «۲۶ آذر ۱۴۰۵، ۱۴:۳۰». */
+export function formatJalaliDateTime(date: Date): string {
+  return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran' }).format(date);
+}
+
+/** «امروز»، «دیروز»، «۳ روز پیش»، … then the Jalali date after a month. */
+export function formatSince(date: Date, now = new Date()): string {
+  const tz = { timeZone: 'Asia/Tehran' } as const;
+  const day = (d: Date) => new Intl.DateTimeFormat('en-CA', tz).format(d);
+  const days = Math.round((Date.parse(day(now)) - Date.parse(day(date))) / 86_400_000);
+  if (days <= 0) return 'امروز';
+  if (days === 1) return 'دیروز';
+  if (days < 30) return `${toPersianDigits(String(days))} روز پیش`;
+  return formatJalaliDate(date, { dateStyle: 'medium' });
+}

@@ -368,3 +368,116 @@ describe('public pages, news, resources and FAQ (cms)', () => {
     expect(videos.every((r: { kind: string }) => r.kind === 'video')).toBe(true);
   });
 });
+
+describe('admin users & access (Admin spec §5)', () => {
+  const SUPER = '09000000021';
+  const FINANCE = '09000000022';
+  const USER_MANAGER = '09000000023';
+  const idOf = async (mobile: string) => (await prisma.client.user.findUniqueOrThrow({ where: { mobile } })).id;
+
+  it('needs users.view: a finance admin and a coach are refused', async () => {
+    await http().get('/admin/users').set('Cookie', await signIn(FINANCE)).expect(403);
+    await http().get('/admin/users').set('Cookie', await signIn('09000000011')).expect(403);
+    await http().get('/admin/users').expect(401);
+  });
+
+  it('lists, searches and filters users with roles, company and profiles', async () => {
+    const cookie = await signIn(SUPER);
+    const all = await http().get('/admin/users').set('Cookie', cookie).expect(200);
+    expect(all.body.pageSize).toBe(20);
+    expect(all.body.counts.admins).toBeGreaterThanOrEqual(3);
+    const byMobile = await http().get('/admin/users').query({ q: '۰۹۰۰۰۰۰۰۰۲۲' }).set('Cookie', cookie).expect(200);
+    expect(byMobile.body.items).toHaveLength(1);
+    expect(byMobile.body.items[0].profiles[0].name).toBe('مدیر مالی');
+    const coaches = await http().get('/admin/users').query({ role: 'coach' }).set('Cookie', cookie).expect(200);
+    expect(coaches.body.items.every((u: { roles: string[] }) => u.roles.includes('coach'))).toBe(true);
+    const company = await http().get('/admin/users').query({ q: 'سطح ۱' }).set('Cookie', cookie).expect(200);
+    expect(company.body.items[0].company.name).toContain('شرکت آزمایشی الف');
+    await http().get('/admin/users').query({ role: 'king' }).set('Cookie', cookie).expect(400);
+  });
+
+  it('shows a user with effective permissions and activity', async () => {
+    const cookie = await signIn(SUPER);
+    const res = await http().get(`/admin/users/${await idOf(FINANCE)}`).set('Cookie', cookie).expect(200);
+    expect(res.body.permissions).toEqual(['finance.view', 'finance.manage', 'reports.view']);
+    expect(res.body.activity.some((a: { action: string }) => a.action === 'user.signed_in')).toBe(true);
+    await http().get('/admin/users/00000000-0000-0000-0000-000000000000').set('Cookie', cookie).expect(404);
+  });
+
+  it('a user manager creates a coach, edits and deactivates it, and the session ends', async () => {
+    const cookie = await signIn(USER_MANAGER);
+    const mobile = '09000000701';
+    await prisma.client.user.deleteMany({ where: { mobile } });
+    const created = await http().post('/admin/users').set('Cookie', cookie).send({ fullName: 'کوچ تازه', mobile, email: '', roles: ['coach'] }).expect(201);
+    expect(created.body.roles).toEqual(['coach']);
+    const dup = await http().post('/admin/users').set('Cookie', cookie).send({ fullName: 'دوباره', mobile, roles: ['coach'] }).expect(409);
+    expect(dup.body.fields.mobile).toContain('حساب دیگری');
+    const coachCookie = await signIn(mobile);
+    await http().patch(`/admin/users/${created.body.id}`).set('Cookie', cookie).send({ fullName: 'کوچ ویرایش‌شده', email: 'Coach@Example.com' }).expect(200)
+      .then((r) => expect(r.body.email).toBe('coach@example.com'));
+    await http().put(`/admin/users/${created.body.id}/status`).set('Cookie', cookie).send({ status: 'inactive' }).expect(200);
+    await http().get('/me').set('Cookie', coachCookie).expect(401);
+    const log = await prisma.client.auditLog.findMany({ where: { entityType: 'user', entityId: created.body.id }, orderBy: { at: 'asc' } });
+    expect(log.map((l) => l.action)).toEqual(['user.created', 'user.updated', 'user.status_changed']);
+  });
+
+  it('a user manager cannot touch admins, permissions or the admin role', async () => {
+    const cookie = await signIn(USER_MANAGER);
+    const finance = await idOf(FINANCE);
+    await http().post('/admin/users').set('Cookie', cookie).send({ fullName: 'مدیر تازه', mobile: '09000000702', roles: ['admin'] }).expect(403);
+    await http().put(`/admin/users/${finance}/status`).set('Cookie', cookie).send({ status: 'inactive' }).expect(403);
+    await http().put(`/admin/users/${finance}/profiles`).set('Cookie', cookie).send({ profileIds: [] }).expect(403);
+    await http().put(`/admin/users/${await idOf('09000000012')}/roles`).set('Cookie', cookie).send({ roles: ['mentor', 'admin'] }).expect(403);
+    await http().post('/admin/permission-profiles').set('Cookie', cookie).send({ name: 'پروفایل تست', permissions: ['support.view'] }).expect(403);
+  });
+
+  it('nobody changes their own roles or status, and the last super admin stays', async () => {
+    const cookie = await signIn(SUPER);
+    const me = await idOf(SUPER);
+    await http().put(`/admin/users/${me}/status`).set('Cookie', cookie).send({ status: 'inactive' }).expect(400);
+    await http().put(`/admin/users/${me}/roles`).set('Cookie', cookie).send({ roles: ['admin'] }).expect(400);
+  });
+
+  it('only a super admin gives the super admin role', async () => {
+    const mobile = '09000000703';
+    await prisma.client.user.deleteMany({ where: { mobile } });
+    const superCookie = await signIn(SUPER);
+    const u = await http().post('/admin/users').set('Cookie', superCookie).send({ fullName: 'مدیر دوم', mobile, roles: ['admin'] }).expect(201);
+    const fullProfile = await prisma.client.permissionProfile.findUniqueOrThrow({ where: { key: 'full_admin' } });
+    await http().put(`/admin/users/${u.body.id}/profiles`).set('Cookie', superCookie).send({ profileIds: [fullProfile.id] }).expect(200);
+    const adminCookie = await signIn(mobile);
+    const coach = await idOf('09000000011');
+    await http().put(`/admin/users/${coach}/roles`).set('Cookie', adminCookie).send({ roles: ['coach', 'super_admin'] }).expect(403);
+    const ok = await http().put(`/admin/users/${coach}/roles`).set('Cookie', adminCookie).send({ roles: ['coach', 'mentor'] }).expect(200);
+    expect(ok.body.roles.sort()).toEqual(['coach', 'mentor']);
+    await http().put(`/admin/users/${coach}/roles`).set('Cookie', adminCookie).send({ roles: ['coach'] }).expect(200);
+    // Removing the admin role drops the profiles too.
+    await http().put(`/admin/users/${u.body.id}/roles`).set('Cookie', superCookie).send({ roles: ['coach'] }).expect(200)
+      .then((r) => expect(r.body.profiles).toEqual([]));
+    await http().get('/admin/users').set('Cookie', adminCookie).expect(403);
+  });
+
+  it('profiles: list with holders, create, edit with a version check, audited', async () => {
+    const cookie = await signIn(SUPER);
+    const list = await http().get('/admin/permission-profiles').set('Cookie', cookie).expect(200);
+    expect(list.body.find((p: { key: string }) => p.key === 'financial_admin').holders).toBeGreaterThanOrEqual(1);
+    const name = `پشتیبانی ${Date.now()}`;
+    const created = await http().post('/admin/permission-profiles').set('Cookie', cookie).send({ name, permissions: ['support.manage'] }).expect(201);
+    expect(created.body.permissions).toEqual(['support.view', 'support.manage']);
+    expect(created.body.system).toBe(false);
+    await http().post('/admin/permission-profiles').set('Cookie', cookie).send({ name, permissions: ['support.view'] }).expect(409);
+    const edited = await http().put(`/admin/permission-profiles/${created.body.id}`).set('Cookie', cookie)
+      .send({ name, permissions: ['support.manage', 'reports.view'], expectedUpdatedAt: created.body.updatedAt }).expect(200);
+    await http().put(`/admin/permission-profiles/${created.body.id}`).set('Cookie', cookie)
+      .send({ name, permissions: ['support.view'], expectedUpdatedAt: created.body.updatedAt }).expect(409);
+    expect(edited.body.permissions).toEqual(['support.view', 'support.manage', 'reports.view']);
+    const audit = await prisma.client.auditLog.findFirst({ where: { action: 'permission_profile.updated', entityId: created.body.id } });
+    expect(audit?.data).toMatchObject({ before: { permissions: ['support.view', 'support.manage'] } });
+  });
+
+  it('me lists the effective admin permissions', async () => {
+    const res = await http().get('/me').set('Cookie', await signIn(FINANCE)).expect(200);
+    expect(res.body.adminPermissions).toEqual(['finance.view', 'finance.manage', 'reports.view']);
+  });
+});
+

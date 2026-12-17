@@ -30,11 +30,14 @@ model RoleAssignment {
 
 model PermissionProfile {
   id          String                 @id @default(uuid()) @db.Uuid
-  key         String                 @unique
+  /// Set only on built-in profiles (seed); profiles made in the admin panel have none.
+  key         String?                @unique
   name        String
+  description String?
   /// List of AdminPermission keys (packages/contracts/src/access.ts).
   permissions String[]
   createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @default(now()) @updatedAt
   grants      AdminPermissionGrant[]
 
   @@map("permission_profiles")

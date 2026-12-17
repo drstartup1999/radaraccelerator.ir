@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Role } from './access.js';
+import type { AdminPermission, Role } from './access.js';
 import type { WorkspaceKey } from './workspaces.js';
 
 const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
@@ -120,6 +120,8 @@ export interface Me {
   /** Workspaces this user may enter, first is the default landing workspace. */
   workspaces: WorkspaceKey[];
   company: { id: string; name: string } | null;
+  /** Effective admin permissions (implications applied), so the interface shows only what the API allows. */
+  adminPermissions: AdminPermission[];
   preferences: Preferences;
 }
 

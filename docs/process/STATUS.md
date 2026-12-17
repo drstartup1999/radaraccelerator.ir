@@ -6,12 +6,21 @@
 
 | مورد | مقدار |
 | --- | --- |
-| فاز | ۲ — سایت عمومی و سئو |
-| نقطه‌ی بازبینی فعلی | ۲.۴ — ورود، ثبت‌نام شرکت و بازیابی دسترسی، منتظر نظر hamed |
-| شاخه / PR | `checkpoint/2.4-auth` (PR #9) |
-| نقطه‌ی قبلی | ۲.۳ با تأیید hamed ادغام شد ([PR #8](https://github.com/drstartup1999/radaraccelerator.ir/pull/8)) |
-| نقطه‌ی بعدی | ۳.۱ — کاربران، نقش‌ها و مجوزهای جزئی (شروع فاز ۳، هسته‌ی ادمین) |
+| فاز | ۳ — هسته‌ی ادمین |
+| نقطه‌ی بازبینی فعلی | ۳.۱ — کاربران، نقش‌ها و مجوزهای پنل ادمین، منتظر نظر hamed |
+| شاخه / PR | `checkpoint/3.1-users-roles` (PR #10) |
+| نقطه‌ی قبلی | ۲.۴ با تأیید hamed ادغام شد ([PR #9](https://github.com/drstartup1999/radaraccelerator.ir/pull/9)) |
+| نقطه‌ی بعدی | ۳.۲ — ساخت برنامه‌ی شتاب‌دهی مرحله‌به‌مرحله |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۳.۱ ساخته شد
+
+- مجوزها (`packages/contracts/src/access.ts`): فهرست گسترش یافت (`users.permissions`، `reports.export`، `templates.view/manage`، `backup.manage`) و `PERMISSION_AREAS` برای ماتریس بخش × سطح (دیدن، مدیریت، اقدام حساس؛ P-16). `expandPermissions` هر سطح را با «دیدن» همان بخش کامل می‌کند. موتور قابلیت حالا مجوز ادمین را فقط برای دارنده‌ی نقش مدیر حساب می‌کند. `Me.adminPermissions` فهرست مجوزهای مؤثر را به رابط می‌دهد.
+- API (`identity/users-admin.*`): `GET /admin/users?q&role&status&page`، `GET /admin/users/:id` (با مجوزهای مؤثر و ۱۲ رویداد اخیر)، `POST /admin/users`، `PATCH /admin/users/:id`، `PUT /admin/users/:id/status|roles|profiles`. پروفایل‌ها (`access/permission-profiles.controller.ts`): `GET/POST /admin/permission-profiles`، `GET/PUT /admin/permission-profiles/:id` با کنترل نسخه (`expectedUpdatedAt`، 409). همه‌ی تغییرات با قبل/بعد در Audit Log. غیرفعال یا بایگانی کردن همه‌ی نشست‌های کاربر را می‌بندد. قواعد حفاظتی P-18.
+- مرز ماژول‌ها: identity صاحب حساب‌هاست؛ نقش و پروفایل از `AccessService` (`rolesAndProfiles`، `replaceRoles`، `replaceProfiles`، `require`)، شرکت از `CompaniesService.membershipsFor`، فعالیت از `AuditService.forUser`.
+- جدول `permission_profiles`: `key` اختیاری (فقط پروفایل‌های پیش‌فرض)، `description`، `updatedAt` (migration جدید). Seed: پروفایل «مدیر کاربران» و حساب آزمایشی 09000000023.
+- وب (`app/(workspaces)/admin/users/`، `components/admin/users/`): فهرست با جدول در دسکتاپ و فهرست کارتی در موبایل، فیلترها در URL، حالت خالی و خطا و اسکلت بارگذاری؛ صفحه‌ی کاربر؛ کاربر جدید؛ پروفایل‌ها و ویرایشگر ماتریس. صفحه‌ها با `requireModule` فقط وقتی بخش برای کاربر فعال است وجود دارند؛ دکمه‌ها از `me.adminPermissions` پیروی می‌کنند و API همان قواعد را دوباره بررسی می‌کند.
+- تست: ۳۳ تست contracts (+۷)، ۸۹ تست API (+۱۲)، ۹۱ سناریوی Playwright (+۸ در پروژه‌ی `admin-users`)، ۳۹ اسکرین‌شات.
 
 ## آن‌چه در ۲.۴ ساخته شد
 
@@ -87,13 +96,13 @@
 
 ## قدم بعدی دقیقاً چیست
 
-1. بعد از نظر hamed روی ۲.۴: PR #9 را ادغام کن و ۳.۱ (کاربران، نقش‌ها و مجوزهای جزئی در پنل ادمین) را روی شاخه‌ی `checkpoint/3.1-users-roles` بساز. اگر hamed درباره‌ی فرم تماس جواب داد، آن را اضافه کن. در ۴.۲ فرم درخواست باید `?program=<slug>` را از صفحه‌ی ثبت‌نام بگیرد.
+1. بعد از نظر hamed روی ۳.۱: PR #10 را ادغام کن و ۳.۲ (ساخت برنامه‌ی شتاب‌دهی مرحله‌به‌مرحله، طرح ۱.۳ «ساخت برنامه») را روی شاخه‌ی `checkpoint/3.2-program-builder` بساز. تخصیص کارکنان هر برنامه (کوچ، منتور، شورا) با `ProgramStaff` در همان‌جا می‌آید. اگر hamed درباره‌ی فرم تماس جواب داد، آن را اضافه کن. در ۴.۲ فرم درخواست باید `?program=<slug>` را از صفحه‌ی ثبت‌نام بگیرد.
 2. اگر hamed پروژه‌ی گردو را ساخت: طبق `docs/deployment/gerdoo.md` محیط Staging را راه بینداز و لینک بده.
 3. اگر لوگوی SVG رسید، جای‌گذار لوگو را با نسخه‌های واقعی عوض کن (بدون بازسازی لوگو).
 
 ## منتظر hamed
 
-- نظر روی صفحه‌های ۲.۴ (PR #9) و پاسخ درباره‌ی فرم تماس.
+- نظر روی صفحه‌های ۳.۱ (PR #10) و پاسخ درباره‌ی فرم تماس.
 - روند تغییر شماره‌ی موبایل حساب توسط پشتیبانی (پرسش باز در `decisions.md`).
 - انتخاب سرویس پیامک: تا آن موقع کد فقط در لاگ API نوشته می‌شود.
 - متن واقعی سایت (درباره، خدمات، تماس، معرفی برنامه) برای فاز ۲.

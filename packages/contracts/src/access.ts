@@ -31,14 +31,64 @@ export const LIFECYCLE_POSITION_LABEL: Record<LifecyclePosition, string> = {
   graduated: 'سطح ۳ — فارغ‌التحصیل',
 };
 
-/** Admin modules that a permission profile can grant (Admin spec §5.3). */
+/**
+ * Admin permissions a profile can grant (Admin spec §5.3), as `<area>.<level>`.
+ * Levels: `view` (see), `manage` (create, edit, archive), and one named sensitive action where the
+ * spec asks for explicit authorization. Finer create/edit levels are added per module as each module
+ * is built (P-16). Any permission in an area implies `<area>.view`.
+ */
 export const ADMIN_PERMISSIONS = [
   'programs.view', 'programs.manage',
-  'users.view', 'users.manage',
+  'users.view', 'users.manage', 'users.permissions',
   'companies.view', 'companies.manage',
   'content.view', 'content.manage',
   'finance.view', 'finance.manage',
   'support.view', 'support.manage',
-  'reports.view', 'system.manage',
+  'reports.view', 'reports.export',
+  'templates.view', 'templates.manage',
+  'system.manage',
+  'backup.manage',
 ] as const;
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
+
+export type PermissionLevel = 'view' | 'manage' | 'sensitive';
+
+/** Areas and their levels, in the order the permission matrix shows them. */
+export const PERMISSION_AREAS: {
+  key: string;
+  label: string;
+  levels: Partial<Record<PermissionLevel, { permission: AdminPermission; label: string }>>;
+}[] = [
+  { key: 'programs', label: 'برنامه‌ها و فعالیت‌ها', levels: { view: { permission: 'programs.view', label: 'دیدن' }, manage: { permission: 'programs.manage', label: 'مدیریت' } } },
+  { key: 'users', label: 'کاربران و دسترسی‌ها', levels: { view: { permission: 'users.view', label: 'دیدن' }, manage: { permission: 'users.manage', label: 'مدیریت' }, sensitive: { permission: 'users.permissions', label: 'تغییر نقش مدیر و مجوزها' } } },
+  { key: 'companies', label: 'شرکت‌ها و CRM', levels: { view: { permission: 'companies.view', label: 'دیدن' }, manage: { permission: 'companies.manage', label: 'مدیریت' } } },
+  { key: 'content', label: 'وب‌سایت و محتوا', levels: { view: { permission: 'content.view', label: 'دیدن' }, manage: { permission: 'content.manage', label: 'مدیریت' } } },
+  { key: 'finance', label: 'مالی و پرداخت‌ها', levels: { view: { permission: 'finance.view', label: 'دیدن' }, manage: { permission: 'finance.manage', label: 'مدیریت' } } },
+  { key: 'support', label: 'پشتیبانی و ارتباطات', levels: { view: { permission: 'support.view', label: 'دیدن' }, manage: { permission: 'support.manage', label: 'مدیریت' } } },
+  { key: 'reports', label: 'گزارش‌ها و تحلیل', levels: { view: { permission: 'reports.view', label: 'دیدن' }, sensitive: { permission: 'reports.export', label: 'خروجی گرفتن' } } },
+  { key: 'templates', label: 'قالب‌ها', levels: { view: { permission: 'templates.view', label: 'دیدن' }, manage: { permission: 'templates.manage', label: 'مدیریت' } } },
+  { key: 'system', label: 'مدیریت سیستم', levels: { manage: { permission: 'system.manage', label: 'مدیریت' } } },
+  { key: 'backup', label: 'پشتیبان‌گیری و بازیابی', levels: { sensitive: { permission: 'backup.manage', label: 'پشتیبان‌گیری و بازیابی' } } },
+];
+
+/** Every permission the given set grants once implications are applied (any level in an area implies its view). */
+export function expandPermissions(granted: Iterable<string>): AdminPermission[] {
+  const set = new Set<AdminPermission>();
+  for (const p of granted) {
+    if (!(ADMIN_PERMISSIONS as readonly string[]).includes(p)) continue;
+    set.add(p as AdminPermission);
+    const view = `${p.split('.')[0]}.view`;
+    if ((ADMIN_PERMISSIONS as readonly string[]).includes(view)) set.add(view as AdminPermission);
+  }
+  return ADMIN_PERMISSIONS.filter((p) => set.has(p));
+}
+
+export const ROLE_LABELS: Record<Role, string> = {
+  company_member: 'شرکت / تیم',
+  coach: 'کوچ',
+  mentor: 'منتور',
+  evaluator: 'ارزیاب',
+  council: 'شورای راهبردی',
+  admin: 'مدیر',
+  super_admin: 'مدیر کل',
+};

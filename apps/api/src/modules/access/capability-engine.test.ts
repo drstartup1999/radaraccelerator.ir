@@ -2,7 +2,7 @@ import type { AdminPermission, LifecyclePosition, Role } from '@radar/contracts'
 import { describe, expect, it } from 'vitest';
 import { MANIFESTS } from '../registry/manifests.js';
 import { ModuleRegistry } from '../registry/module-registry.js';
-import { allows, buildNavigation, canEnterWorkspace, hasAdminPermission, workspacesFor, type AccessContext } from './capability-engine.js';
+import { allows, buildNavigation, canEnterWorkspace, effectiveAdminPermissions, hasAdminPermission, workspacesFor, type AccessContext } from './capability-engine.js';
 
 const registry = new ModuleRegistry(MANIFESTS);
 
@@ -98,6 +98,20 @@ describe('admin granular permissions (Admin spec §5.3)', () => {
     const c = ctx(['admin'], { perms: ['finance.manage', 'users.view'] });
     expect(hasAdminPermission(c, 'finance.view')).toBe(true);
     expect(hasAdminPermission(c, 'users.manage')).toBe(false);
+  });
+  it('a sensitive permission implies view of its area but not manage', () => {
+    const c = ctx(['admin'], { perms: ['users.permissions'] });
+    expect(hasAdminPermission(c, 'users.view')).toBe(true);
+    expect(hasAdminPermission(c, 'users.manage')).toBe(false);
+  });
+  it('leftover grants give nothing without the admin role', () => {
+    const c = ctx(['coach'], { perms: ['finance.manage'] });
+    expect(hasAdminPermission(c, 'finance.view')).toBe(false);
+    expect(effectiveAdminPermissions(c)).toEqual([]);
+  });
+  it('lists the effective permissions for the interface', () => {
+    expect(effectiveAdminPermissions(ctx(['admin'], { perms: ['finance.manage'] }))).toEqual(['finance.view', 'finance.manage']);
+    expect(effectiveAdminPermissions(ctx(['super_admin']))).toContain('backup.manage');
   });
 });
 
