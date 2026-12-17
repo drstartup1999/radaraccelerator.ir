@@ -10,12 +10,16 @@ export const buttonVariants = cva(
         primary: 'bg-primary text-on-primary hover:bg-[color-mix(in_oklab,var(--color-primary)_88%,black)]',
         secondary: 'border border-border-strong bg-surface text-text hover:bg-surface-2',
         ghost: 'text-text hover:bg-surface-2',
-        destructive: 'bg-danger text-white hover:bg-[color-mix(in_oklab,var(--color-danger)_88%,black)]',
+        /** Geometric direction (D-12): black call-to-action on a primary-blue block. */
+        ink: 'bg-text-strong text-bg hover:bg-[color-mix(in_oklab,var(--color-text-strong)_85%,var(--color-bg))]',
+        'ink-outline': 'border-2 border-text-strong text-text-strong hover:bg-text-strong hover:text-bg',
+        destructive: 'bg-danger text-on-danger hover:bg-[color-mix(in_oklab,var(--color-danger)_88%,black)]',
         link: 'text-link underline-offset-4 hover:underline px-0 h-auto',
       },
       size: {
         md: 'h-[var(--control-h)] px-5 text-[15px]',
         sm: 'h-9 px-3 text-sm',
+        lg: 'h-12 px-6 text-base font-semibold',
         icon: 'size-10',
       },
     },

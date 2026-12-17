@@ -27,9 +27,16 @@
   --color-warning-soft: var(--color-warning-soft);
   --color-danger: var(--color-danger);
   --color-danger-soft: var(--color-danger-soft);
+  --color-on-danger: var(--color-on-danger);
   --color-focus: var(--color-focus);
   --radius-control: var(--radius-control);
   --radius-card: var(--radius-card);
+  --radius-hero: var(--radius-hero);
+  --color-ink-block: var(--color-ink-block);
+  --color-on-ink: var(--color-on-ink);
+  --color-grid: var(--color-grid);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
 }
