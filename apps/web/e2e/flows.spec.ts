@@ -110,3 +110,39 @@ test('logout ends the session', async ({ page }) => {
   await page.goto('/council');
   await expect(page).toHaveURL(/\/login/);
 });
+
+test.describe('public home page', () => {
+  test('shows live content, the open program, FAQ and structured data', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // The hero badge comes from the program whose application window is open (seed: upcoming test program).
+    await expect(page.getByText(/ثبت‌نام «.+» باز است/)).toBeVisible();
+    const programs = page.getByRole('region', { name: 'برنامه‌های پیش رو' });
+    await expect(programs.getByText('در حال ثبت‌نام')).toBeVisible();
+    await expect(programs.getByText(/مهلت درخواست:/)).toBeVisible();
+    // FAQ items are real <details>: the second one opens on click.
+    const faq = page.getByRole('region', { name: 'سؤالات متداول' });
+    const second = faq.locator('details').nth(1);
+    await expect(second).not.toHaveAttribute('open', '');
+    await second.locator('summary').click();
+    await expect(second).toHaveAttribute('open', '');
+    const ld = await page.locator('script[type="application/ld+json"]').textContent();
+    expect(JSON.parse(ld!)).toMatchObject({ '@type': 'Organization', name: 'رادار' });
+  });
+
+  test('primary call to action leads to registration', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('region', { name: /صادرات/ }).getByRole('link', { name: 'ثبت‌نام شرکت' }).click();
+    await expect(page).toHaveURL(/\/register$/);
+  });
+
+  test('mobile menu opens, marks the current page and closes with Escape', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'باز کردن منو' }).click();
+    const menu = page.locator('#site-menu');
+    await expect(menu.getByRole('link', { name: 'خانه' })).toHaveAttribute('aria-current', 'page');
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+  });
+});

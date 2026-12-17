@@ -1,0 +1,43 @@
+// Module: cms — public website content (Website & Content in Admin).
+// Blocks are versioned: each save writes a ContentBlockVersion row before updating (never silently overwritten).
+
+model ContentBlock {
+  /// e.g. "home"
+  key       String   @id
+  /// Validated by the block's schema in packages/contracts/src/content.ts
+  data      Json
+  version   Int      @default(1)
+  updatedAt DateTime @updatedAt
+  updatedBy String?  @db.Uuid
+  versions  ContentBlockVersion[]
+
+  @@map("content_blocks")
+}
+
+model ContentBlockVersion {
+  id        String       @id @default(uuid()) @db.Uuid
+  key       String
+  version   Int
+  data      Json
+  createdAt DateTime     @default(now())
+  createdBy String?      @db.Uuid
+  block     ContentBlock @relation(fields: [key], references: [key], onDelete: Cascade)
+
+  @@unique([key, version])
+  @@map("content_block_versions")
+}
+
+model FaqItem {
+  id         String   @id @default(uuid()) @db.Uuid
+  question   String
+  answer     String
+  category   String?
+  sortOrder  Int      @default(0)
+  published  Boolean  @default(false)
+  showOnHome Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([published, sortOrder])
+  @@map("faq_items")
+}

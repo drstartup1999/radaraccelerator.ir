@@ -11,7 +11,7 @@ import {
 } from '@radar/contracts';
 import { PrismaService } from '../../core/prisma.service.js';
 import { RegistryService } from '../registry/registry.service.js';
-import { buildNavigation, canEnterWorkspace, workspacesFor, type AccessContext } from './capability-engine.js';
+import { buildNavigation, canEnterWorkspace, workspacesFor, type AccessContext, hasAdminPermission } from './capability-engine.js';
 
 interface CompanyEnrollment {
   enrollmentId: string;
@@ -87,6 +87,12 @@ export class AccessService {
       disabledModules: ws ? await this.registry.disabledModules(ws, enrollment?.programId ?? null) : new Set(),
     };
     return { user, ctx, enrollment };
+  }
+
+  /** Public service for other modules: does the user hold this admin permission (manage implies view)? */
+  async can(userId: string, perm: AdminPermission): Promise<boolean> {
+    const { ctx } = await this.context(userId);
+    return hasAdminPermission(ctx, perm);
   }
 
   async me(userId: string): Promise<Me> {

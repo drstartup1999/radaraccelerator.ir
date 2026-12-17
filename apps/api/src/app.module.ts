@@ -8,7 +8,9 @@ import { AccessModule } from './modules/access/access.module.js';
 import { CapabilityGuard } from './modules/access/capability.guard.js';
 import { AuditModule } from './modules/audit/audit.service.js';
 import { BrandingModule } from './modules/branding/branding.module.js';
+import { CmsModule } from './modules/cms/cms.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
+import { ProgramsModule } from './modules/programs/programs.module.js';
 import { SessionGuard } from './modules/identity/session.guard.js';
 import { RegistryModule } from './modules/registry/registry.module.js';
 
@@ -25,7 +27,7 @@ class HealthController {
 }
 
 @Module({
-  imports: [CoreModule, AuditModule, RegistryModule, IdentityModule, AccessModule, BrandingModule],
+  imports: [CoreModule, AuditModule, RegistryModule, IdentityModule, AccessModule, BrandingModule, CmsModule, ProgramsModule],
   controllers: [HealthController],
   providers: [
     // Order matters: origin check, then session, then module capability.

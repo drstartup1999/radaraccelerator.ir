@@ -26,6 +26,17 @@ export const DEFAULT_BRAND: BrandTokens = {
 };
 
 const PROGRAM_ID = '00000000-0000-4000-8000-000000000001';
+/** A second test program with an open application window, so the public site shows a live call. */
+const UPCOMING_PROGRAM_ID = '00000000-0000-4000-8000-000000000002';
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Placeholder FAQ for test/staging only. Real questions come from hamed (inputs-needed.md). */
+const SEED_FAQ = [
+  { id: '00000000-0000-4000-8100-000000000001', question: '[جای‌گذار] چه شرکت‌هایی می‌توانند در رادار ثبت‌نام کنند؟', answer: '[جای‌گذار] پاسخ این پرسش را مدیر سایت از بخش «محتوای سایت» وارد می‌کند.' },
+  { id: '00000000-0000-4000-8100-000000000002', question: '[جای‌گذار] شرکت در دوره‌ها هزینه دارد؟', answer: '[جای‌گذار] پاسخ این پرسش را مدیر سایت از بخش «محتوای سایت» وارد می‌کند.' },
+  { id: '00000000-0000-4000-8100-000000000003', question: '[جای‌گذار] مراحل پذیرش چقدر طول می‌کشد؟', answer: '[جای‌گذار] پاسخ این پرسش را مدیر سایت از بخش «محتوای سایت» وارد می‌کند.' },
+  { id: '00000000-0000-4000-8100-000000000004', question: '[جای‌گذار] اگر پذیرفته نشویم، می‌توانیم دوباره درخواست بدهیم؟', answer: '[جای‌گذار] پاسخ این پرسش را مدیر سایت از بخش «محتوای سایت» وارد می‌کند.' },
+];
 
 interface SeedUser {
   mobile: string;
@@ -77,6 +88,23 @@ async function main() {
     create: { id: PROGRAM_ID, title: '[آزمایشی] برنامه‌ی شتاب‌دهی نمونه', status: 'ongoing' },
     update: {},
   });
+
+  const now = Date.now();
+  const callWindow = { applyFrom: new Date(now - 3 * DAY), applyUntil: new Date(now + 30 * DAY), startsOn: new Date(now + 45 * DAY) };
+  await prisma.program.upsert({
+    where: { id: UPCOMING_PROGRAM_ID },
+    create: { id: UPCOMING_PROGRAM_ID, title: '[آزمایشی] دوره‌ی بعدی شتاب‌دهی صادرات', status: 'upcoming', capacity: 30, ...callWindow },
+    // Dates move with each seed run so the test call for applications stays open.
+    update: callWindow,
+  });
+
+  for (const [i, f] of SEED_FAQ.entries()) {
+    await prisma.faqItem.upsert({
+      where: { id: f.id },
+      create: { ...f, sortOrder: i, published: true, showOnHome: true },
+      update: {},
+    });
+  }
 
   for (const u of SEED_USERS) {
     const user = await prisma.user.upsert({

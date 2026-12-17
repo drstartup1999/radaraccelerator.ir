@@ -13,7 +13,7 @@ const OPTIONS: { value: Theme; label: string; Icon: typeof Sun }[] = [
 ];
 
 /** Applies instantly; saved to the account when signed in, otherwise to a cookie. */
-export function ThemeToggle({ initial, signedIn }: { initial: Theme; signedIn: boolean }) {
+export function ThemeToggle({ initial, signedIn, onInk = false }: { initial: Theme; signedIn: boolean; onInk?: boolean }) {
   const [theme, setTheme] = useState<Theme>(initial);
 
   function choose(value: Theme) {
@@ -24,7 +24,7 @@ export function ThemeToggle({ initial, signedIn }: { initial: Theme; signedIn: b
   }
 
   return (
-    <div role="radiogroup" aria-label="تم" className="inline-flex rounded-control border border-border bg-surface-2 p-0.5">
+    <div role="radiogroup" aria-label="تم" className={cn('inline-flex rounded-control border p-0.5', onInk ? 'border-on-ink/15 bg-on-ink/5' : 'border-border bg-surface-2')}>
       {OPTIONS.map(({ value, label, Icon }) => (
         <button
           key={value}
@@ -34,8 +34,9 @@ export function ThemeToggle({ initial, signedIn }: { initial: Theme; signedIn: b
           title={label}
           onClick={() => choose(value)}
           className={cn(
-            'grid size-8 place-items-center rounded-[8px] text-muted transition-colors',
-            theme === value && 'bg-surface text-text-strong shadow-card',
+            'grid size-8 place-items-center rounded-[8px] transition-colors',
+            onInk ? 'text-on-ink/60 hover:text-on-ink' : 'text-muted',
+            theme === value && (onInk ? 'bg-on-ink text-ink-block hover:text-ink-block' : 'bg-surface text-text-strong shadow-card'),
           )}
         >
           <Icon className="size-4" aria-hidden />
