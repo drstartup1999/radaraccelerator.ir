@@ -54,3 +54,29 @@ export async function fillProfile(req: APIRequestContext) {
   });
 }
 
+
+export async function startDraft(page: Page) {
+  await page.goto('/workspace/company/application');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('listitem').filter({ hasText: OPEN_PROGRAM }).getByRole('button', { name: 'شروع درخواست' }).click();
+  await expect(page.getByRole('navigation', { name: 'بخش‌های فرم درخواست' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+}
+
+export const saved = (page: Page) => expect(page.getByRole('status').filter({ hasText: /^ذخیره شد/ })).toBeVisible({ timeout: 10_000 });
+
+/** Answers every required question of the test form, section by section. */
+export async function answerAll(page: Page) {
+  await page.locator('#app-whyjoin').fill('[آزمایشی] می‌خواهیم صادرات را از بازار همسایه شروع کنیم.');
+  await page.getByRole('radio', { name: '[آزمایشی] اولین صادرات' }).check();
+  await page.getByRole('button', { name: /^بعدی:/ }).click();
+  await page.getByRole('group', { name: /کارت بازرگانی/ }).getByRole('radio', { name: 'بله' }).check();
+  await page.locator('#app-staff').fill('۱۲');
+  await page.getByRole('checkbox', { name: '[آزمایشی] کشورهای همسایه' }).check();
+  await page.locator('#app-catalog').setInputFiles({ name: '[آزمایشی] کاتالوگ محصول.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await expect(page.getByRole('link', { name: '[آزمایشی] کاتالوگ محصول.pdf' })).toBeVisible();
+  await page.getByRole('button', { name: /^بعدی:/ }).click();
+  await page.locator('#app-owner').fill('[آزمایشی] سارا محمدی');
+  await page.getByRole('group', { name: /جلسات هفتگی/ }).getByRole('radio', { name: 'بله' }).check();
+}
+

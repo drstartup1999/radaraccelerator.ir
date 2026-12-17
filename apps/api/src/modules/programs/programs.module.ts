@@ -61,6 +61,12 @@ export class ProgramsService {
     return p ? { id: p.id, title: p.title, status: p.status, staff: p.staff.map((s) => ({ userId: s.userId, role: s.staffRole })) } : null;
   }
 
+  /** Programs (id, title) where this user is on the staff in the given role (D-06: a coach sees only these). */
+  async staffPrograms(userId: string, role: 'coach' | 'mentor' | 'evaluator' | 'council' | 'admin'): Promise<{ id: string; title: string }[]> {
+    const rows = await this.prisma.client.programStaff.findMany({ where: { userId, staffRole: role }, include: { program: { select: { id: true, title: true, createdAt: true } } } });
+    return rows.map((r) => r.program).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).map((p) => ({ id: p.id, title: p.title }));
+  }
+
   /** Titles of several programs; archived included (history must stay readable). */
   async titles(ids: string[]): Promise<Map<string, string>> {
     if (!ids.length) return new Map();

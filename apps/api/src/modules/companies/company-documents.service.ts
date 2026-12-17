@@ -48,10 +48,21 @@ export class CompanyDocumentsService {
 
   async view(userId: string): Promise<CompanyDocumentsView> {
     const { m, canUpload } = await this.who(userId);
-    const owner = { type: 'company' as const, id: m.companyId };
-    const [all, apps] = await Promise.all([this.files.list(owner), this.applications.forCompany(m.companyId)]);
+    const documents = await this.documentsOf(m.companyId, { viewerId: userId, isOwner: m.memberRole === 'owner', canUpload, includeDraft: true });
+    return { documents, canUpload };
+  }
+
+  /**
+   * The company's documents as one list. Staff read it without drafts (a draft is the company's own until
+   * it is sent) and without delete rights (P-36, P-37).
+   */
+  async documentsOf(companyId: string, opts: { viewerId: string; isOwner: boolean; canUpload: boolean; includeDraft: boolean }): Promise<CompanyDocument[]> {
+    const userId = opts.viewerId;
+    const canUpload = opts.canUpload;
+    const owner = { type: 'company' as const, id: companyId };
+    const [all, apps] = await Promise.all([this.files.list(owner), this.applications.forCompany(companyId)]);
     const appById = new Map(apps.map((a) => [a.id, a]));
-    const draft = apps.find((a) => a.status === 'draft');
+    const draft = opts.includeDraft ? apps.find((a) => a.status === 'draft') : undefined;
     const inDraft = idsIn(draft?.answers);
     const [titles, uploaders] = await Promise.all([
       this.programs.titles(apps.map((a) => a.programId)),
@@ -63,7 +74,7 @@ export class CompanyDocumentsService {
     for (const f of all) {
       const base = { id: f.id, name: f.name, kind: f.kind, size: f.size, createdAt: f.createdAt, uploadedBy: uploaders.get(f.uploadedById)?.fullName ?? null };
       if (f.purpose === 'company') {
-        documents.push({ ...base, source: 'company', record: null, canDelete: canUpload && !f.linked && (f.uploadedById === userId || m.memberRole === 'owner') });
+        documents.push({ ...base, source: 'company', record: null, canDelete: canUpload && !f.linked && (f.uploadedById === userId || opts.isOwner) });
       } else if (f.purpose === 'application') {
         const app = f.linked?.type === 'application' ? appById.get(f.linked.id) : undefined;
         if (app) documents.push({ ...base, source: 'application', record: { label: label(app.programId), href: APPLICATION_HREF }, canDelete: false });
@@ -71,7 +82,7 @@ export class CompanyDocumentsService {
         else if (!f.linked && draft && inDraft.has(f.id)) documents.push({ ...base, source: 'draft', record: { label: label(draft.programId), href: APPLICATION_HREF }, canDelete: false });
       }
     }
-    return { documents, canUpload };
+    return documents;
   }
 
   async upload(actor: Actor, input: { name: string; body: Buffer }): Promise<FileMeta> {

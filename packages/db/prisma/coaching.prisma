@@ -1,0 +1,27 @@
+/// Coach workspace notes (Coach spec §3.1 D, §3.2 C; P-37).
+
+/// A coach's own quick note. Visible only to its author.
+model PersonalNote {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, updatedAt])
+  @@map("personal_notes")
+}
+
+/// Internal note about a company, shared by coaches and never shown to the company.
+model CompanyNote {
+  id        String    @id @default(uuid()) @db.Uuid
+  companyId String    @db.Uuid
+  authorId  String    @db.Uuid
+  body      String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([companyId, createdAt])
+  @@map("company_notes")
+}

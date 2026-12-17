@@ -1056,6 +1056,69 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
     await post('/workspace/company/documents', 'x.pdf', grad).expect(403);
   });
 
+  it('coaches see companies of their programs from application onwards, with notes and documents (P-37)', async () => {
+    const { cookie } = await readyCompany();
+    await completeProfile(cookie);
+    const coach = await signIn('09000000011');
+    const other = await signIn('09000000031'); // coach of the main program only
+    const d = (await http().post('/workspace/company/application').set('Cookie', cookie).send({ programId: OPEN_PROGRAM }).expect(201)).body.current;
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+    const file = (await http().post(`/workspace/company/application/${d.id}/files?field=catalog&name=cat.pdf`).set('Cookie', cookie).set('Content-Type', 'application/octet-stream').send(pdf).expect(201)).body;
+    const saved = (await http().put(`/workspace/company/application/${d.id}`).set('Cookie', cookie).send({ answers: { ...answers, catalog: [file.id] }, expectedUpdatedAt: d.updatedAt }).expect(200)).body;
+
+    // A draft is the company's own: no coach sees the company yet.
+    const before = (await http().get('/coach/companies').query({ q: '[آزمایشی] شرکت درخواست', status: 'admission' }).set('Cookie', coach).expect(200)).body;
+    const seenBefore = before.items.length;
+    await http().post(`/workspace/company/application/${d.id}/submit`).set('Cookie', cookie).send({ expectedUpdatedAt: saved.updatedAt }).expect(201);
+    const after = (await http().get('/coach/companies').query({ status: 'admission', sort: 'recent' }).set('Cookie', coach).expect(200)).body;
+    expect(after.counts.admission).toBeGreaterThan(0);
+    const row = after.items[0];
+    expect(row.enrollment.status).toBe('admission');
+    expect(row.enrollment.programTitle).toContain('دوره‌ی بعدی');
+    expect((await http().get('/coach/companies').query({ q: '[آزمایشی] شرکت درخواست', status: 'admission' }).set('Cookie', coach).expect(200)).body.items.length).toBe(seenBefore + 1);
+
+    const detail = (await http().get(`/coach/companies/${row.id}`).set('Cookie', coach).expect(200)).body;
+    expect(detail.application.programTitle).toContain('دوره‌ی بعدی');
+    expect(detail.application.answers.whyjoin).toBeTruthy();
+    // Score questions are for evaluators and are not part of the company's answers form.
+    expect(JSON.stringify(detail.application.form.definition)).not.toContain('"type":"score"');
+    expect(detail.documents.map((x: { id: string; source: string }) => [x.id, x.source])).toEqual([[file.id, 'application']]);
+    expect(detail.members[0].mobile).toMatch(/^09/);
+    expect(detail.activity[0].label).toContain('ارسال شد');
+    const dl = await http().get(`/coach/companies/${row.id}/files/${file.id}`).set('Cookie', coach).expect(200);
+    expect(dl.headers['content-type']).toBe('application/pdf');
+
+    // Internal notes: shared by coaches, deleted only by their author, never shown to the company.
+    const notes = (await http().post(`/coach/companies/${row.id}/notes`).set('Cookie', coach).send({ body: 'پیگیری کارت بازرگانی' }).expect(201)).body;
+    expect(notes[0]).toMatchObject({ body: 'پیگیری کارت بازرگانی', mine: true });
+    await http().post(`/coach/companies/${row.id}/notes`).set('Cookie', coach).send({ body: '   ' }).expect(400);
+    // A coach of another program does not see this company at all.
+    await http().get(`/coach/companies/${row.id}`).set('Cookie', other).expect(404);
+    await http().get(`/coach/companies/${row.id}/files/${file.id}`).set('Cookie', other).expect(404);
+    await http().get('/coach/companies').set('Cookie', cookie).expect(403);
+    await http().get(`/coach/companies/${row.id}`).set('Cookie', cookie).expect(403);
+    const left = (await http().delete(`/coach/companies/${row.id}/notes/${notes[0].id}`).set('Cookie', coach).expect(200)).body;
+    expect(left.find((n: { id: string }) => n.id === notes[0].id)).toBeUndefined();
+  });
+
+  it('coach quick notes are personal (P-37)', async () => {
+    const coach = await signIn('09000000011');
+    const other = await signIn('09000000031');
+    const list = (await http().post('/coach/notes').set('Cookie', coach).send({ body: 'تماس با شرکت نمونه' }).expect(201)).body;
+    const note = list[0];
+    expect(note.body).toBe('تماس با شرکت نمونه');
+    await http().put(`/coach/notes/${note.id}`).set('Cookie', other).send({ body: 'x' }).expect(404);
+    await http().delete(`/coach/notes/${note.id}`).set('Cookie', other).expect(404);
+    expect((await http().get('/coach/dashboard').set('Cookie', other).expect(200)).body.notes.some((n: { id: string }) => n.id === note.id)).toBe(false);
+    const edited = (await http().put(`/coach/notes/${note.id}`).set('Cookie', coach).send({ body: 'تماس فردا' }).expect(200)).body;
+    expect(edited[0].body).toBe('تماس فردا');
+    const dash = (await http().get('/coach/dashboard').set('Cookie', coach).expect(200)).body;
+    expect(dash.notes[0].id).toBe(note.id);
+    expect(dash.stats.total).toBeGreaterThan(0);
+    expect(dash.programs.length).toBeGreaterThan(0);
+    await http().delete(`/coach/notes/${note.id}`).set('Cookie', coach).expect(200);
+  });
+
   it('a draft can be discarded; staff and other companies cannot see it', async () => {
     const a = await readyCompany();
     const d = (await http().post('/workspace/company/application').set('Cookie', a.cookie).send({ programId: OPEN_PROGRAM }).expect(201)).body.current;

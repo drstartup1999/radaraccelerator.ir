@@ -648,7 +648,8 @@ function ProfileSummary({ profile, team, title, note, action }: { profile: Appli
   );
 }
 
-function AnswerList({ form, answers, files, onEdit, title = 'پاسخ‌ها', note }: { form: FormDefinition; answers: Answers; files: Record<string, FileMeta>; onEdit?: (step: number) => void; title?: string; note?: string }) {
+/** Read-only answers of an application. `fileBase` is the download path prefix (the company's own by default). */
+export function AnswerList({ form, answers, files, onEdit, title = 'پاسخ‌ها', note, fileBase }: { form: FormDefinition; answers: Answers; files: Record<string, FileMeta>; onEdit?: (step: number) => void; title?: string; note?: string; fileBase?: string }) {
   let q = 0;
   return (
     <Card className="min-w-0">
@@ -680,7 +681,7 @@ function AnswerList({ form, answers, files, onEdit, title = 'پاسخ‌ها', n
                         <ul className="space-y-1">
                           {v.map((fid) => (
                             <li key={fid}>
-                              <a href={fileHref(fid)} className="text-link hover:underline" dir="auto">{files[fid]?.name ?? 'فایل'}</a>
+                              <a href={fileBase ? `${fileBase}/${fid}` : fileHref(fid)} className="text-link hover:underline" dir="auto">{files[fid]?.name ?? 'فایل'}</a>
                               {files[fid] ? <span className="text-sm text-muted">{` · ${formatBytes(files[fid].size)}`}</span> : null}
                             </li>
                           ))}

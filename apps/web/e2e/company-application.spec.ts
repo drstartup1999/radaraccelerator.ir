@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { ACCOUNTS, signIn } from './helpers';
-import { call, fillProfile, OPEN_PROGRAM, ORIGIN, PDF, register } from './company-helpers';
+import { answerAll, call, fillProfile, OPEN_PROGRAM, ORIGIN, PDF, register, saved, startDraft } from './company-helpers';
 
 /** Checkpoints 4.2 and 4.2b: admission application with file questions → docs/reviews/4.2b/ (4.2's own set stays in docs/reviews/4.2/). */
 const OUT = path.resolve(import.meta.dirname, '../../../docs/reviews/4.2b');
@@ -10,31 +10,6 @@ const VIEWPORTS = [
   { name: 'tablet', width: 834, height: 1112 },
   { name: 'mobile', width: 390, height: 844 },
 ];
-async function startDraft(page: Page) {
-  await page.goto('/workspace/company/application');
-  await page.waitForLoadState('networkidle');
-  await page.getByRole('listitem').filter({ hasText: OPEN_PROGRAM }).getByRole('button', { name: 'شروع درخواست' }).click();
-  await expect(page.getByRole('navigation', { name: 'بخش‌های فرم درخواست' })).toBeVisible();
-  await page.waitForLoadState('networkidle');
-}
-
-const saved = (page: Page) => expect(page.getByRole('status').filter({ hasText: /^ذخیره شد/ })).toBeVisible({ timeout: 10_000 });
-
-/** Answers every required question of the test form, section by section. */
-async function answerAll(page: Page) {
-  await page.locator('#app-whyjoin').fill('[آزمایشی] می‌خواهیم صادرات را از بازار همسایه شروع کنیم.');
-  await page.getByRole('radio', { name: '[آزمایشی] اولین صادرات' }).check();
-  await page.getByRole('button', { name: /^بعدی:/ }).click();
-  await page.getByRole('group', { name: /کارت بازرگانی/ }).getByRole('radio', { name: 'بله' }).check();
-  await page.locator('#app-staff').fill('۱۲');
-  await page.getByRole('checkbox', { name: '[آزمایشی] کشورهای همسایه' }).check();
-  await page.locator('#app-catalog').setInputFiles({ name: '[آزمایشی] کاتالوگ محصول.pdf', mimeType: 'application/pdf', buffer: PDF });
-  await expect(page.getByRole('link', { name: '[آزمایشی] کاتالوگ محصول.pdf' })).toBeVisible();
-  await page.getByRole('button', { name: /^بعدی:/ }).click();
-  await page.locator('#app-owner').fill('[آزمایشی] سارا محمدی');
-  await page.getByRole('group', { name: /جلسات هفتگی/ }).getByRole('radio', { name: 'بله' }).check();
-}
-
 test.describe('company application', () => {
   test('a company fills the application step by step with autosave, reviews and submits it', async ({ page }) => {
     await register(page);
