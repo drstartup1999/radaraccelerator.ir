@@ -902,3 +902,96 @@ describe('company workspace: dashboard, profile and team (Company spec §13.1–
     await http().get('/workspace/company/dashboard').set('Cookie', coach).expect(403);
   });
 });
+
+describe('company application: draft, autosave, submit with snapshot (Company spec §13.2 C, §16)', () => {
+  const OPEN_PROGRAM = '00000000-0000-4000-8000-000000000002';
+  const uniq = () => `09${String(Date.now()).slice(-6)}${Math.floor(Math.random() * 900 + 100)}`;
+  async function readyCompany() {
+    const mobile = uniq();
+    await clearOtp(mobile);
+    await http().post('/auth/otp/request').send({ mobile, purpose: 'register' }).expect(200);
+    const res = await http().post('/auth/register').send({ fullName: 'مالک درخواست', companyName: '[آزمایشی] شرکت درخواست', mobile, code: '11111' }).expect(200);
+    const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('radar_session='))!.split(';')[0]!;
+    return { cookie };
+  }
+  async function completeProfile(cookie: string) {
+    const p = (await http().get('/workspace/company/profile').set('Cookie', cookie).expect(200)).body;
+    const team = (await http().get('/workspace/company/team').set('Cookie', cookie).expect(200)).body;
+    const nid = `2${String(Date.now()).slice(-7)}${Math.floor(Math.random() * 900 + 100)}`;
+    await http()
+      .put('/workspace/company/profile')
+      .set('Cookie', cookie)
+      .send({
+        profile: { name: '[آزمایشی] شرکت درخواست', legalKind: 'company', nationalId: nid, registrationNo: '', foundedYear: '1399', city: 'اصفهان', sector: 'فرش', products: '[آزمایشی] محصول', businessModel: '[آزمایشی] مدل', domesticMarket: '[آزمایشی] بازار', exportStatus: 'none', exportCountries: [], exportNote: '', phone: '03132123456', email: '', website: '', address: '[آزمایشی] نشانی', representativeId: team.members[0].userId },
+        expectedUpdatedAt: p.updatedAt,
+      })
+      .expect(200);
+  }
+  const answers = { whyjoin: '[آزمایشی] انگیزه', goal: 'opt1x', tradecard: true, markets: ['opt2x'], owner: '[آزمایشی] مسئول', attend: true };
+
+  it('starts a draft for the open call, hides score criteria, autosaves and refuses a stale save', async () => {
+    const { cookie } = await readyCompany();
+    const page = (await http().get('/workspace/company/application').set('Cookie', cookie).expect(200)).body;
+    expect(page.canApply).toBe(true);
+    expect(page.current).toBeNull();
+    const open = page.openPrograms.find((p: { id: string }) => p.id === OPEN_PROGRAM);
+    expect(open.formReady).toBe(true);
+    // A program without a published form cannot be started.
+    await http().post('/workspace/company/application').set('Cookie', cookie).send({ programId: '00000000-0000-4000-8000-000000000001' }).expect(400);
+    const started = (await http().post('/workspace/company/application').set('Cookie', cookie).send({ programId: OPEN_PROGRAM }).expect(201)).body;
+    const d = started.current;
+    expect(d.status).toBe('draft');
+    expect(JSON.stringify(d.form.definition)).not.toContain('"score"');
+    expect(started.openPrograms).toEqual([]);
+    await http().post('/workspace/company/application').set('Cookie', cookie).send({ programId: OPEN_PROGRAM }).expect(409);
+    const saved = (await http().put(`/workspace/company/application/${d.id}`).set('Cookie', cookie).send({ answers: { ...answers, motivescore: 5, ghost: 'x' }, expectedUpdatedAt: d.updatedAt }).expect(200)).body;
+    expect(saved.answers.whyjoin).toBe('[آزمایشی] انگیزه');
+    expect(saved.answers.motivescore).toBeUndefined();
+    expect(saved.answers.ghost).toBeUndefined();
+    await http().put(`/workspace/company/application/${d.id}`).set('Cookie', cookie).send({ answers, expectedUpdatedAt: d.updatedAt }).expect(409);
+  });
+
+  it('submission needs a complete profile and answers, then freezes a snapshot and makes the company an applicant', async () => {
+    const { cookie } = await readyCompany();
+    const d = (await http().post('/workspace/company/application').set('Cookie', cookie).send({ programId: OPEN_PROGRAM }).expect(201)).body.current;
+    const partial = (await http().put(`/workspace/company/application/${d.id}`).set('Cookie', cookie).send({ answers: { whyjoin: 'x' }, expectedUpdatedAt: d.updatedAt }).expect(200)).body;
+    const noProfile = await http().post(`/workspace/company/application/${d.id}/submit`).set('Cookie', cookie).send({ expectedUpdatedAt: partial.updatedAt }).expect(400);
+    expect(noProfile.body.code).toBe('profile');
+    await completeProfile(cookie);
+    const missing = await http().post(`/workspace/company/application/${d.id}/submit`).set('Cookie', cookie).send({ expectedUpdatedAt: partial.updatedAt }).expect(400);
+    expect(missing.body.fields.goal).toBeTruthy();
+    const full = (await http().put(`/workspace/company/application/${d.id}`).set('Cookie', cookie).send({ answers, expectedUpdatedAt: partial.updatedAt }).expect(200)).body;
+    const after = (await http().post(`/workspace/company/application/${d.id}/submit`).set('Cookie', cookie).send({ expectedUpdatedAt: full.updatedAt }).expect(201)).body;
+    expect(after.position).toBe('applicant');
+    expect(after.canApply).toBe(false);
+    expect(after.current.status).toBe('submitted');
+    expect(after.current.submittedBy.fullName).toBe('مالک درخواست');
+    expect(after.current.profile.city).toBe('اصفهان');
+    // Later profile edits (contact only now) do not change the submitted snapshot.
+    const p = (await http().get('/workspace/company/profile').set('Cookie', cookie).expect(200)).body;
+    expect(p.edit).toBe('contact');
+    await http().put('/workspace/company/profile').set('Cookie', cookie).send({ profile: { ...p.profile, registrationNo: '', exportNote: '', email: '', website: '', address: '[آزمایشی] نشانی تازه' }, expectedUpdatedAt: p.updatedAt }).expect(200);
+    const again = (await http().get('/workspace/company/application').set('Cookie', cookie).expect(200)).body;
+    expect(again.current.profile.address).toBe('[آزمایشی] نشانی');
+    expect(again.current.history.map((h: { label: string }) => h.label)).toContain('درخواست ارسال شد و شرکت متقاضی شد');
+    // Frozen: no more edits, no second submission.
+    await http().put(`/workspace/company/application/${d.id}`).set('Cookie', cookie).send({ answers, expectedUpdatedAt: after.current.updatedAt }).expect(403);
+    const dash = (await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body;
+    expect(dash.position).toBe('applicant');
+    const hist = await prisma.client.lifecycleHistory.findFirst({ where: { reason: 'application.submitted', enrollment: { programId: OPEN_PROGRAM, company: { name: '[آزمایشی] شرکت درخواست' } } }, orderBy: { at: 'desc' } });
+    expect(hist?.toState).toBe('applicant:active');
+    expect(await prisma.client.auditLog.count({ where: { action: 'application.submitted' } })).toBeGreaterThan(0);
+  });
+
+  it('a draft can be discarded; staff and other companies cannot see it', async () => {
+    const a = await readyCompany();
+    const d = (await http().post('/workspace/company/application').set('Cookie', a.cookie).send({ programId: OPEN_PROGRAM }).expect(201)).body.current;
+    const b = await readyCompany();
+    await http().put(`/workspace/company/application/${d.id}`).set('Cookie', b.cookie).send({ answers, expectedUpdatedAt: d.updatedAt }).expect(404);
+    const coach = await signIn('09000000011');
+    await http().get('/workspace/company/application').set('Cookie', coach).expect(403);
+    const after = (await http().post(`/workspace/company/application/${d.id}/discard`).set('Cookie', a.cookie).send({ expectedUpdatedAt: d.updatedAt }).expect(201)).body;
+    expect(after.current).toBeNull();
+    expect(after.openPrograms.some((p: { id: string }) => p.id === OPEN_PROGRAM)).toBe(true);
+  });
+});

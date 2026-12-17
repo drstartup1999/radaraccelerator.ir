@@ -4,7 +4,7 @@
  */
 import path from 'node:path';
 import { config } from 'dotenv';
-import { DEFAULT_BRAND_TOKENS, type BrandTokens } from '@radar/contracts';
+import { DEFAULT_BRAND_TOKENS, defaultStages, type BrandTokens, type FormDefinition } from '@radar/contracts';
 import { createPrismaClient, type LifecycleLevel, type LifecycleSubStatus, type Role } from './index.js';
 
 config({ path: path.resolve(import.meta.dirname, '../../../.env') });
@@ -32,6 +32,44 @@ const testPublic = (slug: string) => ({
     eligibility: ['[جای‌گذار] شرط اول از تنظیمات برنامه', '[جای‌گذار] شرط دوم از تنظیمات برنامه', '[جای‌گذار] شرط سوم از تنظیمات برنامه'],
   },
 });
+
+/** Test application form for the open test call, so the application flow (4.2) can be tried end to end. Real forms come from hamed. */
+const APPLICATION_TEMPLATE_ID = '00000000-0000-4000-8200-000000000001';
+const APPLICATION_VERSION_ID = '00000000-0000-4000-8200-000000000002';
+const opts = (...labels: string[]) => labels.map((label, i) => ({ id: `opt${i + 1}x`, label }));
+const TEST_APPLICATION_FORM: FormDefinition = {
+  scoring: { min: 1, max: 5 },
+  sections: [
+    {
+      id: 'motive',
+      title: '[آزمایشی] انگیزه و هدف',
+      description: '[جای‌گذار] پرسش‌های واقعی فرم درخواست را مدیر در فرم‌ساز تعریف می‌کند.',
+      fields: [
+        { id: 'whyjoin', type: 'long_text', label: '[آزمایشی] چرا می‌خواهید در این برنامه شرکت کنید؟', required: true, maxLength: 1500 },
+        { id: 'goal', type: 'single_choice', label: '[آزمایشی] مهم‌ترین هدف صادراتی شما در یک سال آینده', required: true, options: opts('[آزمایشی] اولین صادرات', '[آزمایشی] ورود به بازار تازه', '[آزمایشی] افزایش حجم صادرات فعلی') },
+        { id: 'motivescore', type: 'score', label: '[آزمایشی] ارزیابی کارشناس: انگیزه و هدف', required: false, weight: 1 },
+      ],
+    },
+    {
+      id: 'ready',
+      title: '[آزمایشی] آمادگی صادراتی',
+      fields: [
+        { id: 'tradecard', type: 'yes_no', label: '[آزمایشی] کارت بازرگانی دارید؟', required: true },
+        { id: 'staff', type: 'number', label: '[آزمایشی] تعداد کارکنان', required: false, min: 1, max: 5000 },
+        { id: 'markets', type: 'multi_choice', label: '[آزمایشی] بازارهای هدف', required: true, options: opts('[آزمایشی] کشورهای همسایه', '[آزمایشی] آسیای میانه', '[آزمایشی] اروپا', '[آزمایشی] آفریقا') },
+      ],
+    },
+    {
+      id: 'commit',
+      title: '[آزمایشی] تیم و تعهد',
+      fields: [
+        { id: 'owner', type: 'short_text', label: '[آزمایشی] چه کسی از تیم پیگیری برنامه را بر عهده دارد؟', required: true, maxLength: 120 },
+        { id: 'attend', type: 'yes_no', label: '[آزمایشی] حضور در جلسات هفتگی برنامه را می‌پذیرید؟', required: true },
+        { id: 'notes', type: 'long_text', label: '[آزمایشی] توضیح دیگری دارید؟', required: false, maxLength: 1000 },
+      ],
+    },
+  ],
+};
 
 /** Placeholder FAQ for test/staging only. Real questions come from hamed (inputs-needed.md). */
 const SEED_FAQ = [
@@ -138,6 +176,23 @@ async function main() {
     create: { id: DRAFT_PROGRAM_ID, title: '[آزمایشی] پیش‌نویس برنامه‌ی تازه', summary: '[جای‌گذار] برنامه‌ای که هنوز در حال ساخت است.', status: 'draft' },
     update: {},
   });
+
+  // Test application form on the open test call. Admin changes made later in the panel are kept.
+  await prisma.formTemplate.upsert({
+    where: { id: APPLICATION_TEMPLATE_ID },
+    create: { id: APPLICATION_TEMPLATE_ID, name: '[آزمایشی] فرم درخواست پذیرش', purpose: 'application', description: '[جای‌گذار] فرم نمونه برای آزمایش؛ فرم واقعی را مدیر می‌سازد.', draft: TEST_APPLICATION_FORM },
+    update: {},
+  });
+  await prisma.formVersion.upsert({
+    where: { id: APPLICATION_VERSION_ID },
+    create: { id: APPLICATION_VERSION_ID, templateId: APPLICATION_TEMPLATE_ID, number: 1, definition: TEST_APPLICATION_FORM, note: 'نسخه‌ی آزمایشی' },
+    update: {},
+  });
+  await prisma.admissionStage.createMany({
+    data: defaultStages().map((st) => ({ programId: UPCOMING_PROGRAM_ID, kind: st.kind, enabled: st.enabled, evaluatorRole: st.evaluatorRole, formVersionId: st.kind === 'application' ? APPLICATION_VERSION_ID : null })),
+    skipDuplicates: true,
+  });
+  await prisma.admissionStage.updateMany({ where: { programId: UPCOMING_PROGRAM_ID, kind: 'application', formVersionId: null }, data: { formVersionId: APPLICATION_VERSION_ID } });
 
   for (const [i, f] of SEED_FAQ.entries()) {
     await prisma.faqItem.upsert({

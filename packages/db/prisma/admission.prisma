@@ -35,3 +35,36 @@ model AdmissionStage {
   @@unique([programId, kind])
   @@map("admission_stages")
 }
+
+enum ApplicationStatus {
+  draft
+  submitted
+}
+
+/// A company's admission application to one program (Company spec §13.2 C). The draft follows the program's
+/// application form; submitting freezes it: answers, form version and a snapshot of the company profile and team
+/// are never changed afterwards (§13.2 "submitted application snapshot"). Company, program and enrollment are
+/// referenced by id only, so the admission module stays self-contained.
+model Application {
+  id              String            @id @default(uuid()) @db.Uuid
+  companyId       String            @db.Uuid
+  programId       String            @db.Uuid
+  /// Set when submitted: the enrollment that moved to applicant.
+  enrollmentId    String?           @db.Uuid
+  /// Published FormVersion (forms module) the answers belong to.
+  formVersionId   String            @db.Uuid
+  status          ApplicationStatus @default(draft)
+  answers         Json
+  /// Company profile and team as they were at submission.
+  profileSnapshot Json?
+  createdById     String            @db.Uuid
+  updatedById     String?           @db.Uuid
+  submittedById   String?           @db.Uuid
+  submittedAt     DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([companyId, programId])
+  @@index([programId, status])
+  @@map("applications")
+}

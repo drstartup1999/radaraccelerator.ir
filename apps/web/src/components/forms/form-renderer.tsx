@@ -17,6 +17,7 @@ export function FormRenderer({
   errors = {},
   disabled,
   idPrefix = 'f',
+  startAt = 0,
 }: {
   definition: FormDefinition;
   answers: Answers;
@@ -24,8 +25,10 @@ export function FormRenderer({
   errors?: Record<string, string>;
   disabled?: boolean;
   idPrefix?: string;
+  /** Questions already numbered before this part of the form (multi-step forms). */
+  startAt?: number;
 }) {
-  let n = 0;
+  let n = startAt;
   return (
     <div className="space-y-8">
       {definition.sections.map((s) => (

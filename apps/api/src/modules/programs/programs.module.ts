@@ -74,6 +74,14 @@ export class ProgramsService {
     return p ? { id: p.id, title: p.title, path: p.slug ?? p.id, startsOn: day(p.startsOn), endsOn: day(p.endsOn), applyUntil: p.applyUntil?.toISOString() ?? null } : null;
   }
 
+  /** Application window of one program, any status (a closed call must still show on an old draft). */
+  async applicationWindow(id: string, now = new Date()): Promise<{ id: string; title: string; path: string; applyUntil: string | null; applicationOpen: boolean } | null> {
+    const p = await this.prisma.client.program.findUnique({ where: { id } });
+    if (!p) return null;
+    const pub = this.toPublic(p, now);
+    return { id: p.id, title: p.title, path: pub.path, applyUntil: pub.applyUntil, applicationOpen: (ALL as readonly string[]).includes(p.status) && pub.applicationOpen };
+  }
+
   /** Every program for filters, newest first. */
   async options(): Promise<{ id: string; title: string }[]> {
     return this.prisma.client.program.findMany({ select: { id: true, title: true }, orderBy: { createdAt: 'desc' }, take: 200 });
