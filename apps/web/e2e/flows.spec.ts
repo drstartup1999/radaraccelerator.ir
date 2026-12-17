@@ -146,3 +146,33 @@ test.describe('public home page', () => {
     await expect(menu).toBeHidden();
   });
 });
+
+test.describe('public programs', () => {
+  test('home card opens the program page, whose call to action starts registration', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('region', { name: 'برنامه‌های پیش رو' }).getByRole('link', { name: /دوره‌ی بعدی شتاب‌دهی صادرات/ }).click();
+    await expect(page).toHaveURL(/\/programs\/next-export-acceleration$/);
+    await expect(page.getByRole('heading', { level: 1, name: /دوره‌ی بعدی شتاب‌دهی صادرات/ })).toBeVisible();
+    await expect(page.getByText('مهلت ارسال درخواست')).toBeVisible();
+    await page.getByRole('link', { name: 'شروع درخواست' }).click();
+    await expect(page).toHaveURL(/\/register\?program=next-export-acceleration$/);
+  });
+
+  test('the programs page lists current and completed programs', async ({ page }) => {
+    await page.goto('/programs');
+    await expect(page.getByRole('link', { name: 'برنامه‌ها', exact: true }).first()).toHaveAttribute('aria-current', 'page');
+    const past = page.getByRole('region', { name: 'دوره‌های برگزارشده' });
+    await past.getByRole('link', { name: /دوره‌ی برگزارشده/ }).click();
+    await expect(page.getByText('این دوره برگزار شده است')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'شروع درخواست' })).toHaveCount(0);
+    const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!);
+    expect(ld).toMatchObject({ '@type': 'EducationalOccupationalProgram', name: '[آزمایشی] دوره‌ی برگزارشده' });
+  });
+
+  test('an unknown program answers 404 with a way back', async ({ page }) => {
+    const res = await page.goto('/programs/no-such-program');
+    expect(res?.status()).toBe(404);
+    await page.getByRole('link', { name: 'دیدن همه‌ی برنامه‌ها' }).click();
+    await expect(page).toHaveURL(/\/programs$/);
+  });
+});

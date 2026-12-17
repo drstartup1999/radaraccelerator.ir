@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ChevronField } from '@radar/ui';
 import { Logo } from '@/components/logo';
-import { reviewEnabled } from '@/components/review/directions';
+import { reviewEnabled } from '@/components/review/enabled';
 import { Buttons, Charts, Colors, Data, Feedback, Forms, Phases, Section, States, StatusAndBadges, TabsDemo, Typography } from '@/components/review/ds/sections';
 
 export const metadata: Metadata = { title: 'دیزاین سیستم رادار', robots: { index: false, follow: false } };

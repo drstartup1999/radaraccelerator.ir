@@ -1,5 +1,5 @@
 import 'server-only';
-import { DEFAULT_HOME_CONTENT, type BrandTokens, type HomePayload, type Me, type PublicProgram, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
+import { DEFAULT_HOME_CONTENT, type BrandTokens, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 
@@ -61,12 +61,22 @@ export async function getHomeContent(): Promise<HomePayload> {
 }
 
 /** Programs open to visitors. `null` means the API could not be reached (the page shows an error state, not an empty one). */
-export async function getPublicPrograms(): Promise<PublicProgram[] | null> {
+export async function getPublicPrograms(scope: 'current' | 'all' = 'current'): Promise<PublicProgram[] | null> {
   try {
-    return await apiGet<PublicProgram[]>('/programs/public');
+    return await apiGet<PublicProgram[]>(`/programs/public${scope === 'all' ? '?scope=all' : ''}`);
   } catch (e) {
     unstable_rethrow(e);
     console.error('public programs unavailable', e);
     return null;
+  }
+}
+
+/** One public program; `null` when it does not exist or is not public. Other failures go to the error page. */
+export async function getPublicProgram(path: string): Promise<PublicProgramDetail | null> {
+  try {
+    return await apiGet<PublicProgramDetail>(`/programs/public/${encodeURIComponent(path)}`);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
   }
 }

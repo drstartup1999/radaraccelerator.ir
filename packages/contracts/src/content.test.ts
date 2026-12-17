@@ -28,3 +28,17 @@ describe('home content schema', () => {
     expect(homeContentSchema.safeParse(d).success).toBe(false);
   });
 });
+
+describe('program public info', () => {
+  it('accepts empty info and valid slugs', async () => {
+    const { programPublicInfoSchema, EMPTY_PROGRAM_PUBLIC_INFO, PROGRAM_SLUG } = await import('./programs.js');
+    expect(programPublicInfoSchema.parse(EMPTY_PROGRAM_PUBLIC_INFO)).toEqual(EMPTY_PROGRAM_PUBLIC_INFO);
+    expect(PROGRAM_SLUG.test('export-acceleration-2027')).toBe(true);
+    for (const bad of ['Export', 'a--b', '-a', 'a b', 'برنامه']) expect(PROGRAM_SLUG.test(bad)).toBe(false);
+  });
+  it('limits eligibility to ten non-empty lines', async () => {
+    const { programPublicInfoSchema } = await import('./programs.js');
+    expect(programPublicInfoSchema.safeParse({ description: null, eligibility: Array(11).fill('x') }).success).toBe(false);
+    expect(programPublicInfoSchema.safeParse({ description: null, eligibility: ['  '] }).success).toBe(false);
+  });
+});

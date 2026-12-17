@@ -3,10 +3,11 @@ import { notFound } from 'next/navigation';
 import { PublicPlaceholder } from '@/components/site/page-placeholder';
 import { PUBLIC_PAGES } from '@/lib/site';
 
-const CHECKPOINT: Record<string, string> = { programs: '۲.۲' };
+/** Pages with their own route folder are left out here. */
+const OWN_ROUTE = new Set(['programs']);
 
 export function generateStaticParams() {
-  return PUBLIC_PAGES.filter((p) => p.slug).map((p) => ({ page: p.slug }));
+  return PUBLIC_PAGES.filter((p) => p.slug && !OWN_ROUTE.has(p.slug)).map((p) => ({ page: p.slug }));
 }
 export const dynamicParams = false;
 
@@ -19,5 +20,5 @@ export default async function PublicPage({ params }: { params: Promise<{ page: s
   const { page } = await params;
   const p = PUBLIC_PAGES.find((x) => x.slug === page);
   if (!p) notFound();
-  return <PublicPlaceholder title={p.label} checkpoint={CHECKPOINT[page] ?? '۲.۳'} />;
+  return <PublicPlaceholder title={p.label} checkpoint="۲.۳" />;
 }

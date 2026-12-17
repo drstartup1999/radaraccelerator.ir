@@ -1,32 +1,76 @@
-import { Controller, Get, Injectable, Module } from '@nestjs/common';
-import type { PublicProgram } from '@radar/contracts';
+import { Controller, Get, Injectable, Module, NotFoundException, Param, Query } from '@nestjs/common';
+import {
+  EMPTY_PROGRAM_PUBLIC_INFO,
+  programPublicInfoSchema,
+  type PublicProgram,
+  type PublicProgramDetail,
+  type PublicProgramStatus,
+} from '@radar/contracts';
 import { Public } from '../../core/http.js';
 import { PrismaService } from '../../core/prisma.service.js';
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Visitors see upcoming and ongoing programs; completed ones stay visible as a record. Drafts and archived never. */
+const CURRENT: PublicProgramStatus[] = ['upcoming', 'ongoing'];
+const ALL: PublicProgramStatus[] = ['upcoming', 'ongoing', 'completed'];
+
+type ProgramRow = {
+  id: string;
+  slug: string | null;
+  title: string;
+  summary: string | null;
+  status: string;
+  startsOn: Date | null;
+  endsOn: Date | null;
+  applyFrom: Date | null;
+  applyUntil: Date | null;
+  capacity: number | null;
+  publicInfo: unknown;
+};
 
 /** Public service of the programs module. */
 @Injectable()
 export class ProgramsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Programs visitors may see: upcoming or ongoing (never draft, completed or archived). */
-  async publicPrograms(now = new Date()): Promise<PublicProgram[]> {
-    const rows = await this.prisma.client.program.findMany({
-      where: { status: { in: ['upcoming', 'ongoing'] } },
-      orderBy: [{ applyUntil: { sort: 'asc', nulls: 'last' } }, { startsOn: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
-      take: 12,
-    });
-    return rows.map((p) => ({
+  private toPublic(p: ProgramRow, now: Date): PublicProgram {
+    return {
       id: p.id,
+      path: p.slug ?? p.id,
       title: p.title,
-      status: p.status as PublicProgram['status'],
+      summary: p.summary,
+      status: p.status as PublicProgramStatus,
       startsOn: day(p.startsOn),
+      endsOn: day(p.endsOn),
       applyFrom: p.applyFrom?.toISOString() ?? null,
       applyUntil: p.applyUntil?.toISOString() ?? null,
       capacity: p.capacity,
-      applicationOpen: !!p.applyUntil && p.applyUntil > now && (!p.applyFrom || p.applyFrom <= now),
-    }));
+      applicationOpen: p.status !== 'completed' && !!p.applyUntil && p.applyUntil > now && (!p.applyFrom || p.applyFrom <= now),
+    };
+  }
+
+  async publicPrograms(scope: 'current' | 'all' = 'current', now = new Date()): Promise<PublicProgram[]> {
+    const rows = await this.prisma.client.program.findMany({
+      where: { status: { in: scope === 'all' ? ALL : CURRENT } },
+      orderBy: [{ applyUntil: { sort: 'asc', nulls: 'last' } }, { startsOn: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
+      take: scope === 'all' ? 60 : 12,
+    });
+    const list = rows.map((p) => this.toPublic(p, now));
+    // Open calls first, then upcoming, ongoing, completed.
+    const rank = (p: PublicProgram) => (p.applicationOpen ? 0 : ALL.indexOf(p.status) + 1);
+    return list.sort((a, b) => rank(a) - rank(b));
+  }
+
+  /** By slug, or by id for programs without one. Null for drafts, archived or unknown programs. */
+  async publicProgram(path: string, now = new Date()): Promise<PublicProgramDetail | null> {
+    const or = [{ slug: path }, ...(UUID.test(path) ? [{ id: path }] : [])];
+    const p = await this.prisma.client.program.findFirst({ where: { OR: or, status: { in: ALL } } });
+    if (!p) return null;
+    // Stored info is re-validated; anything that no longer matches the schema is left out rather than shown half-broken.
+    const info = programPublicInfoSchema.safeParse(p.publicInfo ?? EMPTY_PROGRAM_PUBLIC_INFO);
+    return { ...this.toPublic(p, now), ...(info.success ? info.data : EMPTY_PROGRAM_PUBLIC_INFO) };
   }
 }
 
@@ -34,10 +78,19 @@ export class ProgramsService {
 export class ProgramsController {
   constructor(private readonly programs: ProgramsService) {}
 
+  /** `?scope=all` adds completed programs (the public programs page); the default is what the home page shows. */
   @Public()
   @Get('public')
-  list(): Promise<PublicProgram[]> {
-    return this.programs.publicPrograms();
+  list(@Query('scope') scope?: string): Promise<PublicProgram[]> {
+    return this.programs.publicPrograms(scope === 'all' ? 'all' : 'current');
+  }
+
+  @Public()
+  @Get('public/:path')
+  async one(@Param('path') path: string): Promise<PublicProgramDetail> {
+    const p = await this.programs.publicProgram(path);
+    if (!p) throw new NotFoundException('این برنامه پیدا نشد.');
+    return p;
   }
 }
 
