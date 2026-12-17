@@ -1,0 +1,94 @@
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { COMPANY_DOC_KINDS, COMPANY_DOC_MAX_MB, WORKSPACE_BASE_PATH, type CompanyDocument, type CompanyDocumentsView, type FileMeta } from '@radar/contracts';
+import { AccessService } from '../access/access.service.js';
+import { ApplicationsService } from '../admission/applications.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { FilesService } from '../files/files.service.js';
+import { UserDirectoryService } from '../identity/user-directory.service.js';
+import { ProgramsService } from '../programs/programs.module.js';
+import { CompanyWorkspaceService } from './company-workspace.service.js';
+
+type Actor = { id: string; ip: string | null };
+const APPLICATION_HREF = `${WORKSPACE_BASE_PATH.company}/company/application`;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Ids that appear anywhere in a draft's answers (file answers are arrays of ids). */
+function idsIn(answers: unknown): Set<string> {
+  const out = new Set<string>();
+  if (answers && typeof answers === 'object') {
+    for (const v of Object.values(answers as Record<string, unknown>)) {
+      if (Array.isArray(v)) for (const x of v) if (typeof x === 'string' && UUID.test(x)) out.add(x);
+    }
+  }
+  return out;
+}
+
+/**
+ * Company workspace › Company documents (Company spec §13.2 E, P-36). One list of the company's files:
+ * general documents uploaded here, and files of its admission applications, each shown with the record it
+ * belongs to instead of a second copy. Files belong to the company, so every active member sees them.
+ */
+@Injectable()
+export class CompanyDocumentsService {
+  constructor(
+    private readonly access: AccessService,
+    private readonly company: CompanyWorkspaceService,
+    private readonly applications: ApplicationsService,
+    private readonly programs: ProgramsService,
+    private readonly users: UserDirectoryService,
+    private readonly files: FilesService,
+    private readonly audit: AuditService,
+  ) {}
+
+  private async who(userId: string) {
+    const m = await this.company.membership(userId);
+    const { ctx } = await this.access.context(userId, 'company');
+    return { m, canUpload: (ctx.lifecycle ?? 'registered') !== 'graduated' };
+  }
+
+  async view(userId: string): Promise<CompanyDocumentsView> {
+    const { m, canUpload } = await this.who(userId);
+    const owner = { type: 'company' as const, id: m.companyId };
+    const [all, apps] = await Promise.all([this.files.list(owner), this.applications.forCompany(m.companyId)]);
+    const appById = new Map(apps.map((a) => [a.id, a]));
+    const draft = apps.find((a) => a.status === 'draft');
+    const inDraft = idsIn(draft?.answers);
+    const [titles, uploaders] = await Promise.all([
+      this.programs.titles(apps.map((a) => a.programId)),
+      this.users.basics(all.map((f) => f.uploadedById)),
+    ]);
+    const label = (programId: string) => `درخواست «${titles.get(programId) ?? 'برنامه'}»`;
+
+    const documents: CompanyDocument[] = [];
+    for (const f of all) {
+      const base = { id: f.id, name: f.name, kind: f.kind, size: f.size, createdAt: f.createdAt, uploadedBy: uploaders.get(f.uploadedById)?.fullName ?? null };
+      if (f.purpose === 'company') {
+        documents.push({ ...base, source: 'company', record: null, canDelete: canUpload && !f.linked && (f.uploadedById === userId || m.memberRole === 'owner') });
+      } else if (f.purpose === 'application') {
+        const app = f.linked?.type === 'application' ? appById.get(f.linked.id) : undefined;
+        if (app) documents.push({ ...base, source: 'application', record: { label: label(app.programId), href: APPLICATION_HREF }, canDelete: false });
+        // An unlinked application file counts only while the draft still uses it; otherwise it was replaced.
+        else if (!f.linked && draft && inDraft.has(f.id)) documents.push({ ...base, source: 'draft', record: { label: label(draft.programId), href: APPLICATION_HREF }, canDelete: false });
+      }
+    }
+    return { documents, canUpload };
+  }
+
+  async upload(actor: Actor, input: { name: string; body: Buffer }): Promise<FileMeta> {
+    const { m, canUpload } = await this.who(actor.id);
+    if (!canUpload) throw new ForbiddenException('بعد از پایان برنامه مدرک تازه‌ای اضافه نمی‌شود.');
+    const meta = await this.files.store({ owner: { type: 'company', id: m.companyId }, purpose: 'company', name: input.name, body: input.body, kinds: COMPANY_DOC_KINDS, maxMb: COMPANY_DOC_MAX_MB, actorId: actor.id });
+    await this.audit.record({ actorId: actor.id, action: 'company.document.uploaded', entityType: 'company', entityId: m.companyId, ip: actor.ip, data: { fileId: meta.id, name: meta.name, size: meta.size } });
+    return meta;
+  }
+
+  async remove(actor: Actor, fileId: string): Promise<CompanyDocumentsView> {
+    const view = await this.view(actor.id);
+    const doc = view.documents.find((d) => d.id === fileId);
+    const { m } = await this.who(actor.id);
+    if (!doc?.canDelete) throw new ForbiddenException('این مدرک را نمی‌توانید حذف کنید.');
+    await this.files.remove({ type: 'company', id: m.companyId }, fileId);
+    await this.audit.record({ actorId: actor.id, action: 'company.document.deleted', entityType: 'company', entityId: m.companyId, ip: actor.ip, data: { fileId, name: doc.name } });
+    return this.view(actor.id);
+  }
+}

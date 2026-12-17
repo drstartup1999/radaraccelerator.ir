@@ -11,6 +11,7 @@ import {
   type ApplicationPage,
   type CompanyDashboard,
   type CompanyProfileView,
+  type CompanyDocumentsView,
   type FileMeta,
   type TeamView,
 } from '@radar/contracts';
@@ -22,6 +23,7 @@ import { AdmissionModule } from '../admission/admission.module.js';
 import { FilesModule } from '../files/files.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProgramsModule } from '../programs/programs.module.js';
+import { CompanyDocumentsService } from './company-documents.service.js';
 import { CompanyApplicationService } from './company-application.service.js';
 import { CompanyWorkspaceService } from './company-workspace.service.js';
 
@@ -139,10 +141,37 @@ export class CompanyFilesController {
   }
 }
 
+/** Company workspace › Company documents (§13.2 E, P-36). */
+@Controller('workspace/company/documents')
+export class CompanyDocumentsController {
+  constructor(private readonly documents: CompanyDocumentsService) {}
+
+  @RequireCapability('company.profile', 'limited')
+  @Get()
+  view(@CurrentUser() user: SessionUser): Promise<CompanyDocumentsView> {
+    return this.documents.view(user.id);
+  }
+
+  /** Raw file body (application/octet-stream); the file name comes in the query string. */
+  @RequireCapability('company.profile', 'limited')
+  @Post()
+  upload(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Query('name') name: string): Promise<FileMeta> {
+    const body = (req as unknown as { body: unknown }).body;
+    if (!Buffer.isBuffer(body)) throw new BadRequestException({ message: 'فایل دریافت نشد.', code: 'empty' });
+    return this.documents.upload(actor(user, req), { name: String(name ?? 'file'), body });
+  }
+
+  @RequireCapability('company.profile', 'limited')
+  @Delete(':id')
+  remove(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string): Promise<CompanyDocumentsView> {
+    return this.documents.remove(actor(user, req), id);
+  }
+}
+
 /** Separate from CompaniesModule (which identity imports) so it can use identity, programs and admission without a cycle. */
 @Module({
   imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule, FilesModule],
-  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyFilesController],
-  providers: [CompanyWorkspaceService, CompanyApplicationService],
+  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyFilesController, CompanyDocumentsController],
+  providers: [CompanyWorkspaceService, CompanyApplicationService, CompanyDocumentsService],
 })
 export class CompanyWorkspaceModule {}

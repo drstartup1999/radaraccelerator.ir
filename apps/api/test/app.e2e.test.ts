@@ -1012,6 +1012,50 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
     expect(row?.linkedId).toBe(d.id);
   });
 
+  it('company documents list general and application files, and only removable ones can be deleted (P-36)', async () => {
+    const { cookie } = await readyCompany();
+    await completeProfile(cookie);
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+    const post = (path: string, name: string, c = cookie, body = pdf) =>
+      http().post(`${path}${path.includes('?') ? '&' : '?'}name=${encodeURIComponent(name)}`).set('Cookie', c).set('Content-Type', 'application/octet-stream').send(body);
+    const empty = (await http().get('/workspace/company/documents').set('Cookie', cookie).expect(200)).body;
+    expect(empty).toEqual({ documents: [], canUpload: true });
+    const general = (await post('/workspace/company/documents', 'اساسنامه.pdf').expect(201)).body;
+
+    const d = (await http().post('/workspace/company/application').set('Cookie', cookie).send({ programId: OPEN_PROGRAM }).expect(201)).body.current;
+    const used = (await post(`/workspace/company/application/${d.id}/files?field=catalog`, 'catalog.pdf').expect(201)).body;
+    // Uploaded for the draft but then replaced: not shown.
+    await post(`/workspace/company/application/${d.id}/files?field=catalog`, 'old.pdf').expect(201);
+    const saved = (await http().put(`/workspace/company/application/${d.id}`).set('Cookie', cookie).send({ answers: { ...answers, catalog: [used.id] }, expectedUpdatedAt: d.updatedAt }).expect(200)).body;
+
+    type Doc = { id: string; name: string; source: string; canDelete: boolean; record: { label: string } | null; uploadedBy: string | null };
+    let docs: Doc[] = (await http().get('/workspace/company/documents').set('Cookie', cookie).expect(200)).body.documents;
+    expect(docs.map((x) => [x.name, x.source, x.canDelete])).toEqual([
+      ['catalog.pdf', 'draft', false],
+      ['اساسنامه.pdf', 'company', true],
+    ]);
+    expect(docs[0]!.record?.label).toContain('درخواست');
+    expect(docs[1]!.uploadedBy).toBeTruthy();
+
+    await http().post(`/workspace/company/application/${d.id}/submit`).set('Cookie', cookie).send({ expectedUpdatedAt: saved.updatedAt }).expect(201);
+    docs = (await http().get('/workspace/company/documents').set('Cookie', cookie).expect(200)).body.documents;
+    expect(docs.find((x) => x.id === used.id)?.source).toBe('application');
+    // Application files belong to the submitted record and cannot be deleted.
+    await http().delete(`/workspace/company/documents/${used.id}`).set('Cookie', cookie).expect(403);
+    const other = await readyCompany();
+    await http().delete(`/workspace/company/documents/${general.id}`).set('Cookie', other.cookie).expect(403);
+    await http().get(`/workspace/company/files/${general.id}`).set('Cookie', other.cookie).expect(404);
+    const after = (await http().delete(`/workspace/company/documents/${general.id}`).set('Cookie', cookie).expect(200)).body;
+    expect(after.documents.map((x: Doc) => x.id)).toEqual([used.id]);
+    await http().get(`/workspace/company/files/${general.id}`).set('Cookie', cookie).expect(404);
+    expect((await post('/workspace/company/documents', 'note.pdf', cookie, Buffer.from('plain text')).expect(400)).body.code).toBe('type');
+
+    // A graduated company keeps its documents readable but adds nothing new.
+    const grad = await signIn('09000000004');
+    expect((await http().get('/workspace/company/documents').set('Cookie', grad).expect(200)).body.canUpload).toBe(false);
+    await post('/workspace/company/documents', 'x.pdf', grad).expect(403);
+  });
+
   it('a draft can be discarded; staff and other companies cannot see it', async () => {
     const a = await readyCompany();
     const d = (await http().post('/workspace/company/application').set('Cookie', a.cookie).send({ programId: OPEN_PROGRAM }).expect(201)).body.current;

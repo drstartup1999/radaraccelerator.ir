@@ -57,13 +57,15 @@ test('a company user cannot open the admin workspace by URL', async ({ page }) =
   await expect(page).toHaveURL(/\/workspace(\/dashboard)?$/);
 });
 
-test('level-1 company sees a gated Learning Center with a CTA to the application', async ({ page }) => {
+test('level-1 company sees a gated Learning Center with a CTA to its next admission step', async ({ page }) => {
   await signIn(page, ACCOUNTS.companyL1);
   await page.goto('/workspace/program');
   await expect(page.getByRole('heading', { name: 'برنامه و آموزش' })).toBeVisible();
   await expect(page.getByText('پیش‌نمایش').first()).toBeVisible();
-  const cta = page.getByRole('link', { name: 'تکمیل درخواست پذیرش' });
-  await expect(cta).toHaveAttribute('href', '/workspace/company/application');
+  // The CTA is the company's own next step (profile first, then the application), never the dashboard.
+  await expect(page.getByText('قدم بعدی شما')).toBeVisible();
+  const cta = page.getByRole('main').getByRole('link', { name: /تکمیل پروفایل|فرم درخواست پذیرش|ادامه‌ی درخواست/ });
+  await expect(cta).toHaveAttribute('href', /^\/workspace\/company(\/application)?$/);
 });
 
 test('graduated company sees archived modules as read-only', async ({ page }) => {

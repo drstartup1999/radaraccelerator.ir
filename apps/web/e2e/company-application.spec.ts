@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { ACCOUNTS, signIn, TEST_CODE } from './helpers';
+import { ACCOUNTS, signIn } from './helpers';
+import { call, fillProfile, OPEN_PROGRAM, ORIGIN, PDF, register } from './company-helpers';
 
 /** Checkpoints 4.2 and 4.2b: admission application with file questions → docs/reviews/4.2b/ (4.2's own set stays in docs/reviews/4.2/). */
 const OUT = path.resolve(import.meta.dirname, '../../../docs/reviews/4.2b');
@@ -9,58 +10,6 @@ const VIEWPORTS = [
   { name: 'tablet', width: 834, height: 1112 },
   { name: 'mobile', width: 390, height: 844 },
 ];
-const ORIGIN = { origin: 'http://localhost:3000' };
-const API = process.env.API_URL ?? 'http://localhost:4000';
-const OPEN_PROGRAM = '[آزمایشی] دوره‌ی بعدی شتاب‌دهی صادرات';
-const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'.padEnd(48_000, ' '));
-const mobile = () => `09${String(Date.now()).slice(-6)}${Math.floor(Math.random() * 900 + 100)}`;
-
-async function call<T>(req: APIRequestContext, method: 'get' | 'post' | 'put', url: string, data?: unknown): Promise<T> {
-  const res = await req[method](`/api${url}`, { data, headers: ORIGIN });
-  expect(res.status(), `${method} ${url}: ${await res.text()}`).toBeLessThan(300);
-  return (await res.json()) as T;
-}
-
-/** A brand-new level-1 company, signed in (cleaned up by the "[آزمایشی] شرکت تازه" rule before screenshots). */
-async function register(page: Page, companyName = '[آزمایشی] شرکت تازه برای درخواست') {
-  const m = mobile();
-  const req = page.context().request;
-  expect((await req.post(`${API}/auth/otp/request`, { data: { mobile: m, purpose: 'register' } })).status()).toBe(200);
-  const res = await req.post(`${API}/auth/register`, { data: { mobile: m, code: TEST_CODE, fullName: 'سارا [آزمایشی] محمدی', companyName } });
-  expect(res.status()).toBe(200);
-  const cookie = res.headers()['set-cookie']?.match(/radar_session=([^;]+)/)?.[1];
-  await page.context().addCookies([{ name: 'radar_session', value: cookie!, domain: 'localhost', path: '/', httpOnly: true, sameSite: 'Lax' }]);
-}
-
-/** Completes the profile through the API with placeholder content. */
-async function fillProfile(req: APIRequestContext) {
-  const v = await call<{ profile: Record<string, unknown>; updatedAt: string }>(req, 'get', '/workspace/company/profile');
-  const team = await call<{ members: { userId: string }[] }>(req, 'get', '/workspace/company/team');
-  await call(req, 'put', '/workspace/company/profile', {
-    profile: {
-      name: v.profile.name,
-      legalKind: 'team',
-      nationalId: '',
-      registrationNo: '',
-      foundedYear: '۱۳۹۸',
-      city: 'اصفهان',
-      sector: '[آزمایشی] صنایع غذایی',
-      products: '[آزمایشی] محصول نمونه؛ اطلاعات واقعی شرکت نیست.',
-      businessModel: '[آزمایشی] تولید و فروش عمده.',
-      domesticMarket: '[آزمایشی] استان‌های مرکزی.',
-      exportStatus: 'indirect',
-      exportCountries: ['عراق'],
-      exportNote: '',
-      phone: '03132123456',
-      email: '',
-      website: '',
-      address: '[آزمایشی] اصفهان، نشانی نمونه',
-      representativeId: team.members[0]!.userId,
-    },
-    expectedUpdatedAt: v.updatedAt,
-  });
-}
-
 async function startDraft(page: Page) {
   await page.goto('/workspace/company/application');
   await page.waitForLoadState('networkidle');

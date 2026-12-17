@@ -59,3 +59,29 @@ export function cleanFileName(raw: string): string {
   const ext = dot > 0 && clean.length - dot <= 8 ? clean.slice(dot) : '';
   return clean.slice(0, 160 - ext.length) + ext;
 }
+
+// ── Company documents (Company spec §13.2 E, P-36) ───────────────────────────
+/** General company documents accept every office kind, up to the default size. */
+export const COMPANY_DOC_KINDS: readonly FileKind[] = FILE_KINDS;
+export const COMPANY_DOC_MAX_MB = DEFAULT_UPLOAD_MB;
+
+export type CompanyDocumentSource = 'company' | 'application' | 'draft';
+export const COMPANY_DOCUMENT_SOURCE_LABELS: Record<CompanyDocumentSource, string> = {
+  company: 'مدرک شرکت',
+  application: 'درخواست ارسال‌شده',
+  draft: 'پیش‌نویس درخواست',
+};
+
+export interface CompanyDocument extends FileMeta {
+  source: CompanyDocumentSource;
+  uploadedBy: string | null;
+  /** The platform record the file belongs to (spec: "linked to their relevant application, task, report"). */
+  record: { label: string; href: string } | null;
+  canDelete: boolean;
+}
+
+export interface CompanyDocumentsView {
+  documents: CompanyDocument[];
+  /** False for a graduated company: its documents stay readable but nothing new is added (P-36). */
+  canUpload: boolean;
+}
