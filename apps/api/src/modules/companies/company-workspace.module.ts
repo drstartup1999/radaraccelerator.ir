@@ -1,5 +1,17 @@
 import { Body, Controller, Delete, Get, Module, Param, ParseUUIDPipe, Post, Put, Req } from '@nestjs/common';
-import { addMemberSchema, saveCompanyProfileSchema, updateMemberSchema, type CompanyDashboard, type CompanyProfileView, type TeamView } from '@radar/contracts';
+import {
+  addMemberSchema,
+  saveApplicationSchema,
+  saveCompanyProfileSchema,
+  startApplicationSchema,
+  submitApplicationSchema,
+  updateMemberSchema,
+  type ApplicationDetail,
+  type ApplicationPage,
+  type CompanyDashboard,
+  type CompanyProfileView,
+  type TeamView,
+} from '@radar/contracts';
 import type { z } from 'zod';
 import { clientIp, CurrentUser, type RadarRequest, type SessionUser } from '../../core/http.js';
 import { AccessModule } from '../access/access.module.js';
@@ -7,6 +19,7 @@ import { RequireCapability } from '../access/capability.guard.js';
 import { AdmissionModule } from '../admission/admission.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProgramsModule } from '../programs/programs.module.js';
+import { CompanyApplicationService } from './company-application.service.js';
 import { CompanyWorkspaceService } from './company-workspace.service.js';
 
 const actor = (user: SessionUser, req: RadarRequest) => ({ id: user.id, ip: clientIp(req) });
@@ -60,10 +73,46 @@ export class CompanyWorkspaceController {
   }
 }
 
+/** Company workspace › Admission application (§13.2 C). Readable while the module is at least limited; the service decides who may change it. */
+@Controller('workspace/company/application')
+export class CompanyApplicationController {
+  constructor(private readonly applications: CompanyApplicationService) {}
+
+  @RequireCapability('company.profile', 'limited')
+  @Get()
+  page(@CurrentUser() user: SessionUser): Promise<ApplicationPage> {
+    return this.applications.page(user.id);
+  }
+
+  @RequireCapability('company.profile', 'limited')
+  @Post()
+  start(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Body({ schema: startApplicationSchema }) body: z.output<typeof startApplicationSchema>): Promise<ApplicationPage> {
+    return this.applications.start(actor(user, req), body.programId);
+  }
+
+  @RequireCapability('company.profile', 'limited')
+  @Put(':id')
+  save(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: saveApplicationSchema }) body: z.output<typeof saveApplicationSchema>): Promise<ApplicationDetail> {
+    return this.applications.save(actor(user, req), id, body);
+  }
+
+  @RequireCapability('company.profile', 'limited')
+  @Post(':id/submit')
+  submit(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: submitApplicationSchema }) body: z.output<typeof submitApplicationSchema>): Promise<ApplicationPage> {
+    return this.applications.submit(actor(user, req), id, body);
+  }
+
+  @RequireCapability('company.profile', 'limited')
+  @Post(':id/discard')
+  discard(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: submitApplicationSchema }) body: z.output<typeof submitApplicationSchema>): Promise<ApplicationPage> {
+    return this.applications.discard(actor(user, req), id, body);
+  }
+}
+
 /** Separate from CompaniesModule (which identity imports) so it can use identity, programs and admission without a cycle. */
 @Module({
   imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule],
-  controllers: [CompanyWorkspaceController],
-  providers: [CompanyWorkspaceService],
+  controllers: [CompanyWorkspaceController, CompanyApplicationController],
+  providers: [CompanyWorkspaceService, CompanyApplicationService],
 })
 export class CompanyWorkspaceModule {}

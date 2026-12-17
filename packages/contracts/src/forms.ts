@@ -142,6 +142,9 @@ export const scoreFields = (d: FormDefinition) => allFields(d).filter((f) => f.t
 export type AnswerValue = string | number | boolean | string[] | null;
 export type Answers = Record<string, AnswerValue>;
 
+/** Numbers in messages people read are shown in Persian digits. */
+const fa = (n: number) => n.toLocaleString('fa-IR', { useGrouping: false });
+
 const empty = (v: AnswerValue | undefined) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
 
 /**
@@ -160,15 +163,15 @@ export function validateAnswers(d: FormDefinition, answers: Answers): Record<str
       case 'short_text':
       case 'long_text':
         if (typeof v !== 'string') errors[f.id] = 'پاسخ نامعتبر است.';
-        else if (v.length > (f.maxLength ?? (f.type === 'short_text' ? 200 : 5000))) errors[f.id] = `حداکثر ${f.maxLength ?? (f.type === 'short_text' ? 200 : 5000)} نویسه.`;
+        else if (v.length > (f.maxLength ?? (f.type === 'short_text' ? 200 : 5000))) errors[f.id] = `حداکثر ${fa(f.maxLength ?? (f.type === 'short_text' ? 200 : 5000))} نویسه.`;
         break;
       case 'email':
         if (typeof v !== 'string' || !z.email().safeParse(v).success) errors[f.id] = 'ایمیل معتبر نیست.';
         break;
       case 'number':
         if (typeof v !== 'number' || !Number.isFinite(v)) errors[f.id] = 'یک عدد وارد کنید.';
-        else if (f.min !== undefined && v < f.min) errors[f.id] = `کمترین مقدار ${f.min} است.`;
-        else if (f.max !== undefined && v > f.max) errors[f.id] = `بیشترین مقدار ${f.max} است.`;
+        else if (f.min !== undefined && v < f.min) errors[f.id] = `کمترین مقدار ${fa(f.min)} است.`;
+        else if (f.max !== undefined && v > f.max) errors[f.id] = `بیشترین مقدار ${fa(f.max)} است.`;
         break;
       case 'date':
         if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) errors[f.id] = 'تاریخ معتبر نیست.';
@@ -183,7 +186,7 @@ export function validateAnswers(d: FormDefinition, answers: Answers): Record<str
         if (typeof v !== 'boolean') errors[f.id] = 'بله یا خیر را انتخاب کنید.';
         break;
       case 'score':
-        if (typeof v !== 'number' || !Number.isInteger(v) || v < d.scoring.min || v > d.scoring.max) errors[f.id] = `امتیاز بین ${d.scoring.min} و ${d.scoring.max}.`;
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < d.scoring.min || v > d.scoring.max) errors[f.id] = `امتیاز بین ${fa(d.scoring.min)} و ${fa(d.scoring.max)}.`;
         break;
     }
   }

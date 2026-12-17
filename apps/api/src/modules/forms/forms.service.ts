@@ -42,4 +42,11 @@ export class FormsService {
       }),
     );
   }
+
+  /** One published version with its template name, for the places that render it. Null when unknown or invalid. */
+  async version(versionId: string): Promise<{ id: string; name: string; number: number; definition: FormDefinition } | null> {
+    const v = await this.prisma.client.formVersion.findUnique({ where: { id: versionId }, include: { template: { select: { name: true } } } });
+    const definition = v ? parse(v.definition) : null;
+    return v && definition ? { id: v.id, name: v.template.name, number: v.number, definition } : null;
+  }
 }

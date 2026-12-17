@@ -21,6 +21,7 @@ import { Prisma } from '@radar/db';
 import { PrismaService } from '../../core/prisma.service.js';
 import { AccessService } from '../access/access.service.js';
 import { AdmissionService } from '../admission/admission.service.js';
+import { ApplicationsService } from '../admission/applications.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { UserDirectoryService } from '../identity/user-directory.service.js';
 import { ProgramsService } from '../programs/programs.module.js';
@@ -42,11 +43,12 @@ export class CompanyWorkspaceService {
     private readonly users: UserDirectoryService,
     private readonly programs: ProgramsService,
     private readonly admission: AdmissionService,
+    private readonly applications: ApplicationsService,
     private readonly audit: AuditService,
   ) {}
 
   /** The user's active membership, or 403. */
-  private async membership(userId: string) {
+  async membership(userId: string) {
     const m = await this.prisma.client.companyMember.findFirst({
       where: { userId, inviteStatus: 'active' },
       orderBy: { createdAt: 'asc' },
@@ -56,13 +58,13 @@ export class CompanyWorkspaceService {
     return m;
   }
 
-  private async profileState(userId: string) {
+  async profileState(userId: string) {
     const nav = await this.access.navigation(userId, 'company');
     return nav.items.find((i) => i.key === 'company.profile')?.state ?? 'hidden';
   }
 
   /** Stored profile, re-validated; anything that no longer matches the schema falls back to empty. */
-  private profileOf(c: { name: string; nationalId: string | null; sector: string | null; profile: unknown }): CompanyProfile {
+  profileOf(c: { name: string; nationalId: string | null; sector: string | null; profile: unknown }): CompanyProfile {
     const stored = { ...EMPTY_PROFILE, ...(typeof c.profile === 'object' && c.profile ? (c.profile as object) : {}), name: c.name, nationalId: c.nationalId, sector: c.sector };
     const parsed = companyProfileSchema.safeParse(stored);
     return parsed.success ? parsed.data : { ...EMPTY_PROFILE, name: c.name, nationalId: null, sector: c.sector };
@@ -222,12 +224,15 @@ export class CompanyWorkspaceService {
     const completion = profileCompletion(profile);
     const teamCount = await this.prisma.client.companyMember.count({ where: { companyId: m.companyId, inviteStatus: 'active' } });
 
-    const [program, stages, row, open] = await Promise.all([
+    const [program, stages, row, open, apps] = await Promise.all([
       enrollment ? this.programs.brief(enrollment.programId) : null,
       enrollment ? this.admission.enabledStages(enrollment.programId) : [],
       enrollment ? this.prisma.client.enrollment.findUnique({ where: { id: enrollment.enrollmentId }, include: { history: { orderBy: { at: 'desc' }, take: 8 }, coaches: { where: { untilAt: null } } } }) : null,
       position === 'registered' ? this.programs.publicPrograms('current') : [],
+      position === 'registered' ? this.applications.forCompany(m.companyId) : [],
     ]);
+    const draft = apps.find((a) => a.status === 'draft');
+    const draftTitle = draft ? (await this.programs.titles([draft.programId])).get(draft.programId) : null;
     const coachIds = row?.coaches.map((c) => c.coachUserId) ?? [];
     const coaches = [...(await this.users.basics(coachIds)).values()].filter((c) => c.active).map((c) => ({ id: c.id, fullName: c.fullName }));
 
@@ -237,7 +242,9 @@ export class CompanyWorkspaceService {
       steps.push(
         { key: 'profile', done: profileDone, title: 'پروفایل شرکت را کامل کنید', text: profileDone ? 'پروفایل کامل است.' : `${completion.percent.toLocaleString('fa-IR')}٪ تکمیل شده؛ کارشناسان پذیرش پیش از هر چیز این اطلاعات را می‌بینند.`, cta: profileDone ? null : { label: 'تکمیل پروفایل', href: `${BASE}/company` } },
         { key: 'team', done: teamCount > 1, title: 'اعضای تیم را معرفی کنید', text: teamCount > 1 ? `${teamCount.toLocaleString('fa-IR')} نفر در تیم هستند.` : 'اختیاری؛ هر عضو با شماره‌ی موبایل خودش وارد فضای کاری می‌شود.', cta: teamCount > 1 ? null : { label: 'افزودن عضو', href: `${BASE}/company/team` } },
-        { key: 'apply', done: false, title: 'برنامه را انتخاب کنید و درخواست بدهید', text: open.some((p) => p.applicationOpen) ? 'درخواست با فرم پذیرش همان برنامه فرستاده می‌شود.' : 'الان برنامه‌ای در حال ثبت‌نام نیست؛ زمان ثبت‌نام بعدی در صفحه‌ی برنامه‌ها اعلام می‌شود.', cta: { label: 'فرم درخواست پذیرش', href: `${BASE}/company/application` } },
+        draft
+          ? { key: 'apply', done: false, title: 'درخواست را کامل و ارسال کنید', text: `پیش‌نویس درخواست «${draftTitle ?? 'برنامه'}» ذخیره شده است؛ از همان‌جا که مانده‌اید ادامه دهید.`, cta: { label: 'ادامه‌ی درخواست', href: `${BASE}/company/application` } }
+          : { key: 'apply', done: false, title: 'برنامه را انتخاب کنید و درخواست بدهید', text: open.some((p) => p.applicationOpen) ? 'درخواست با فرم پذیرش همان برنامه فرستاده می‌شود.' : 'الان برنامه‌ای در حال ثبت‌نام نیست؛ زمان ثبت‌نام بعدی در صفحه‌ی برنامه‌ها اعلام می‌شود.', cta: { label: 'فرم درخواست پذیرش', href: `${BASE}/company/application` } },
       );
     } else if (position === 'applicant') {
       steps.push(
