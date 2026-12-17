@@ -29,6 +29,7 @@ export default defineConfig({
     { name: 'admin-templates', testMatch: /admin-templates\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'admin-admission', testMatch: /admin-admission\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'admin-content', testMatch: /admin-content\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'company-workspace', testMatch: /company-workspace\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'public-pages', testMatch: /public-pages\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
   ],
 });

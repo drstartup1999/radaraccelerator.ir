@@ -29,9 +29,11 @@ model Company {
   name        String
   nationalId  String?         @unique
   sector      String?
+  /// Validated by companyProfileSchema (packages/contracts/src/company-workspace.ts); name, nationalId, sector live in columns.
   profile     Json            @default("{}")
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
+  updatedById String?         @db.Uuid
   members     CompanyMember[]
   enrollments Enrollment[]
 
@@ -44,6 +46,9 @@ model CompanyMember {
   userId       String       @db.Uuid
   memberRole   MemberRole   @default(member)
   inviteStatus InviteStatus @default(active)
+  /// Role or responsibility in the team, e.g. «مدیر بازرگانی» (§13.2 B).
+  title        String?
+  addedById    String?      @db.Uuid
   createdAt    DateTime     @default(now())
   company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@radar/db';
 import { PrismaService } from '../../core/prisma.service.js';
 
 export interface UserBasics {
@@ -23,5 +24,23 @@ export class UserDirectoryService {
     if (!ids.length) return new Map();
     const rows = await this.prisma.client.user.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, fullName: true, status: true, mobile: true } });
     return new Map(rows.map((u) => [u.id, { id: u.id, fullName: u.fullName, active: u.status === 'active', mobile: u.mobile }]));
+  }
+
+  /** Which of these users have ever signed in (a team member added by the owner may not have yet). */
+  async signedIn(ids: readonly string[]): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const rows = await this.prisma.client.session.findMany({ where: { userId: { in: [...new Set(ids)] } }, select: { userId: true }, distinct: ['userId'] });
+    return new Set(rows.map((r) => r.userId));
+  }
+
+  /**
+   * The account for this mobile number, created (active, no roles) if there is none, so a company owner
+   * can add a team member who then signs in with a one-time code. Never changes an existing account.
+   */
+  async findOrCreate(tx: Prisma.TransactionClient, input: { mobile: string; fullName: string }): Promise<{ id: string; fullName: string; active: boolean; created: boolean }> {
+    const found = await tx.user.findUnique({ where: { mobile: input.mobile }, select: { id: true, fullName: true, status: true } });
+    if (found) return { id: found.id, fullName: found.fullName, active: found.status === 'active', created: false };
+    const user = await tx.user.create({ data: { mobile: input.mobile, fullName: input.fullName }, select: { id: true, fullName: true } });
+    return { ...user, active: true, created: true };
   }
 }

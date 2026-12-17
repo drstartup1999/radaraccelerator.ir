@@ -795,3 +795,110 @@ describe('website & content admin (Admin spec §7, D-13)', () => {
     await http().get('/admin/content/brand').set('Cookie', await signIn(FINANCE)).expect(403);
   });
 });
+
+describe('company workspace: dashboard, profile and team (Company spec §13.1–13.2)', () => {
+  const uniq = () => `09${String(Date.now()).slice(-6)}${Math.floor(Math.random() * 900 + 100)}`;
+  async function newCompany() {
+    const mobile = uniq();
+    await clearOtp(mobile);
+    await http().post('/auth/otp/request').send({ mobile, purpose: 'register' }).expect(200);
+    const res = await http().post('/auth/register').send({ fullName: 'مالک آزمایشی', companyName: '[آزمایشی] شرکت پروفایل', mobile, code: '11111' }).expect(200);
+    const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('radar_session='))!.split(';')[0]!;
+    return { mobile, cookie };
+  }
+  const profile = (over: Record<string, unknown> = {}) => ({
+    name: '[آزمایشی] شرکت پروفایل',
+    legalKind: 'company',
+    nationalId: '',
+    registrationNo: '',
+    foundedYear: '۱۳۹۸',
+    city: 'اصفهان',
+    sector: 'صنایع غذایی',
+    products: '[آزمایشی] محصول نمونه',
+    businessModel: '[آزمایشی] فروش عمده',
+    domesticMarket: '[آزمایشی] بازار داخلی',
+    exportStatus: 'none',
+    exportCountries: [],
+    exportNote: '',
+    phone: '۰۳۱-۳۲۱۲۳۴۵۶',
+    email: '',
+    website: '',
+    address: '[آزمایشی] نشانی',
+    representativeId: null,
+    ...over,
+  });
+
+  it('a new company sees a level-1 dashboard; profile saves with completion, a stale save is refused', async () => {
+    const { cookie } = await newCompany();
+    const d = (await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body;
+    expect(d.position).toBe('registered');
+    expect(d.steps.map((s: { key: string }) => s.key)).toEqual(['profile', 'team', 'apply']);
+    expect(d.steps[0].done).toBe(false);
+    const p = (await http().get('/workspace/company/profile').set('Cookie', cookie).expect(200)).body;
+    expect(p.edit).toBe('all');
+    expect(p.completion.percent).toBeLessThan(100);
+    const bad = await http().put('/workspace/company/profile').set('Cookie', cookie).send({ profile: profile({ nationalId: '123' }), expectedUpdatedAt: p.updatedAt }).expect(400);
+    expect(bad.body.fields['profile.nationalId'] ?? bad.body.fields.nationalId).toBeTruthy();
+    const team = (await http().get('/workspace/company/team').set('Cookie', cookie).expect(200)).body;
+    const me = team.members[0];
+    const nid = String(Date.now()).slice(-11).padStart(11, '1');
+    const saved = (await http().put('/workspace/company/profile').set('Cookie', cookie).send({ profile: profile({ nationalId: nid, representativeId: me.userId }), expectedUpdatedAt: p.updatedAt }).expect(200)).body;
+    expect(saved.profile.phone).toBe('03132123456');
+    expect(saved.profile.foundedYear).toBe('1398');
+    expect(saved.completion.percent).toBe(100);
+    expect(saved.updatedBy.fullName).toBe('مالک آزمایشی');
+    await http().put('/workspace/company/profile').set('Cookie', cookie).send({ profile: profile(), expectedUpdatedAt: p.updatedAt }).expect(409);
+    const audit = await prisma.client.auditLog.findFirst({ where: { action: 'company.profile_updated', entityId: saved.id } });
+    expect((audit?.data as { fields: string[] }).fields).toContain('nationalId');
+    // Another company cannot take the same national ID.
+    const other = await newCompany();
+    const op = (await http().get('/workspace/company/profile').set('Cookie', other.cookie).expect(200)).body;
+    await http().put('/workspace/company/profile').set('Cookie', other.cookie).send({ profile: profile({ nationalId: nid }), expectedUpdatedAt: op.updatedAt }).expect(400);
+  });
+
+  it('the owner adds, renames and removes members; members cannot manage the team; staff and other companies are refused', async () => {
+    const { cookie } = await newCompany();
+    const mobile = uniq();
+    let team = (await http().post('/workspace/company/team').set('Cookie', cookie).send({ fullName: 'عضو آزمایشی', mobile, title: 'مدیر بازرگانی' }).expect(201)).body;
+    expect(team.members).toHaveLength(2);
+    const added = team.members.find((m: { mobile: string }) => m.mobile === mobile);
+    expect(added.pending).toBe(true);
+    expect(added.role).toBe('member');
+    await http().post('/workspace/company/team').set('Cookie', cookie).send({ fullName: 'عضو آزمایشی', mobile, title: '' }).expect(400);
+    await http().post('/workspace/company/team').set('Cookie', cookie).send({ fullName: 'کوچ', mobile: '09000000011', title: '' }).expect(400); // staff
+    await http().post('/workspace/company/team').set('Cookie', cookie).send({ fullName: 'شرکت دیگر', mobile: '09000000001', title: '' }).expect(400); // another company
+
+    // The new member signs in and lands in the same company, but cannot manage the team.
+    const memberCookie = await signIn(mobile);
+    const meRes = (await http().get('/me').set('Cookie', memberCookie).expect(200)).body;
+    expect(meRes.workspaces).toEqual(['company']);
+    const seen = (await http().get('/workspace/company/team').set('Cookie', memberCookie).expect(200)).body;
+    expect(seen.canManage).toBe(false);
+    expect(seen.members.find((m: { mobile: string }) => m.mobile === mobile).pending).toBe(false);
+    await http().put(`/workspace/company/team/${added.id}`).set('Cookie', memberCookie).send({ title: 'x' }).expect(403);
+
+    team = (await http().put(`/workspace/company/team/${added.id}`).set('Cookie', cookie).send({ title: 'مدیر صادرات' }).expect(200)).body;
+    expect(team.members.find((m: { id: string }) => m.id === added.id).title).toBe('مدیر صادرات');
+    const owner = team.members.find((m: { role: string }) => m.role === 'owner');
+    await http().delete(`/workspace/company/team/${owner.id}`).set('Cookie', cookie).expect(400);
+    team = (await http().delete(`/workspace/company/team/${added.id}`).set('Cookie', cookie).expect(200)).body;
+    expect(team.members).toHaveLength(1);
+    await http().get('/workspace/company/team').set('Cookie', memberCookie).expect(403);
+  });
+
+  it('applicants may change only contact details; staff have no company workspace', async () => {
+    const cookie = await signIn('09000000002'); // seed applicant
+    const p = (await http().get('/workspace/company/profile').set('Cookie', cookie).expect(200)).body;
+    expect(p.edit).toBe('contact');
+    const base = { ...p.profile, nationalId: p.profile.nationalId ?? '', registrationNo: p.profile.registrationNo ?? '', foundedYear: p.profile.foundedYear ?? '', city: p.profile.city ?? '', sector: p.profile.sector ?? '', products: p.profile.products ?? '', businessModel: p.profile.businessModel ?? '', domesticMarket: p.profile.domesticMarket ?? '', exportNote: p.profile.exportNote ?? '', phone: p.profile.phone ?? '', email: p.profile.email ?? '', website: p.profile.website ?? '', address: p.profile.address ?? '' };
+    await http().put('/workspace/company/profile').set('Cookie', cookie).send({ profile: { ...base, products: '[آزمایشی] تغییر' }, expectedUpdatedAt: p.updatedAt }).expect(403);
+    const ok = (await http().put('/workspace/company/profile').set('Cookie', cookie).send({ profile: { ...base, website: 'https://example.com' }, expectedUpdatedAt: p.updatedAt }).expect(200)).body;
+    expect(ok.profile.website).toBe('https://example.com');
+    const d = (await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body;
+    expect(d.position).toBe('applicant');
+    expect(d.stages[0].label).toBe('فرم درخواست');
+    expect(JSON.stringify(d)).not.toMatch(/score|Score/);
+    const coach = await signIn('09000000011');
+    await http().get('/workspace/company/dashboard').set('Cookie', coach).expect(403);
+  });
+});
