@@ -17,6 +17,7 @@
 
   --radius-control: 10px;
   --radius-card: 14px;
+  --radius-hero: 22px;
   --control-h: 46px;
   --sidebar-w: 272px;
   --header-h: 64px;
@@ -47,9 +48,17 @@
   --color-warning-soft: #fff4e2;
   --color-danger: #b42318;
   --color-danger-soft: #fdecea;
+  --color-on-danger: #ffffff;
   --color-focus: var(--brand-link);
   --shadow-card: 0 1px 2px rgb(16 24 32 / 0.04), 0 1px 1px rgb(16 24 32 / 0.02);
   --shadow-pop: 0 8px 24px rgb(16 24 32 / 0.08);
+  --color-ink-block: #0b1215;
+  --color-on-ink: #ffffff;
+  --color-grid: #edf1f2;
+  /* Chart steps validated with the dataviz validator (OKLCH band, CVD, contrast). */
+  --chart-1: #1c9fb3;
+  --chart-2: #e08600;
+  --chart-ref: #5b6770;
 }
 
 [data-theme='dark'] {
@@ -75,9 +84,16 @@
   --color-warning-soft: #33280f;
   --color-danger: #f2877e;
   --color-danger-soft: #3a1b19;
+  --color-on-danger: #1a0b0a;
   --color-focus: var(--brand-primary);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.4);
+  --color-ink-block: #0b1215;
+  --color-on-ink: #ffffff;
+  --color-grid: #1f2a2e;
+  --chart-1: #2aafc3;
+  --chart-2: #d98a12;
+  --chart-ref: #9aa9af;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -100,9 +116,16 @@
     --color-warning-soft: #33280f;
     --color-danger: #f2877e;
     --color-danger-soft: #3a1b19;
+    --color-on-danger: #1a0b0a;
     --color-focus: var(--brand-primary);
     --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
     --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.4);
+    --color-ink-block: #0b1215;
+    --color-on-ink: #ffffff;
+    --color-grid: #1f2a2e;
+    --chart-1: #2aafc3;
+    --chart-2: #d98a12;
+    --chart-ref: #9aa9af;
   }
 }
 
