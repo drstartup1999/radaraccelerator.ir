@@ -49,6 +49,31 @@ const SEED_FAQ = [
   { id: '00000000-0000-4000-8100-000000000002', question: '[جای‌گذار] شرکت در دوره‌ها هزینه دارد؟', answer: '[جای‌گذار] پاسخ این پرسش را مدیر سایت از بخش «محتوای سایت» وارد می‌کند.' },
   { id: '00000000-0000-4000-8100-000000000003', question: '[جای‌گذار] مراحل پذیرش چقدر طول می‌کشد؟', answer: '[جای‌گذار] پاسخ این پرسش را مدیر سایت از بخش «محتوای سایت» وارد می‌کند.' },
   { id: '00000000-0000-4000-8100-000000000004', question: '[جای‌گذار] اگر پذیرفته نشویم، می‌توانیم دوباره درخواست بدهیم؟', answer: '[جای‌گذار] پاسخ این پرسش را مدیر سایت از بخش «محتوای سایت» وارد می‌کند.' },
+  { id: '00000000-0000-4000-8100-000000000005', question: '[جای‌گذار] حساب کاربری را چطور بسازیم؟', answer: '[جای‌گذار] پاسخ این پرسش را مدیر سایت از بخش «محتوای سایت» وارد می‌کند.' },
+  { id: '00000000-0000-4000-8100-000000000006', question: '[جای‌گذار] اگر کد پیامکی نرسید چه کنیم؟', answer: '[جای‌گذار] پاسخ این پرسش را مدیر سایت از بخش «محتوای سایت» وارد می‌کند.' },
+].map((f, i) => ({ ...f, category: i < 4 ? '[جای‌گذار] برنامه‌ها و پذیرش' : '[جای‌گذار] حساب کاربری' }));
+
+/** Placeholder News & Blog posts for test/staging only. */
+const SEED_ARTICLES = [
+  { slug: 'test-news-1', type: 'news' as const, title: '[آزمایشی] عنوان خبر نمونه‌ی اول', excerpt: '[جای‌گذار] خلاصه‌ی خبر که مدیر سایت وارد می‌کند و در فهرست اخبار نمایش داده می‌شود.' },
+  { slug: 'test-blog-1', type: 'blog' as const, title: '[آزمایشی] عنوان یادداشت بلاگ نمونه', excerpt: '[جای‌گذار] خلاصه‌ی یادداشت که مدیر سایت وارد می‌کند و در فهرست بلاگ نمایش داده می‌شود.' },
+  { slug: 'test-news-2', type: 'news' as const, title: '[آزمایشی] عنوان خبر نمونه‌ی دوم', excerpt: '[جای‌گذار] خلاصه‌ی خبر که مدیر سایت وارد می‌کند.' },
+  { slug: 'test-blog-2', type: 'blog' as const, title: '[آزمایشی] عنوان یادداشت دوم بلاگ', excerpt: '[جای‌گذار] خلاصه‌ی یادداشت که مدیر سایت وارد می‌کند.' },
+];
+const SEED_ARTICLE_BODY = [
+  '[جای‌گذار] پاراگراف اول متن. متن کامل هر خبر یا یادداشت را مدیر سایت از بخش «محتوای سایت» وارد می‌کند.',
+  '## [جای‌گذار] یک میان‌تیتر',
+  '[جای‌گذار] پاراگراف دوم متن، برای دیدن فاصله‌ها و خوانایی در صفحه.',
+  '- [جای‌گذار] مورد اول فهرست\n- [جای‌گذار] مورد دوم فهرست\n- [جای‌گذار] مورد سوم فهرست',
+  '[جای‌گذار] پاراگراف پایانی متن.',
+].join('\n\n');
+
+/** Placeholder public resources for test/staging only; links point inside the site. */
+const SEED_RESOURCES = [
+  { id: '00000000-0000-4000-8200-000000000001', kind: 'guide' as const, title: '[آزمایشی] راهنمای نمونه', summary: '[جای‌گذار] توضیح کوتاه این منبع از بخش محتوا.', href: '/programs' },
+  { id: '00000000-0000-4000-8200-000000000002', kind: 'article' as const, title: '[آزمایشی] مقاله‌ی آموزشی نمونه', summary: '[جای‌گذار] توضیح کوتاه این منبع از بخش محتوا.', href: '/news/test-blog-1' },
+  { id: '00000000-0000-4000-8200-000000000003', kind: 'video' as const, title: '[آزمایشی] ویدیوی آموزشی نمونه', summary: '[جای‌گذار] توضیح کوتاه این منبع از بخش محتوا.', href: '/resources' },
+  { id: '00000000-0000-4000-8200-000000000004', kind: 'link' as const, title: '[آزمایشی] پیوند مفید نمونه', summary: '[جای‌گذار] توضیح کوتاه این منبع از بخش محتوا.', href: '/faq' },
 ];
 
 interface SeedUser {
@@ -119,7 +144,30 @@ async function main() {
   for (const [i, f] of SEED_FAQ.entries()) {
     await prisma.faqItem.upsert({
       where: { id: f.id },
-      create: { ...f, sortOrder: i, published: true, showOnHome: true },
+      create: { ...f, sortOrder: i, published: true, showOnHome: i < 4 },
+      update: { category: f.category },
+    });
+  }
+
+  for (const [i, a] of SEED_ARTICLES.entries()) {
+    const publishedAt = new Date(now - (i + 1) * 6 * DAY);
+    await prisma.article.upsert({
+      where: { slug: a.slug },
+      create: { ...a, body: SEED_ARTICLE_BODY, status: 'published', publishedAt },
+      update: {},
+    });
+  }
+  // A draft that must never appear on the public site.
+  await prisma.article.upsert({
+    where: { slug: 'test-draft' },
+    create: { slug: 'test-draft', type: 'news', title: '[آزمایشی] پیش‌نویس منتشرنشده', excerpt: 'نباید دیده شود.', body: 'نباید دیده شود.', status: 'draft' },
+    update: {},
+  });
+
+  for (const [i, r] of SEED_RESOURCES.entries()) {
+    await prisma.publicResource.upsert({
+      where: { id: r.id },
+      create: { ...r, sortOrder: i, status: 'published', publishedAt: new Date(now - i * DAY) },
       update: {},
     });
   }

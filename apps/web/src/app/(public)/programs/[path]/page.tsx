@@ -5,7 +5,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
-import { PageHero } from '@/components/site/programs/page-hero';
+import { PageHero } from '@/components/site/page-hero';
 import { programDay, programStatusLabel } from '@/components/site/programs/program-format';
 import { formatNumber } from '@/lib/format';
 import { getBranding, getMe, getPublicProgram } from '@/lib/server-api';

@@ -253,3 +253,61 @@ describe('public program details', () => {
     }
   });
 });
+
+describe('public pages, news, resources and FAQ (cms)', () => {
+  it('serves page blocks with defaults, and 404 for unknown keys', async () => {
+    const about = await http().get('/content/about').expect(200);
+    expect(about.body.version).toBe(0);
+    expect(about.body.content.sections.length).toBeGreaterThan(0);
+    const contact = await http().get('/content/contact').expect(200);
+    // Organizational facts are never invented.
+    expect(contact.body.content.phone).toBeNull();
+    await http().get('/content/nope').expect(404);
+  });
+
+  it('saves a page block with validation and version checks', async () => {
+    const cookie = await signIn('09000000021');
+    const { content } = (await http().get('/content/contact').expect(200)).body;
+    await http().put('/content/contact').set('Cookie', cookie).send({ content: { ...content, email: 'bad' }, expectedVersion: 0 }).expect(400);
+    await http().put('/content/contact').set('Cookie', cookie).send({ content: { ...content, email: 'info@example.org' }, expectedVersion: 0 }).expect(200);
+    expect((await http().get('/content/contact').expect(200)).body.content.email).toBe('info@example.org');
+    await http().put('/content/nope').set('Cookie', cookie).send({ content: {}, expectedVersion: 0 }).expect(404);
+    await prisma.client.contentBlock.delete({ where: { key: 'contact' } });
+  });
+
+  it('lists the whole published FAQ with categories', async () => {
+    const res = await http().get('/faq').expect(200);
+    expect(res.body.length).toBeGreaterThan((await http().get('/content/home')).body.faq.length);
+    expect(res.body[0].category).toBeTruthy();
+  });
+
+  it('lists published articles only, newest first, filtered by type and paged', async () => {
+    const future = await prisma.client.article.create({ data: { slug: 'scheduled', type: 'news', title: 'زمان‌بندی‌شده', excerpt: 'x', body: 'x', status: 'published', publishedAt: new Date(Date.now() + 86_400_000) } });
+    try {
+      const all = (await http().get('/articles').expect(200)).body;
+      const slugs = all.items.map((a: { slug: string }) => a.slug);
+      expect(slugs).not.toContain('test-draft');
+      expect(slugs).not.toContain('scheduled');
+      const dates = all.items.map((a: { publishedAt: string }) => a.publishedAt);
+      expect([...dates].sort().reverse()).toEqual(dates);
+      const news = (await http().get('/articles?type=news').expect(200)).body;
+      expect(news.items.every((a: { type: string }) => a.type === 'news')).toBe(true);
+      expect((await http().get('/articles?page=99').expect(200)).body.items).toEqual([]);
+      await http().get('/articles/scheduled').expect(404);
+      await http().get('/articles/test-draft').expect(404);
+      const one = (await http().get('/articles/test-news-1').expect(200)).body;
+      expect(one.readingMinutes).toBeGreaterThanOrEqual(1);
+      expect(one.related.every((a: { type: string; slug: string }) => a.type === 'news' && a.slug !== 'test-news-1')).toBe(true);
+    } finally {
+      await prisma.client.article.delete({ where: { id: future.id } });
+    }
+  });
+
+  it('lists published resources, optionally by kind', async () => {
+    const all = (await http().get('/resources').expect(200)).body;
+    expect(all.length).toBeGreaterThan(1);
+    const videos = (await http().get('/resources?kind=video').expect(200)).body;
+    expect(videos.length).toBeGreaterThan(0);
+    expect(videos.every((r: { kind: string }) => r.kind === 'video')).toBe(true);
+  });
+});

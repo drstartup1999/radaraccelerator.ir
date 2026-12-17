@@ -26,3 +26,4 @@
 - برنامه‌ی «[آزمایشی] دوره‌ی بعدی شتاب‌دهی صادرات»: به‌زودی، ثبت‌نام از ۳ روز قبل تا ۳۰ روز بعد از هر اجرای seed باز است.
 - ۴ سؤال متداول جای‌گذار، منتشرشده و نمایش در خانه.
 - از ۲.۲: «[آزمایشی] دوره‌ی برگزارشده» (برگزار شده). نشانی صفحه‌ها: `/programs/sample-acceleration`، `/programs/next-export-acceleration`، `/programs/past-cohort`.
+- از ۲.۳: مطالب `/news/test-news-1`، `/news/test-news-2`، `/news/test-blog-1`، `/news/test-blog-2` (و پیش‌نویس پنهان `test-draft`)، ۴ منبع، ۶ سؤال در دو دسته.
