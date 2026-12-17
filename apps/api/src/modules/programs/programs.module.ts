@@ -55,6 +55,24 @@ export class ProgramsService {
     };
   }
 
+  /** Title, status and staff of one program, for modules that configure things inside it. */
+  async adminSummary(id: string): Promise<{ id: string; title: string; status: string; staff: { userId: string; role: string }[] } | null> {
+    const p = await this.prisma.client.program.findUnique({ where: { id }, include: { staff: true } });
+    return p ? { id: p.id, title: p.title, status: p.status, staff: p.staff.map((s) => ({ userId: s.userId, role: s.staffRole })) } : null;
+  }
+
+  /** Titles of several programs; archived included (history must stay readable). */
+  async titles(ids: string[]): Promise<Map<string, string>> {
+    if (!ids.length) return new Map();
+    const rows = await this.prisma.client.program.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, title: true } });
+    return new Map(rows.map((r) => [r.id, r.title]));
+  }
+
+  /** Every program for filters, newest first. */
+  async options(): Promise<{ id: string; title: string }[]> {
+    return this.prisma.client.program.findMany({ select: { id: true, title: true }, orderBy: { createdAt: 'desc' }, take: 200 });
+  }
+
   async publicPrograms(scope: 'current' | 'all' = 'current', now = new Date()): Promise<PublicProgram[]> {
     const rows = await this.prisma.client.program.findMany({
       where: { status: { in: scope === 'all' ? ALL : CURRENT } },

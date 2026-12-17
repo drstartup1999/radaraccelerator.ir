@@ -11,7 +11,10 @@ import {
   programGeneralSchema,
   programScheduleSchema,
   toAsciiDigits,
+  ADMISSION_STAGE_LABELS,
+  STAGE_EVALUATOR_LABELS,
   type AdminProgramDetail,
+  type AdmissionSetupView,
   type PriceKind,
   type ProgramStaffRole,
   type ProgramStep,
@@ -443,7 +446,7 @@ function StaffGroup({ role, members, candidates, onAdd, onRemove }: { role: Prog
 
 // ── 5. review & publish ────────────────────────────────────────────────────
 
-export function ReviewStep({ program: p }: { program: AdminProgramDetail }) {
+export function ReviewStep({ program: p, admission }: { program: AdminProgramDetail; admission: AdmissionSetupView | null }) {
   const { go, register } = useWizard();
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
@@ -455,6 +458,12 @@ export function ReviewStep({ program: p }: { program: AdminProgramDetail }) {
   const blocking = p.readiness.filter((r) => r.blocking);
   const advice = p.readiness.filter((r) => !r.blocking);
   const ready = blocking.every((r) => r.ok);
+  // Admission gaps are advice until the jury workflow (4.2) needs them: they never block publishing.
+  const admissionAdvice = admission
+    ? admission.missing.length
+      ? admission.missing.map((m, i) => ({ key: `admission-${i}`, label: m.message, ok: false, blocking: false }))
+      : [{ key: 'admission', label: 'مراحل پذیرش و فرم‌های ارزیابی تعیین شده‌اند', ok: true, blocking: false }]
+    : [];
   const staffLine = (role: ProgramStaffRole) => p.staff.filter((m) => m.role === role).map((m) => m.fullName).join('، ') || null;
 
   async function publish() {
@@ -508,10 +517,23 @@ export function ReviewStep({ program: p }: { program: AdminProgramDetail }) {
           ['قیمت', p.priceIrr === null ? null : priceText(p.priceIrr)],
         ])}
         {section('staff', PROGRAM_STAFF_ROLES.map((r) => [PROGRAM_STAFF_LABELS[r].many, staffLine(r)] as [string, ReactNode]))}
+        {admission
+          ? section(
+              'admission',
+              admission.stages
+                .filter((st) => st.enabled)
+                .map((st, i) => [
+                  `${toPersianDigits(String(i + 1))}. ${ADMISSION_STAGE_LABELS[st.kind].label}`,
+                  [st.form ? `${st.form.templateName} (نسخه‌ی ${toPersianDigits(String(st.form.number))})` : null, st.evaluatorRole ? STAGE_EVALUATOR_LABELS[st.evaluatorRole] : null]
+                    .filter(Boolean)
+                    .join(' · ') || null,
+                ] as [string, ReactNode]),
+            )
+          : null}
       </StepCard>
       <StepCard title="آمادگی برای انتشار">
         <ul className="space-y-2.5">
-          {[...blocking, ...advice].map((r) => (
+          {[...blocking, ...advice, ...admissionAdvice].map((r) => (
             <li key={r.key} className="flex items-start gap-3 text-[15px]">
               {r.ok ? (
                 <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-success-soft text-success"><Check className="size-3.5" aria-hidden /></span>
@@ -528,7 +550,7 @@ export function ReviewStep({ program: p }: { program: AdminProgramDetail }) {
         </ul>
         {error ? <Alert tone="danger" className="mt-5" title={error} /> : null}
         <div className="mt-6 flex flex-wrap-reverse items-center justify-between gap-3 border-t border-border pt-5">
-          <Button type="button" variant="secondary" onClick={() => void go(setupHref(p.id, 'staff'))}>مرحله‌ی قبل</Button>
+          <Button type="button" variant="secondary" onClick={() => void go(setupHref(p.id, 'admission'))}>مرحله‌ی قبل</Button>
           {p.status === 'draft' ? (
             <Button type="button" disabled={!ready} onClick={() => setConfirm(true)}>انتشار برنامه</Button>
           ) : (

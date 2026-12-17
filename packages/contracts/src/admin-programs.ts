@@ -62,13 +62,14 @@ export const STAFF_ROLE_REQUIRES: Record<ProgramStaffRole, readonly Role[]> = {
   council: ['council'],
 };
 
-export const PROGRAM_STEPS = ['general', 'schedule', 'capacity', 'staff', 'review'] as const;
+export const PROGRAM_STEPS = ['general', 'schedule', 'capacity', 'staff', 'admission', 'review'] as const;
 export type ProgramStep = (typeof PROGRAM_STEPS)[number];
 export const PROGRAM_STEP_LABELS: Record<ProgramStep, string> = {
   general: 'اطلاعات کلی',
   schedule: 'تاریخ‌ها و ثبت‌نام',
   capacity: 'ظرفیت و قیمت',
   staff: 'کارکنان و کوچ‌ها',
+  admission: 'مراحل پذیرش',
   review: 'بازبینی و انتشار',
 };
 

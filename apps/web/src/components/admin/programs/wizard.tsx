@@ -1,6 +1,6 @@
 'use client';
 
-import { PROGRAM_STEP_LABELS, PROGRAM_STEPS, PROGRAM_STATUS_LABELS, type AdminProgramDetail, type ProgramStep, type StaffCandidate } from '@radar/contracts';
+import { PROGRAM_STEP_LABELS, PROGRAM_STEPS, PROGRAM_STATUS_LABELS, type AdminProgramDetail, type AdmissionSetupView, type ProgramStep, type StaffCandidate } from '@radar/contracts';
 import { Alert, Button, Card, cn } from '@radar/ui';
 import { ArrowLeft, Check, CircleAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -8,6 +8,7 @@ import { createContext, useContext, useRef, useState, type ReactNode } from 'rea
 import { formatNumber } from '@/lib/format';
 import { BackLink } from '../users/bits';
 import { dayRange, jalaliDay, priceText, programHref, PROGRAMS_BASE, setupHref } from './bits';
+import { AdmissionStep } from './admission-step';
 import { CapacityStep, GeneralStep, ReviewStep, ScheduleStep, StaffStep } from './steps';
 
 /** What the active step exposes so step links can save before leaving. */
@@ -23,7 +24,8 @@ export function useWizard() {
   return c;
 }
 
-const stepDone = (p: AdminProgramDetail, s: ProgramStep) => {
+const stepDone = (p: AdminProgramDetail, s: ProgramStep, admission?: AdmissionSetupView | null) => {
+  if (s === 'admission') return !!admission && admission.version !== '' && admission.missing.length === 0;
   const items = p.readiness.filter((r) => r.step === s && r.blocking);
   return s === 'review' ? false : items.every((r) => r.ok);
 };
@@ -32,7 +34,7 @@ const stepDone = (p: AdminProgramDetail, s: ProgramStep) => {
  * The guided program builder (Admin spec §4.2), laid out as in design 1.3: chevron steps, the step's
  * form, and a summary with what is still missing before publishing. Moving between steps saves first.
  */
-export function ProgramWizard({ program, step, candidates }: { program: AdminProgramDetail | null; step: ProgramStep; candidates: StaffCandidate[] }) {
+export function ProgramWizard({ program, step, candidates, admission = null }: { program: AdminProgramDetail | null; step: ProgramStep; candidates: StaffCandidate[]; admission?: AdmissionSetupView | null }) {
   const router = useRouter();
   const handle = useRef<StepHandle | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -65,16 +67,19 @@ export function ProgramWizard({ program, step, candidates }: { program: AdminPro
           </div>
         </div>
         <Card className="hidden p-4 md:block">
-          <StepLinks program={program} current={step} busy={leaving} />
+          <StepLinks program={program} current={step} busy={leaving} admission={admission} />
         </Card>
-        <MobileSteps program={program} current={step} />
+        <MobileSteps program={program} current={step} admission={admission} />
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0">
             {step === 'general' || !program ? <GeneralStep key={program?.updatedAt ?? 'new'} program={program} /> : null}
             {program && step === 'schedule' ? <ScheduleStep key={program.updatedAt} program={program} /> : null}
             {program && step === 'capacity' ? <CapacityStep key={program.updatedAt} program={program} /> : null}
             {program && step === 'staff' ? <StaffStep key={program.updatedAt} program={program} candidates={candidates} /> : null}
-            {program && step === 'review' ? <ReviewStep key={program.updatedAt} program={program} /> : null}
+            {program && step === 'admission' && admission ? <AdmissionStep key={admission.version || 'new'} program={program} setup={admission} /> : null}
+            {program && step === 'review' ? (
+              <ReviewStep key={program.updatedAt} program={program} admission={admission} />
+            ) : null}
           </div>
           <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">{program ? <Summary program={program} /> : <NewTips />}</aside>
         </div>
@@ -83,15 +88,15 @@ export function ProgramWizard({ program, step, candidates }: { program: AdminPro
   );
 }
 
-function StepLinks({ program, current, busy }: { program: AdminProgramDetail | null; current: ProgramStep; busy: boolean }) {
+function StepLinks({ program, current, busy, admission }: { program: AdminProgramDetail | null; current: ProgramStep; busy: boolean; admission: AdmissionSetupView | null }) {
   const { go } = useWizard();
   return (
     <ol className="flex gap-1" aria-label="مراحل ساخت برنامه" aria-busy={busy}>
       {PROGRAM_STEPS.map((s, i) => {
-        const state = s === current ? 'current' : program && stepDone(program, s) ? 'done' : 'todo';
+        const state = s === current ? 'current' : program && stepDone(program, s, admission) ? 'done' : 'todo';
         const clip = i === 0 ? 'polygon(100% 0, 14px 0, 0 50%, 14px 100%, 100% 100%)' : 'polygon(100% 0, 14px 0, 0 50%, 14px 100%, 100% 100%, calc(100% - 14px) 50%)';
         const cls = cn(
-          'flex h-12 w-full items-center justify-center gap-1.5 px-6 text-[13px] font-semibold transition-[filter] focus-visible:outline-none focus-visible:brightness-90',
+          'flex h-12 w-full items-center justify-center gap-1.5 px-5 text-[13px] font-semibold transition-[filter] focus-visible:outline-none focus-visible:brightness-90',
           state === 'done' && 'bg-primary text-on-primary hover:brightness-95',
           state === 'current' && 'bg-text-strong text-bg',
           state === 'todo' && 'bg-surface-2 text-muted hover:text-text-strong',
@@ -129,14 +134,14 @@ function StepLinks({ program, current, busy }: { program: AdminProgramDetail | n
 }
 
 /** Phones: thin progress segments (each a link) and the current step's name. */
-function MobileSteps({ program, current }: { program: AdminProgramDetail | null; current: ProgramStep }) {
+function MobileSteps({ program, current, admission }: { program: AdminProgramDetail | null; current: ProgramStep; admission: AdmissionSetupView | null }) {
   const { go } = useWizard();
   const i = PROGRAM_STEPS.indexOf(current);
   return (
     <nav aria-label="مراحل ساخت برنامه" className="md:hidden">
-      <ol className="grid grid-cols-5 gap-1.5">
+      <ol className="grid grid-cols-6 gap-1.5">
         {PROGRAM_STEPS.map((s) => {
-          const state = s === current ? 'current' : program && stepDone(program, s) ? 'done' : 'todo';
+          const state = s === current ? 'current' : program && stepDone(program, s, admission) ? 'done' : 'todo';
           const bar = cn('block h-11 py-[18px]', !program && s !== current && 'pointer-events-none');
           const inner = <span className={cn('block h-2 rounded-full', state === 'done' ? 'bg-primary' : state === 'current' ? 'bg-text-strong' : 'bg-surface-2')} />;
           return (
