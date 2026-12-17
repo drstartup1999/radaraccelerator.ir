@@ -164,3 +164,59 @@ describe('workspace navigation from the capability engine', () => {
     await http().patch('/me/preferences').set('Cookie', cookie).send({ theme: 'purple' }).expect(400);
   });
 });
+
+describe('public website content (cms)', () => {
+  it('serves the home content and only published home FAQ, without a session', async () => {
+    const res = await http().get('/content/home').expect(200);
+    expect(res.body.content.hero.title).toBeTruthy();
+    expect(res.body.faq.length).toBeGreaterThan(0);
+    expect(res.body.faq[0]).toEqual({ id: expect.any(String), question: expect.any(String), answer: expect.any(String) });
+  });
+
+  it('requires a session to edit', () => http().put('/content/home').send({}).expect(401));
+
+  it('refuses an admin without the content permission', async () => {
+    const cookie = await signIn('09000000022');
+    await http().put('/content/home').set('Cookie', cookie).send({}).expect(403);
+  });
+
+  it('saves a new version, keeps history, audits it, and refuses a stale save', async () => {
+    const cookie = await signIn('09000000021');
+    const before = (await http().get('/content/home').expect(200)).body;
+    const content = { ...before.content, hero: { ...before.content.hero, title: 'عنوان آزمایشی نسخه‌ی جدید' } };
+
+    // Unsafe links never reach the database.
+    const bad = { ...content, hero: { ...content.hero, primaryCta: { label: 'x', href: 'javascript:alert(1)' } } };
+    await http().put('/content/home').set('Cookie', cookie).send({ content: bad, expectedVersion: before.version }).expect(400);
+
+    const saved = await http().put('/content/home').set('Cookie', cookie).send({ content, expectedVersion: before.version }).expect(200);
+    expect(saved.body.version).toBe(before.version + 1);
+    const after = (await http().get('/content/home').expect(200)).body;
+    expect(after.content.hero.title).toBe('عنوان آزمایشی نسخه‌ی جدید');
+
+    await http().put('/content/home').set('Cookie', cookie).send({ content, expectedVersion: before.version }).expect(409);
+    expect(await prisma.client.contentBlockVersion.count({ where: { key: 'home' } })).toBe(saved.body.version);
+    expect(await prisma.client.auditLog.count({ where: { action: 'content.published', entityId: 'home' } })).toBeGreaterThan(0);
+
+    // Restore the default so the public site keeps its placeholder copy.
+    await prisma.client.contentBlock.delete({ where: { key: 'home' } });
+  });
+});
+
+describe('public programs', () => {
+  it('lists only upcoming and ongoing programs, with the application window computed', async () => {
+    const draft = await prisma.client.program.create({ data: { title: 'پیش‌نویس پنهان', status: 'draft' } });
+    try {
+      const res = await http().get('/programs/public').expect(200);
+      const titles = res.body.map((p: { title: string }) => p.title);
+      expect(titles).not.toContain('پیش‌نویس پنهان');
+      const open = res.body.find((p: { status: string }) => p.status === 'upcoming');
+      expect(open.applicationOpen).toBe(true);
+      expect(open.startsOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      const ongoing = res.body.find((p: { status: string }) => p.status === 'ongoing');
+      expect(ongoing.applicationOpen).toBe(false);
+    } finally {
+      await prisma.client.program.delete({ where: { id: draft.id } });
+    }
+  });
+});

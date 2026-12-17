@@ -14,7 +14,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
     <>
       <SiteHeader brand={b} signedInHref={home ? WORKSPACE_BASE_PATH[home] : null} />
       <main id="main">{children}</main>
-      <SiteFooter brand={b} theme={theme} />
+      <SiteFooter brand={b} theme={theme} signedIn={!!me} />
     </>
   );
 }

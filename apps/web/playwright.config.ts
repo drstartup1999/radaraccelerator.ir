@@ -22,5 +22,6 @@ export default defineConfig({
     { name: 'directions', testMatch: /directions\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'design-system', testMatch: /design-system\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'screens', testMatch: /screens\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'home', testMatch: /home\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
   ],
 });

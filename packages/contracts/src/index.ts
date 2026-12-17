@@ -3,3 +3,4 @@ export * from './access.js';
 export * from './navigation.js';
 export * from './auth.js';
 export * from './branding.js';
+export * from './content.js';
