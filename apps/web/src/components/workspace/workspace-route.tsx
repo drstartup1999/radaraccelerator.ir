@@ -1,4 +1,4 @@
-import { WORKSPACE_BASE_PATH, type WorkspaceKey } from '@radar/contracts';
+import { WORKSPACE_BASE_PATH, type AccessState, type WorkspaceKey } from '@radar/contracts';
 import { notFound, redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { formatJalaliDate } from '@/lib/format';
@@ -47,10 +47,10 @@ export async function WorkspacePage({ ws, slug }: { ws: WorkspaceKey; slug: stri
  * For real module pages: the nav item must be active for this user (the same engine the API uses),
  * otherwise the page does not exist for them. Returns the signed-in user.
  */
-export async function requireModule(ws: WorkspaceKey, navKey: string) {
+export async function requireModule(ws: WorkspaceKey, navKey: string, allow: readonly AccessState[] = ['active']) {
   const [me, nav] = await Promise.all([getMe(), getNavigation(ws)]);
   if (!me) redirect('/login');
   const item = nav.items.find((i) => i.key === navKey);
-  if (!item || item.state !== 'active') notFound();
-  return { me, item };
+  if (!item || !allow.includes(item.state)) notFound();
+  return { me, item, nav };
 }

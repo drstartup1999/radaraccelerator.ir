@@ -13,7 +13,8 @@ test('sign-in through the UI with Persian digits lands in the company workspace'
   await expect(page.getByRole('heading', { name: 'کد ورود را وارد کنید' })).toBeVisible();
   await page.locator('#code').fill(TEST_CODE); // fills all boxes and auto-submits at 5 digits
   await expect(page).toHaveURL(/\/workspace\/dashboard$/);
-  await expect(page.getByRole('heading', { name: 'کاربر آزمایشی شرکت سطح ۱' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'سلام، خوش آمدید' })).toBeVisible();
+  await expect(page.getByText(/شرکت آزمایشی الف/).first()).toBeVisible();
 });
 
 test('invalid mobile shows an inline error', async ({ page }) => {

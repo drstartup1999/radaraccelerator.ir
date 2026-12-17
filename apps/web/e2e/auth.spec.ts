@@ -28,7 +28,7 @@ test.describe('company sign-up', () => {
     await expect(page.getByRole('heading', { name: 'تأیید شماره‌ی موبایل' })).toBeVisible();
     await page.locator('#code').fill(TEST_CODE);
     await expect(page).toHaveURL(/\/workspace(\/dashboard)?$/);
-    await expect(page.getByRole('heading', { name: 'کاربر تست ثبت‌نام' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'پروفایل شرکت را کامل کنید' })).toBeVisible();
   });
 
   test('shows field errors in Persian before asking for a code', async ({ page }) => {

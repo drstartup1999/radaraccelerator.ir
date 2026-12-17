@@ -68,6 +68,12 @@ export class ProgramsService {
     return new Map(rows.map((r) => [r.id, r.title]));
   }
 
+  /** Dates and public path of one program, for the company workspace. */
+  async brief(id: string): Promise<{ id: string; title: string; path: string; startsOn: string | null; endsOn: string | null; applyUntil: string | null } | null> {
+    const p = await this.prisma.client.program.findUnique({ where: { id }, select: { id: true, title: true, slug: true, startsOn: true, endsOn: true, applyUntil: true } });
+    return p ? { id: p.id, title: p.title, path: p.slug ?? p.id, startsOn: day(p.startsOn), endsOn: day(p.endsOn), applyUntil: p.applyUntil?.toISOString() ?? null } : null;
+  }
+
   /** Every program for filters, newest first. */
   async options(): Promise<{ id: string; title: string }[]> {
     return this.prisma.client.program.findMany({ select: { id: true, title: true }, orderBy: { createdAt: 'desc' }, take: 200 });

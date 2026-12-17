@@ -13,6 +13,7 @@ import { IdentityModule } from './modules/identity/identity.module.js';
 import { AdmissionModule } from './modules/admission/admission.module.js';
 import { ContentAdminModule } from './modules/cms/content-admin.module.js';
 import { CompaniesAdminModule } from './modules/companies/companies-admin.module.js';
+import { CompanyWorkspaceModule } from './modules/companies/company-workspace.module.js';
 import { FormsModule } from './modules/forms/forms.module.js';
 import { ProgramsModule } from './modules/programs/programs.module.js';
 import { SessionGuard } from './modules/identity/session.guard.js';
@@ -31,7 +32,7 @@ class HealthController {
 }
 
 @Module({
-  imports: [CoreModule, AuditModule, RegistryModule, IdentityModule, AccessModule, BrandingModule, CmsModule, ProgramsModule, FormsModule, AdmissionModule, CompaniesAdminModule, ContentAdminModule],
+  imports: [CoreModule, AuditModule, RegistryModule, IdentityModule, AccessModule, BrandingModule, CmsModule, ProgramsModule, FormsModule, AdmissionModule, CompaniesAdminModule, CompanyWorkspaceModule, ContentAdminModule],
   controllers: [HealthController],
   providers: [
     // Order matters: origin check, then session, then module capability.
