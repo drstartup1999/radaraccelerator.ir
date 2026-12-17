@@ -1,4 +1,6 @@
 import {
+  ADMIN_PERMISSIONS,
+  expandPermissions,
   WORKSPACE_BASE_PATH,
   WORKSPACE_ROLES,
   WORKSPACES,
@@ -40,14 +42,26 @@ export function workspacesFor(ctx: AccessContext): WorkspaceKey[] {
   return order.filter((ws) => WORKSPACES.includes(ws) && canEnterWorkspace(ctx, ws));
 }
 
+/**
+ * Admin permissions count only for holders of the admin role (a removed admin keeps no access through
+ * leftover grants). Super admins hold every permission. Any permission in an area implies its view.
+ */
 export function hasAdminPermission(ctx: AccessContext, perm: AdminPermission): boolean {
   if (isSuperAdmin(ctx)) return true;
+  if (!ctx.roles.has('admin')) return false;
   if (ctx.adminPermissions.has(perm)) return true;
   if (perm.endsWith('.view')) {
-    const manage = perm.replace(/\.view$/, '.manage') as AdminPermission;
-    return ctx.adminPermissions.has(manage);
+    const area = `${perm.split('.')[0]}.`;
+    return [...ctx.adminPermissions].some((p) => p.startsWith(area));
   }
   return false;
+}
+
+/** The full list `hasAdminPermission` allows, for the interface (Me.adminPermissions). */
+export function effectiveAdminPermissions(ctx: AccessContext): AdminPermission[] {
+  if (isSuperAdmin(ctx)) return [...ADMIN_PERMISSIONS];
+  if (!ctx.roles.has('admin')) return [];
+  return expandPermissions(ctx.adminPermissions);
 }
 
 export function stateFor(entry: RegisteredNavEntry, ctx: AccessContext): AccessState {

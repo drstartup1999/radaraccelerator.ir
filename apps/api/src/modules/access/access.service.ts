@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
+import { PRIVILEGED_ROLES, type AssignableRole } from '@radar/contracts';
 import {
   ADMIN_PERMISSIONS,
   DEFAULT_PREFERENCES,
@@ -12,7 +13,7 @@ import {
 import type { Prisma } from '@radar/db';
 import { PrismaService } from '../../core/prisma.service.js';
 import { RegistryService } from '../registry/registry.service.js';
-import { buildNavigation, canEnterWorkspace, workspacesFor, type AccessContext, hasAdminPermission } from './capability-engine.js';
+import { buildNavigation, canEnterWorkspace, effectiveAdminPermissions, workspacesFor, type AccessContext, hasAdminPermission } from './capability-engine.js';
 
 interface CompanyEnrollment {
   enrollmentId: string;
@@ -40,6 +41,62 @@ export class AccessService {
   /** Grants a platform-wide role. Public so sign-up can give a new user the company role. */
   async grantRole(tx: Prisma.TransactionClient, userId: string, role: Role) {
     await tx.roleAssignment.create({ data: { userId, role, scopeType: 'platform' } });
+  }
+
+  /** Throws 403 unless the user holds the admin permission. */
+  async require(userId: string, perm: AdminPermission): Promise<void> {
+    if (!(await this.can(userId, perm))) throw new ForbiddenException('برای این کار مجوز ندارید.');
+  }
+
+  async effectivePermissions(userId: string): Promise<AdminPermission[]> {
+    const { ctx } = await this.context(userId);
+    return effectiveAdminPermissions(ctx);
+  }
+
+  /** Platform roles and permission profiles of several users at once (for lists). */
+  async rolesAndProfiles(userIds: string[]) {
+    const [roles, grants] = await Promise.all([
+      this.prisma.client.roleAssignment.findMany({ where: { userId: { in: userIds } }, select: { userId: true, role: true } }),
+      this.prisma.client.adminPermissionGrant.findMany({
+        where: { userId: { in: userIds } },
+        select: { userId: true, profile: { select: { id: true, name: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+    const out = new Map<string, { roles: Role[]; profiles: { id: string; name: string }[] }>(userIds.map((id) => [id, { roles: [], profiles: [] }]));
+    for (const r of roles) if (!out.get(r.userId)!.roles.includes(r.role as Role)) out.get(r.userId)!.roles.push(r.role as Role);
+    for (const g of grants) out.get(g.userId)!.profiles.push(g.profile);
+    return out;
+  }
+
+  async userIdsWithRole(role: Role): Promise<string[]> {
+    const rows = await this.prisma.client.roleAssignment.findMany({ where: { role }, select: { userId: true }, distinct: ['userId'] });
+    return rows.map((r) => r.userId);
+  }
+
+  /**
+   * Sets the assignable platform roles, keeping the company role (it follows company membership).
+   * Losing the admin role also drops the user's permission profiles.
+   */
+  async replaceRoles(tx: Prisma.TransactionClient, userId: string, roles: readonly AssignableRole[]) {
+    const current = await tx.roleAssignment.findMany({ where: { userId, scopeType: 'platform' }, select: { id: true, role: true } });
+    const keep = new Set<Role>([...roles, 'company_member']);
+    const drop = current.filter((r) => !keep.has(r.role as Role));
+    if (drop.length) await tx.roleAssignment.deleteMany({ where: { id: { in: drop.map((r) => r.id) } } });
+    const have = new Set(current.map((r) => r.role as Role));
+    for (const role of roles) if (!have.has(role)) await tx.roleAssignment.create({ data: { userId, role, scopeType: 'platform' } });
+    if (!roles.some((r) => PRIVILEGED_ROLES.includes(r))) await tx.adminPermissionGrant.deleteMany({ where: { userId } });
+  }
+
+  async countProfiles(ids: readonly string[]): Promise<number> {
+    return this.prisma.client.permissionProfile.count({ where: { id: { in: [...ids] } } });
+  }
+
+  async replaceProfiles(tx: Prisma.TransactionClient, userId: string, profileIds: readonly string[]) {
+    await tx.adminPermissionGrant.deleteMany({ where: { userId, profileId: { notIn: [...profileIds] } } });
+    for (const profileId of profileIds) {
+      await tx.adminPermissionGrant.upsert({ where: { userId_profileId: { userId, profileId } }, create: { userId, profileId }, update: {} });
+    }
   }
 
   private async loadUser(userId: string) {
@@ -112,6 +169,7 @@ export class AccessService {
       roles: [...ctx.roles],
       workspaces: workspacesFor(ctx),
       company: company ? { id: company.id, name: company.name } : null,
+      adminPermissions: effectiveAdminPermissions(ctx),
       preferences: p
         ? { theme: p.theme, density: p.density, fontSize: p.fontSize, sidebarCollapsed: p.sidebarCollapsed, calendar: p.calendar }
         : DEFAULT_PREFERENCES,

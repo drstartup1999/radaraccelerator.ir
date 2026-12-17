@@ -1,4 +1,5 @@
 import 'server-only';
+import type { AdminUserDetail, AdminUserPage, PermissionProfileView } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -114,6 +115,36 @@ export async function getArticle(slug: string): Promise<ArticleDetail | null> {
     return await apiGet<ArticleDetail>(`/articles/${encodeURIComponent(slug)}`);
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+// ── Admin › Users & Access ──────────────────────────────────────────────────
+export function getAdminUsers(query: { q?: string; role?: string; status?: string; page?: number }): Promise<AdminUserPage> {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '' && v !== 'all') qs.set(k, String(v));
+  return apiGet<AdminUserPage>(`/admin/users${qs.size ? `?${qs}` : ''}`);
+}
+
+/** null when the user does not exist (404). */
+export async function getAdminUser(id: string): Promise<AdminUserDetail | null> {
+  try {
+    return await apiGet<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}`);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
+    throw e;
+  }
+}
+
+export function getPermissionProfiles(): Promise<PermissionProfileView[]> {
+  return apiGet<PermissionProfileView[]>('/admin/permission-profiles');
+}
+
+export async function getPermissionProfile(id: string): Promise<PermissionProfileView | null> {
+  try {
+    return await apiGet<PermissionProfileView>(`/admin/permission-profiles/${encodeURIComponent(id)}`);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
     throw e;
   }
 }

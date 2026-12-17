@@ -85,6 +85,17 @@ interface SeedUser {
   company?: { name: string; level: LifecycleLevel; subStatus: LifecycleSubStatus };
 }
 
+const BUILT_IN_PROFILES = [
+  {
+    key: 'full_admin',
+    name: 'مدیر کامل',
+    description: 'همه‌ی بخش‌های پنل ادمین، به‌جز پشتیبان‌گیری و بازیابی.',
+    permissions: ['programs.manage', 'users.manage', 'users.permissions', 'companies.manage', 'content.manage', 'finance.manage', 'support.manage', 'reports.export', 'templates.manage', 'system.manage'],
+  },
+  { key: 'financial_admin', name: 'مدیر مالی', description: 'مالی و پرداخت‌ها و گزارش‌ها.', permissions: ['finance.manage', 'reports.view'] },
+  { key: 'user_manager', name: 'مدیر کاربران', description: 'ساخت و ویرایش حساب کوچ، منتور، ارزیاب و شورا؛ بدون تغییر مجوز مدیران.', permissions: ['users.manage'] },
+];
+
 export const SEED_USERS: SeedUser[] = [
   { mobile: '09000000001', fullName: 'کاربر آزمایشی شرکت سطح ۱', roles: ['company_member'], company: { name: 'شرکت آزمایشی الف (ثبت‌نام‌شده)', level: 'registered', subStatus: 'active' } },
   { mobile: '09000000002', fullName: 'کاربر آزمایشی شرکت سطح ۲', roles: ['company_member'], company: { name: 'شرکت آزمایشی ب (متقاضی)', level: 'applicant', subStatus: 'active' } },
@@ -96,6 +107,7 @@ export const SEED_USERS: SeedUser[] = [
   { mobile: '09000000014', fullName: 'عضو آزمایشی شورای راهبردی', roles: ['council'], staff: ['council'] },
   { mobile: '09000000021', fullName: 'مدیر ارشد آزمایشی', roles: ['super_admin'] },
   { mobile: '09000000022', fullName: 'مدیر مالی آزمایشی', roles: ['admin'], profiles: ['financial_admin'] },
+  { mobile: '09000000023', fullName: 'مدیر کاربران آزمایشی', roles: ['admin'], profiles: ['user_manager'] },
   { mobile: '09000000031', fullName: 'کوچ و منتور آزمایشی', roles: ['coach', 'mentor'], staff: ['coach', 'mentor'] },
 ];
 
@@ -106,20 +118,11 @@ async function main() {
     update: {},
   });
 
-  await prisma.permissionProfile.upsert({
-    where: { key: 'full_admin' },
-    create: {
-      key: 'full_admin',
-      name: 'مدیر کامل',
-      permissions: ['programs.manage', 'users.manage', 'companies.manage', 'content.manage', 'finance.manage', 'support.manage', 'reports.view', 'system.manage'],
-    },
-    update: {},
-  });
-  const finance = await prisma.permissionProfile.upsert({
-    where: { key: 'financial_admin' },
-    create: { key: 'financial_admin', name: 'مدیر مالی', permissions: ['finance.manage', 'reports.view'] },
-    update: {},
-  });
+  // Built-in profiles. Seeded once: after that, admins edit them in the panel and the seed leaves them alone.
+  const profiles = new Map<string, { id: string }>();
+  for (const p of BUILT_IN_PROFILES) {
+    profiles.set(p.key, await prisma.permissionProfile.upsert({ where: { key: p.key }, create: p, update: {} }));
+  }
 
   await prisma.program.upsert({
     where: { id: PROGRAM_ID },
@@ -190,7 +193,7 @@ async function main() {
       });
     }
     for (const key of u.profiles ?? []) {
-      const profile = key === 'financial_admin' ? finance : null;
+      const profile = profiles.get(key);
       if (!profile) continue;
       await prisma.adminPermissionGrant.upsert({
         where: { userId_profileId: { userId: user.id, profileId: profile.id } },

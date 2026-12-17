@@ -42,3 +42,15 @@ export async function WorkspacePage({ ws, slug }: { ws: WorkspaceKey; slug: stri
   if (item.state === 'preview' || item.state === 'locked' || item.state === 'archived') return <GatePage item={item} />;
   return <ModulePlaceholder item={item} />;
 }
+
+/**
+ * For real module pages: the nav item must be active for this user (the same engine the API uses),
+ * otherwise the page does not exist for them. Returns the signed-in user.
+ */
+export async function requireModule(ws: WorkspaceKey, navKey: string) {
+  const [me, nav] = await Promise.all([getMe(), getNavigation(ws)]);
+  if (!me) redirect('/login');
+  const item = nav.items.find((i) => i.key === navKey);
+  if (!item || item.state !== 'active') notFound();
+  return { me, item };
+}
