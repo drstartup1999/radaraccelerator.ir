@@ -9,6 +9,7 @@ import {
   type WorkspaceKey,
   type WorkspaceNavigation,
 } from '@radar/contracts';
+import type { Prisma } from '@radar/db';
 import { PrismaService } from '../../core/prisma.service.js';
 import { RegistryService } from '../registry/registry.service.js';
 import { buildNavigation, canEnterWorkspace, workspacesFor, type AccessContext, hasAdminPermission } from './capability-engine.js';
@@ -35,6 +36,11 @@ export class AccessService {
     private readonly prisma: PrismaService,
     private readonly registry: RegistryService,
   ) {}
+
+  /** Grants a platform-wide role. Public so sign-up can give a new user the company role. */
+  async grantRole(tx: Prisma.TransactionClient, userId: string, role: Role) {
+    await tx.roleAssignment.create({ data: { userId, role, scopeType: 'platform' } });
+  }
 
   private async loadUser(userId: string) {
     return this.prisma.client.user.findUniqueOrThrow({

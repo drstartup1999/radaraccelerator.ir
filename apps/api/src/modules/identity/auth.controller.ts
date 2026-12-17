@@ -1,11 +1,12 @@
 import { Body, Controller, HttpCode, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
-import { requestOtpSchema, verifyOtpSchema, type RequestOtpResult } from '@radar/contracts';
+import { registerSchema, requestOtpSchema, verifyOtpSchema, type RegisterResult, type RequestOtpResult } from '@radar/contracts';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import { clientIp, CurrentUser, Public, type RadarRequest, type SessionUser } from '../../core/http.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../../core/prisma.service.js';
 import { OtpService } from './otp.service.js';
+import { RegistrationService } from './registration.service.js';
 import { SESSION_COOKIE, SessionService } from './session.service.js';
 
 @Controller('auth')
@@ -15,7 +16,14 @@ export class AuthController {
     private readonly sessions: SessionService,
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly registration: RegistrationService,
   ) {}
+
+  private async startSession(userId: string, req: RadarRequest, res: Response) {
+    const { token, sessionId } = await this.sessions.create(userId, { ip: clientIp(req), userAgent: req.headers['user-agent'] ?? null });
+    res.cookie(SESSION_COOKIE, token, this.sessions.cookieOptions());
+    return sessionId;
+  }
 
   @Public()
   @Post('otp/request')
@@ -24,7 +32,7 @@ export class AuthController {
     @Body({ schema: requestOtpSchema }) body: z.output<typeof requestOtpSchema>,
     @Req() req: RadarRequest,
   ): Promise<RequestOtpResult> {
-    return this.otp.request(body.mobile, clientIp(req));
+    return this.otp.request(body.mobile, clientIp(req), body.purpose);
   }
 
   @Public()
@@ -45,10 +53,37 @@ export class AuthController {
       // Same message whether the code or the account is wrong.
       throw new UnauthorizedException('کد وارد‌شده درست نیست.');
     }
-    const { token, sessionId } = await this.sessions.create(user.id, { ip, userAgent: req.headers['user-agent'] ?? null });
-    res.cookie(SESSION_COOKIE, token, this.sessions.cookieOptions());
+    const sessionId = await this.startSession(user.id, req, res);
     await this.audit.record({ actorId: user.id, action: 'user.signed_in', entityType: 'session', entityId: sessionId, ip });
     return { ok: true };
+  }
+
+  /**
+   * Company sign-up, finished with the code sent by `otp/request` (purpose `register`).
+   * A number that already has an account is signed in unchanged (`created: false`);
+   * the code proves the person holds the number, so this reveals nothing to strangers.
+   */
+  @Public()
+  @Post('register')
+  @HttpCode(200)
+  async register(
+    @Body({ schema: registerSchema }) body: z.output<typeof registerSchema>,
+    @Req() req: RadarRequest,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<RegisterResult> {
+    const ip = clientIp(req);
+    const valid = await this.otp.verify(body.mobile, body.code);
+    const outcome = valid ? await this.registration.register(body) : null;
+    if (!outcome || outcome.kind === 'inactive') {
+      await this.audit.record({ action: 'auth.sign_up_failed', data: { mobile: body.mobile }, ip });
+      throw new UnauthorizedException('کد وارد‌شده درست نیست.');
+    }
+    const sessionId = await this.startSession(outcome.userId, req, res);
+    if (outcome.kind === 'created') {
+      await this.audit.record({ actorId: outcome.userId, action: 'user.registered', entityType: 'company', entityId: outcome.companyId, ip });
+    }
+    await this.audit.record({ actorId: outcome.userId, action: 'user.signed_in', entityType: 'session', entityId: sessionId, ip });
+    return { created: outcome.kind === 'created' };
   }
 
   @Post('logout')

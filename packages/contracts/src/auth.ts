@@ -36,7 +36,17 @@ export const mobileSchema = z
     return m;
   });
 
-export const requestOtpSchema = z.object({ mobile: mobileSchema });
+/**
+ * Why the code is requested. `register` also sends the code to numbers that have no account yet;
+ * `sign_in` sends it only to existing active accounts. The response is the same either way.
+ */
+export const OTP_PURPOSES = ['sign_in', 'register'] as const;
+export type OtpPurpose = (typeof OTP_PURPOSES)[number];
+
+export const requestOtpSchema = z.object({
+  mobile: mobileSchema,
+  purpose: z.enum(OTP_PURPOSES).default('sign_in'),
+});
 export type RequestOtpInput = z.input<typeof requestOtpSchema>;
 
 export const verifyOtpSchema = z.object({
@@ -47,6 +57,36 @@ export const verifyOtpSchema = z.object({
     .pipe(z.string().regex(new RegExp(`^\\d{${OTP_LENGTH}}$`), `کد ${OTP_LENGTH} رقمی است.`)),
 });
 export type VerifyOtpInput = z.input<typeof verifyOtpSchema>;
+
+/** Collapses repeated spaces and trims, so names are stored the way they are shown. */
+const personText = (min: number, max: number, label: string) =>
+  z
+    .string()
+    .transform((v) => v.replace(/\s+/g, ' ').trim())
+    .pipe(
+      z
+        .string()
+        .min(min, `${label} را کامل وارد کنید.`)
+        .max(max, `${label} حداکثر ${max} نویسه است.`),
+    );
+
+export const registerDetailsSchema = z.object({
+  fullName: personText(3, 80, 'نام و نام خانوادگی'),
+  companyName: personText(2, 120, 'نام شرکت یا تیم'),
+  mobile: mobileSchema,
+});
+export type RegisterDetailsInput = z.input<typeof registerDetailsSchema>;
+
+export const registerSchema = registerDetailsSchema.extend({ code: verifyOtpSchema.shape.code });
+export type RegisterInput = z.input<typeof registerSchema>;
+
+export interface RegisterResult {
+  /**
+   * false when the number already had an account: the user is signed in to it and nothing is
+   * changed (the details typed on the form are not applied).
+   */
+  created: boolean;
+}
 
 export interface RequestOtpResult {
   /** Seconds until a new code may be requested. */

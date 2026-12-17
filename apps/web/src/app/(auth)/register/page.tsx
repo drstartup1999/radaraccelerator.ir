@@ -1,15 +1,26 @@
-import { Card } from '@radar/ui';
-import type { Metadata } from 'next';
-import Link from 'next/link';
+import { WORKSPACE_BASE_PATH } from '@radar/contracts';
+import { redirect } from 'next/navigation';
+import { showTestHint } from '@/components/auth/form-bits';
+import { pageMetadata } from '@/lib/page-metadata';
+import { getMe, getPublicProgram } from '@/lib/server-api';
+import { RegisterForm } from './register-form';
 
-export const metadata: Metadata = { title: 'ثبت‌نام' };
+export const metadata = pageMetadata({
+  title: 'ثبت‌نام شرکت',
+  description: 'ساخت حساب شرکت یا تیم در رادار با شماره‌ی موبایل؛ بعد از ثبت‌نام از فضای کاری شرکت برای برنامه‌ها درخواست می‌دهید.',
+  path: '/register',
+});
 
-export default function Page() {
+export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ program?: string }> }) {
+  const { program: slug } = await searchParams;
+  const me = await getMe().catch(() => null);
+  if (me?.workspaces[0]) redirect(WORKSPACE_BASE_PATH[me.workspaces[0]]);
+  // Only a published program whose application window is open is named on the form.
+  const program = slug && /^[\w-]{1,80}$/.test(slug) ? await getPublicProgram(slug).catch(() => null) : null;
   return (
-    <Card className="p-6 text-center md:p-8">
-      <h1 className="text-[22px] font-bold">ثبت‌نام شرکت</h1>
-      <p className="mt-3 text-muted">[جای‌گذار] این صفحه در نقطه‌ی بازبینی ۲.۴ ساخته می‌شود.</p>
-      <Link href="/login" className="mt-6 inline-block font-medium text-link hover:underline">بازگشت به ورود</Link>
-    </Card>
+    <RegisterForm
+      program={program?.applicationOpen ? { title: program.title, path: program.path } : null}
+      devHint={showTestHint()}
+    />
   );
 }

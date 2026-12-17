@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeMobile, verifyOtpSchema } from './auth.js';
+import { normalizeMobile, registerSchema, requestOtpSchema, verifyOtpSchema } from './auth.js';
 
 describe('normalizeMobile', () => {
   it.each([
@@ -22,5 +22,31 @@ describe('verifyOtpSchema', () => {
   });
   it('rejects wrong length', () => {
     expect(verifyOtpSchema.safeParse({ mobile: '09120000000', code: '123' }).success).toBe(false);
+  });
+});
+
+describe('requestOtpSchema', () => {
+  it('defaults the purpose to sign_in', () => {
+    expect(requestOtpSchema.parse({ mobile: '09120000000' }).purpose).toBe('sign_in');
+  });
+  it('rejects an unknown purpose', () => {
+    expect(requestOtpSchema.safeParse({ mobile: '09120000000', purpose: 'reset' }).success).toBe(false);
+  });
+});
+
+describe('registerSchema', () => {
+  const base = { mobile: '۰۹۱۲۰۰۰۰۰۰۰', code: '۱۱۱۱۱', fullName: '  سارا   احمدی ', companyName: ' شرکت   نمونه ' };
+  it('normalises digits and spaces', () => {
+    expect(registerSchema.parse(base)).toEqual({
+      mobile: '09120000000', code: '11111', fullName: 'سارا احمدی', companyName: 'شرکت نمونه',
+    });
+  });
+  it('rejects a blank name with a Persian message', () => {
+    const r = registerSchema.safeParse({ ...base, fullName: '   ' });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.message).toContain('نام و نام خانوادگی');
+  });
+  it('rejects a company name that is too long', () => {
+    expect(registerSchema.safeParse({ ...base, companyName: 'ا'.repeat(121) }).success).toBe(false);
   });
 });
