@@ -26,7 +26,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
     <div className="space-y-6">
       <UsersSectionHeader
         title="کاربران و دسترسی‌ها"
-        subtitle={data ? `${formatNumber(data.counts.all)} کاربر · ${formatNumber(data.counts.admins)} مدیر` : undefined}
+        subtitle={data ? `${formatNumber(data.counts.all)} کاربر، ${formatNumber(data.counts.admins)} مدیر` : undefined}
         current="users"
         actions={canManage ? <Link href={`${USERS_BASE}/new`} className={buttonVariants()}><Plus aria-hidden /> کاربر جدید</Link> : null}
       />
