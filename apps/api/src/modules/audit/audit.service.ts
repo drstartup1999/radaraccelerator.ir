@@ -37,6 +37,16 @@ export class AuditService {
       select: { id: true, at: true, action: true, actorId: true, entityType: true, entityId: true, data: true },
     });
   }
+
+  /** Latest entries about one record, e.g. a program's history. */
+  async forEntity(entityType: string, entityId: string, limit = 12) {
+    return this.prisma.client.auditLog.findMany({
+      where: { entityType, entityId },
+      orderBy: { at: 'desc' },
+      take: limit,
+      select: { id: true, at: true, action: true, actorId: true, data: true },
+    });
+  }
 }
 
 @Global()

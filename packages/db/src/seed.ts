@@ -30,6 +30,8 @@ const PROGRAM_ID = '00000000-0000-4000-8000-000000000001';
 const UPCOMING_PROGRAM_ID = '00000000-0000-4000-8000-000000000002';
 /** A finished test program, so the public programs page shows its "completed" section. */
 const COMPLETED_PROGRAM_ID = '00000000-0000-4000-8000-000000000003';
+/** A draft in the program builder, so the admin list shows every state. Never public. */
+const DRAFT_PROGRAM_ID = '00000000-0000-4000-8000-000000000004';
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Placeholder public content for test programs; real text is entered by Admin in the program builder. */
@@ -105,7 +107,7 @@ export const SEED_USERS: SeedUser[] = [
   { mobile: '09000000012', fullName: 'منتور آزمایشی', roles: ['mentor'], staff: ['mentor'] },
   { mobile: '09000000013', fullName: 'ارزیاب آزمایشی', roles: ['evaluator'], staff: ['evaluator'] },
   { mobile: '09000000014', fullName: 'عضو آزمایشی شورای راهبردی', roles: ['council'], staff: ['council'] },
-  { mobile: '09000000021', fullName: 'مدیر ارشد آزمایشی', roles: ['super_admin'] },
+  { mobile: '09000000021', fullName: 'مدیر ارشد آزمایشی', roles: ['super_admin'], staff: ['admin'] },
   { mobile: '09000000022', fullName: 'مدیر مالی آزمایشی', roles: ['admin'], profiles: ['financial_admin'] },
   { mobile: '09000000023', fullName: 'مدیر کاربران آزمایشی', roles: ['admin'], profiles: ['user_manager'] },
   { mobile: '09000000031', fullName: 'کوچ و منتور آزمایشی', roles: ['coach', 'mentor'], staff: ['coach', 'mentor'] },
@@ -142,6 +144,11 @@ async function main() {
     where: { id: COMPLETED_PROGRAM_ID },
     create: { id: COMPLETED_PROGRAM_ID, title: '[آزمایشی] دوره‌ی برگزارشده', status: 'completed', startsOn: new Date('2026-03-21'), endsOn: new Date('2026-09-22'), capacity: 20, ...testPublic('past-cohort') },
     update: testPublic('past-cohort'),
+  });
+  await prisma.program.upsert({
+    where: { id: DRAFT_PROGRAM_ID },
+    create: { id: DRAFT_PROGRAM_ID, title: '[آزمایشی] پیش‌نویس برنامه‌ی تازه', summary: '[جای‌گذار] برنامه‌ای که هنوز در حال ساخت است.', status: 'draft' },
+    update: {},
   });
 
   for (const [i, f] of SEED_FAQ.entries()) {
@@ -191,6 +198,15 @@ async function main() {
         create: { programId: PROGRAM_ID, userId: user.id, staffRole },
         update: {},
       });
+    }
+    if (u.roles.includes('super_admin')) {
+      for (const programId of [UPCOMING_PROGRAM_ID, COMPLETED_PROGRAM_ID, DRAFT_PROGRAM_ID]) {
+        await prisma.programStaff.upsert({
+          where: { programId_userId_staffRole: { programId, userId: user.id, staffRole: 'admin' } },
+          create: { programId, userId: user.id, staffRole: 'admin' },
+          update: {},
+        });
+      }
     }
     for (const key of u.profiles ?? []) {
       const profile = profiles.get(key);

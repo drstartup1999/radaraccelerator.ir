@@ -8,6 +8,10 @@ import {
 } from '@radar/contracts';
 import { Public } from '../../core/http.js';
 import { PrismaService } from '../../core/prisma.service.js';
+import { AccessModule } from '../access/access.module.js';
+import { IdentityModule } from '../identity/identity.module.js';
+import { ProgramsAdminController } from './programs-admin.controller.js';
+import { ProgramsAdminService } from './programs-admin.service.js';
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -94,5 +98,10 @@ export class ProgramsController {
   }
 }
 
-@Module({ controllers: [ProgramsController], providers: [ProgramsService], exports: [ProgramsService] })
+@Module({
+  imports: [AccessModule, IdentityModule],
+  controllers: [ProgramsController, ProgramsAdminController],
+  providers: [ProgramsService, ProgramsAdminService],
+  exports: [ProgramsService],
+})
 export class ProgramsModule {}

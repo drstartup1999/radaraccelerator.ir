@@ -481,3 +481,79 @@ describe('admin users & access (Admin spec §5)', () => {
   });
 });
 
+
+describe('admin programs (Admin spec §4.1–4.2)', () => {
+  const SUPER = '09000000021';
+  const FINANCE = '09000000022';
+  const v = (b: { updatedAt: string }) => ({ expectedUpdatedAt: b.updatedAt });
+
+  it('builds a program step by step, guards publishing and audits each change', async () => {
+    const cookie = await signIn(SUPER);
+    const slug = `api-${Date.now()}`;
+    let p = await http().post('/admin/programs').set('Cookie', cookie)
+      .send({ title: 'برنامه‌ی تست API', slug, summary: '', description: '', eligibility: [] }).expect(201);
+    expect(p.body.status).toBe('draft');
+    expect(p.body.leads.map((l: { fullName: string }) => l.fullName)).toEqual(['مدیر ارشد آزمایشی']);
+    expect(p.body.readiness.find((r: { key: string }) => r.key === 'summary').ok).toBe(false);
+    // Publishing a half-built draft is refused.
+    await http().put(`/admin/programs/${p.body.id}/status`).set('Cookie', cookie).send({ status: 'upcoming', ...v(p.body) }).expect(400);
+    // A second program cannot take the same address.
+    await http().post('/admin/programs').set('Cookie', cookie).send({ title: 'دیگری', slug, summary: '', description: '', eligibility: [] }).expect(409)
+      .then((r) => expect(r.body.fields.slug).toBeDefined());
+
+    p = await http().put(`/admin/programs/${p.body.id}/general`).set('Cookie', cookie)
+      .send({ title: 'برنامه‌ی تست API', slug, summary: 'خلاصه', description: 'توضیح', eligibility: ['شرط'], ...v(p.body) }).expect(200);
+    p = await http().put(`/admin/programs/${p.body.id}/schedule`).set('Cookie', cookie)
+      .send({ startsOn: '2030-04-21', endsOn: '2030-10-22', applyFrom: '2030-03-21', applyUntil: '2030-04-09', ...v(p.body) }).expect(200);
+    // The application window covers whole Tehran days.
+    expect(p.body.applyUntil).toBe('2030-04-09');
+    const row = await prisma.client.program.findUnique({ where: { id: p.body.id } });
+    expect(row!.applyUntil!.toISOString()).toBe('2030-04-09T20:29:59.999Z');
+    const stale = p.body;
+    p = await http().put(`/admin/programs/${p.body.id}/capacity`).set('Cookie', cookie)
+      .send({ capacity: '۲۰', priceKind: 'paid', priceToman: '1,500,000', ...v(p.body) }).expect(200);
+    expect(p.body.priceIrr).toBe(15_000_000);
+    // An edit based on an older version is refused.
+    await http().put(`/admin/programs/${p.body.id}/capacity`).set('Cookie', cookie).send({ capacity: '5', priceKind: 'free', priceToman: '', ...v(stale) }).expect(409);
+
+    const candidates = await http().get('/admin/programs/staff-candidates').set('Cookie', cookie).expect(200);
+    const coach = candidates.body.find((c: { fullName: string }) => c.fullName === 'کوچ آزمایشی');
+    const finance = candidates.body.find((c: { fullName: string }) => c.fullName === 'مدیر مالی آزمایشی');
+    expect(coach.roles).toEqual(['coach']);
+    // Someone without the coach role cannot be added as a coach.
+    await http().put(`/admin/programs/${p.body.id}/staff`).set('Cookie', cookie).send({ staff: [{ userId: finance.id, role: 'coach' }], ...v(p.body) }).expect(400);
+    const lead = p.body.staff[0];
+    p = await http().put(`/admin/programs/${p.body.id}/staff`).set('Cookie', cookie)
+      .send({ staff: [{ userId: lead.id, role: 'admin' }, { userId: coach.id, role: 'coach' }], ...v(p.body) }).expect(200);
+    expect(p.body.staffCounts.coach).toBe(1);
+
+    p = await http().put(`/admin/programs/${p.body.id}/status`).set('Cookie', cookie).send({ status: 'upcoming', ...v(p.body) }).expect(200);
+    await http().get(`/programs/public/${slug}`).expect(200);
+    // Skipping a lifecycle step is refused; a public program cannot lose its lead.
+    await http().put(`/admin/programs/${p.body.id}/status`).set('Cookie', cookie).send({ status: 'archived', ...v(p.body) }).expect(400);
+    await http().put(`/admin/programs/${p.body.id}/staff`).set('Cookie', cookie).send({ staff: [{ userId: coach.id, role: 'coach' }], ...v(p.body) }).expect(400);
+
+    const actions = (await prisma.client.auditLog.findMany({ where: { entityType: 'program', entityId: p.body.id }, orderBy: { at: 'asc' } })).map((a) => a.action);
+    expect(actions).toEqual(['program.created', 'program.general_updated', 'program.schedule_updated', 'program.capacity_updated', 'program.staff_changed', 'program.status_changed']);
+    expect(p.body.activity[0].action).toBe('program.status_changed');
+  });
+
+  it('archived programs are read-only until restored', async () => {
+    const cookie = await signIn(SUPER);
+    const id = '00000000-0000-4000-8000-000000000003';
+    let p = await http().get(`/admin/programs/${id}`).set('Cookie', cookie).expect(200);
+    p = await http().put(`/admin/programs/${id}/status`).set('Cookie', cookie).send({ status: 'archived', ...v(p.body) }).expect(200);
+    await http().put(`/admin/programs/${id}/capacity`).set('Cookie', cookie).send({ capacity: '10', priceKind: 'unset', priceToman: '', ...v(p.body) }).expect(400);
+    await http().get('/programs/public/past-cohort').expect(404);
+    await http().put(`/admin/programs/${id}/status`).set('Cookie', cookie).send({ status: 'completed', ...v(p.body) }).expect(200);
+    await http().get('/programs/public/past-cohort').expect(200);
+  });
+
+  it('needs programs.view to read and programs.manage to write', async () => {
+    const finance = await signIn(FINANCE);
+    await http().get('/admin/programs').set('Cookie', finance).expect(403);
+    const list = await http().get('/admin/programs?status=draft').set('Cookie', await signIn(SUPER)).expect(200);
+    expect(list.body.items.every((i: { status: string }) => i.status === 'draft')).toBe(true);
+    expect(list.body.counts.all).toBeGreaterThanOrEqual(4);
+  });
+});

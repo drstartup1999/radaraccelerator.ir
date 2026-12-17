@@ -31,6 +31,8 @@ model Program {
   applyFrom   DateTime?
   applyUntil  DateTime?
   capacity    Int?
+  /// IRR (integer). Null = not decided yet; 0 = free. Collected by the finance module with a price snapshot per order.
+  priceIrr    BigInt?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   staff       ProgramStaff[]
