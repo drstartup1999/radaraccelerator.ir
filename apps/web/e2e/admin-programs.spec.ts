@@ -96,6 +96,9 @@ test.describe('programs & activities', () => {
     await page.getByLabel('افزودن کوچ').selectOption({ label: 'کوچ آزمایشی' });
     await page.getByRole('button', { name: /ذخیره و ادامه/ }).click();
 
+    await expect(page.getByRole('heading', { name: 'مراحل پذیرش', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /ذخیره و ادامه/ }).click();
+
     await expect(page.getByRole('heading', { name: 'بازبینی و انتشار' })).toBeVisible();
     await expect(page.getByText('۵٬۰۰۰٬۰۰۰ تومان').first()).toBeVisible();
     await page.getByRole('button', { name: 'انتشار برنامه' }).click();
@@ -182,6 +185,7 @@ test('screenshots', async ({ page }) => {
     { name: 'setup-schedule', url: `/admin/programs/${full.id}/setup?step=schedule`, all: true },
     { name: 'setup-capacity', url: `/admin/programs/${full.id}/setup?step=capacity`, all: true },
     { name: 'setup-staff', url: `/admin/programs/${full.id}/setup?step=staff`, all: true },
+    { name: 'setup-admission', url: `/admin/programs/${full.id}/setup?step=admission` },
     { name: 'setup-review', url: `/admin/programs/${full.id}/setup?step=review`, all: true },
     { name: 'setup-review-missing', url: `/admin/programs/${partial.id}/setup?step=review` },
     { name: 'program-new', url: '/admin/programs/new' },

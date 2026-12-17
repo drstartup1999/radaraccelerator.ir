@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -188,6 +188,30 @@ export async function getFormTemplate(id: string): Promise<FormTemplateDetail | 
 export async function getFormVersion(id: string, n: number): Promise<FormVersionView | null> {
   try {
     return await apiGet<FormVersionView>(`/admin/templates/${encodeURIComponent(id)}/versions/${n}`);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
+    throw e;
+  }
+}
+
+export async function getAdmissionSetup(programId: string): Promise<AdmissionSetupView | null> {
+  try {
+    return await apiGet<AdmissionSetupView>(`/admin/programs/${encodeURIComponent(programId)}/admission`);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
+    throw e;
+  }
+}
+
+export function getAdminCompanies(query: { q?: string; program?: string; page?: number }): Promise<AdminCompanyPage> {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '' && v !== 'all' && !(k === 'page' && v === 1)) qs.set(k, String(v));
+  return apiGet<AdminCompanyPage>(`/admin/companies${qs.size ? `?${qs}` : ''}`);
+}
+
+export async function getAdminCompany(id: string): Promise<AdminCompanyDetail | null> {
+  try {
+    return await apiGet<AdminCompanyDetail>(`/admin/companies/${encodeURIComponent(id)}`);
   } catch (e) {
     if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
     throw e;

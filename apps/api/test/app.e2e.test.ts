@@ -628,3 +628,80 @@ describe('form templates (Admin spec §4.5, §10.5)', () => {
     expect(list.body.items.every((i: { purpose: string }) => i.purpose === 'interview')).toBe(true);
   });
 });
+
+describe('admission stages (Admin spec §4.3 B)', () => {
+  const SUPER = '09000000021';
+  const PROGRAM = '00000000-0000-4000-8000-000000000004';
+
+  it('configures stages with published forms and thresholds on the form scale', async () => {
+    const cookie = await signIn(SUPER);
+    let t = await http().post('/admin/templates').set('Cookie', cookie).send({ name: 'قالب شورای تست', purpose: 'council', description: '' }).expect(201);
+    t = await http().put(`/admin/templates/${t.body.id}/draft`).set('Cookie', cookie)
+      .send({ definition: { scoring: { min: 1, max: 5 }, sections: [{ id: 'secaaaa1', title: 'الف', fields: [{ id: 'critaaa1', type: 'score', label: 'معیار', required: true }] }] }, expectedUpdatedAt: t.body.updatedAt })
+      .expect(200);
+    t = await http().post(`/admin/templates/${t.body.id}/versions`).set('Cookie', cookie).send({ expectedUpdatedAt: t.body.updatedAt }).expect(201);
+    const versionId = (await http().get(`/admin/templates/${t.body.id}/versions/1`).set('Cookie', cookie).expect(200)).body.id;
+
+    const first = await http().get(`/admin/programs/${PROGRAM}/admission`).set('Cookie', cookie).expect(200);
+    expect(first.body.version).toBe('');
+    expect(first.body.choices.some((c: { templateId: string }) => c.templateId === t.body.id)).toBe(true);
+    const stages = first.body.stages.map((s: Record<string, unknown>) => {
+      const { form: _f, staffCount: _c, ...rest } = s;
+      return s.kind === 'council' ? { ...rest, formVersionId: versionId, acceptScore: 4, conditionalScore: 3.5 } : rest;
+    });
+    // Thresholds off the form's 1–5 scale are refused.
+    const off = stages.map((s: { kind: string }) => (s.kind === 'council' ? { ...s, acceptScore: 8 } : s));
+    await http().put(`/admin/programs/${PROGRAM}/admission`).set('Cookie', cookie).send({ stages: off, expectedVersion: '' }).expect(400)
+      .then((r) => expect(r.body.fields['council.thresholds']).toBeDefined());
+    // The council stage cannot be turned off.
+    const noCouncil = stages.map((s: { kind: string }) => (s.kind === 'council' ? { ...s, enabled: false } : s));
+    await http().put(`/admin/programs/${PROGRAM}/admission`).set('Cookie', cookie).send({ stages: noCouncil, expectedVersion: '' }).expect(400);
+
+    const saved = await http().put(`/admin/programs/${PROGRAM}/admission`).set('Cookie', cookie).send({ stages, expectedVersion: '' }).expect(200);
+    const council = saved.body.stages.find((s: { kind: string }) => s.kind === 'council');
+    expect(council.form.templateName).toBe('قالب شورای تست');
+    expect(council.acceptScore).toBe(4);
+    expect(council.staffCount).toBe(0);
+    expect(saved.body.missing.map((m: { kind: string }) => m.kind)).toEqual(['application', 'cv_review', 'initial_interview']);
+    // A second save from the old page is refused.
+    await http().put(`/admin/programs/${PROGRAM}/admission`).set('Cookie', cookie).send({ stages, expectedVersion: '' }).expect(409);
+    const audit = await prisma.client.auditLog.findFirst({ where: { entityId: PROGRAM, action: 'program.admission_updated' } });
+    expect((audit!.data as { changed: string[] }).changed).toEqual(['مصاحبه‌ی شورای راهبردی']);
+  });
+});
+
+describe('companies and coach tags (Admin spec §6, D-05)', () => {
+  const SUPER = '09000000021';
+  const FINANCE = '09000000022';
+
+  it('tags program coaches to an applicant and keeps the history', async () => {
+    const cookie = await signIn(SUPER);
+    const list = await http().get('/admin/companies?q=متقاضی').set('Cookie', cookie).expect(200);
+    const company = list.body.items[0];
+    expect(company.name).toBe('شرکت آزمایشی ب (متقاضی)');
+    let d = await http().get(`/admin/companies/${company.id}`).set('Cookie', cookie).expect(200);
+    const e = d.body.enrollments[0];
+    expect(e.coachCandidates.map((c: { fullName: string }) => c.fullName).sort()).toEqual(['کوچ آزمایشی', 'کوچ و منتور آزمایشی']);
+    const [a, b] = e.coachCandidates.map((c: { id: string }) => c.id);
+    d = await http().put(`/admin/companies/enrollments/${e.id}/coaches`).set('Cookie', cookie).send({ coachIds: [a, b], expectedUpdatedAt: e.updatedAt }).expect(200);
+    const e2 = d.body.enrollments[0];
+    expect(e2.coaches).toHaveLength(2);
+    // Someone who is not a coach of this program is refused; so is an old page.
+    const finance = (await http().get('/admin/users?q=مالی').set('Cookie', cookie).expect(200)).body.items[0].id;
+    await http().put(`/admin/companies/enrollments/${e.id}/coaches`).set('Cookie', cookie).send({ coachIds: [finance], expectedUpdatedAt: e2.updatedAt }).expect(400);
+    await http().put(`/admin/companies/enrollments/${e.id}/coaches`).set('Cookie', cookie).send({ coachIds: [a], expectedUpdatedAt: e.updatedAt }).expect(409);
+    d = await http().put(`/admin/companies/enrollments/${e.id}/coaches`).set('Cookie', cookie).send({ coachIds: [a], expectedUpdatedAt: e2.updatedAt }).expect(200);
+    const e3 = d.body.enrollments[0];
+    expect(e3.coaches.map((c: { id: string }) => c.id)).toEqual([a]);
+    expect(e3.coachHistory.find((h: { coach: { id: string } }) => h.coach.id === b).until).not.toBeNull();
+  });
+
+  it('does not tag coaches to a registered company and needs companies.view', async () => {
+    const cookie = await signIn(SUPER);
+    const list = await http().get('/admin/companies?q=ثبت‌نام‌شده').set('Cookie', cookie).expect(200);
+    const d = await http().get(`/admin/companies/${list.body.items[0].id}`).set('Cookie', cookie).expect(200);
+    const e = d.body.enrollments[0];
+    await http().put(`/admin/companies/enrollments/${e.id}/coaches`).set('Cookie', cookie).send({ coachIds: [], expectedUpdatedAt: e.updatedAt }).expect(400);
+    await http().get('/admin/companies').set('Cookie', await signIn(FINANCE)).expect(403);
+  });
+});

@@ -1,0 +1,37 @@
+// Module: admission — admission stages per program (configuration). Applications, evaluations and decisions follow in 4.2 and phase 5.
+// Programs and form versions are referenced by id only, so the module stays self-contained.
+
+enum AdmissionStageKind {
+  application
+  cv_review
+  initial_interview
+  language
+  business_knowledge
+  psychological
+  council
+}
+
+enum StageEvaluatorRole {
+  coach
+  mentor
+  evaluator
+  council
+}
+
+model AdmissionStage {
+  id               String              @id @default(uuid()) @db.Uuid
+  programId        String              @db.Uuid
+  kind             AdmissionStageKind
+  enabled          Boolean             @default(false)
+  /// Published FormVersion (forms module). Never a draft: versions are immutable.
+  formVersionId    String?             @db.Uuid
+  evaluatorRole    StageEvaluatorRole?
+  /// Weighted score on the form's scale. Middle stages: cut-off to move on. Council: accept / conditional thresholds.
+  passScore        Decimal?            @db.Decimal(6, 2)
+  acceptScore      Decimal?            @db.Decimal(6, 2)
+  conditionalScore Decimal?            @db.Decimal(6, 2)
+  updatedAt        DateTime            @updatedAt
+
+  @@unique([programId, kind])
+  @@map("admission_stages")
+}
