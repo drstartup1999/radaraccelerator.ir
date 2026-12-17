@@ -243,6 +243,14 @@ async function main() {
         update: {},
       });
     }
+    // The plain test coach also coaches the open program, so test applications reach a coach (P-37).
+    if (u.mobile === '09000000011') {
+      await prisma.programStaff.upsert({
+        where: { programId_userId_staffRole: { programId: UPCOMING_PROGRAM_ID, userId: user.id, staffRole: 'coach' } },
+        create: { programId: UPCOMING_PROGRAM_ID, userId: user.id, staffRole: 'coach' },
+        update: {},
+      });
+    }
     if (u.roles.includes('super_admin')) {
       for (const programId of [UPCOMING_PROGRAM_ID, COMPLETED_PROGRAM_ID, DRAFT_PROGRAM_ID]) {
         await prisma.programStaff.upsert({

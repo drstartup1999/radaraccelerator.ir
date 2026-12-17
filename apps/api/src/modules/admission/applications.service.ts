@@ -37,6 +37,12 @@ export class ApplicationsService {
     return this.forms.version(versionId);
   }
 
+  /** Newest submitted applications in these programs (coach dashboard). */
+  recentSubmitted(programIds: string[], take = 6): Promise<ApplicationRow[]> {
+    if (!programIds.length) return Promise.resolve([]);
+    return this.prisma.client.application.findMany({ where: { programId: { in: programIds }, status: 'submitted' }, orderBy: { submittedAt: 'desc' }, take });
+  }
+
   /** A company's applications, newest activity first. */
   forCompany(companyId: string): Promise<ApplicationRow[]> {
     return this.prisma.client.application.findMany({ where: { companyId }, orderBy: [{ updatedAt: 'desc' }], take: 50 });

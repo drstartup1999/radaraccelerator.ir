@@ -16,7 +16,8 @@ export function StatTile({ label, value, hint, marker, className }: { label: str
 }
 
 export function Avatar({ name, size = 40, className }: { name: string; size?: number; className?: string }) {
-  const initials = name.split(/\s+/).slice(0, 2).map((p) => p[0]).join('‌');
+  // Brackets and quotes (e.g. a "[آزمایشی]" prefix) are not part of anyone's initials.
+  const initials = name.replace(/[[\]()«»"'.،]/g, ' ').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('‌');
   return (
     <span className={cn('inline-flex shrink-0 items-center justify-center rounded-full bg-primary-soft font-semibold text-link', className)} style={{ width: size, height: size, fontSize: size * 0.36 }} aria-hidden>
       {initials}

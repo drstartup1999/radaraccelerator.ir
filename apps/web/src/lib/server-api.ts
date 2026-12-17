@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CompanyProfileView, TeamView, ApplicationPage } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CompanyProfileView, TeamView, ApplicationPage } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -288,4 +288,16 @@ export function getCompanyDocuments(): Promise<CompanyDocumentsView> {
 
 export function getCompanyTeam(): Promise<TeamView> {
   return apiGet<TeamView>('/workspace/company/team');
+}
+
+export function getCoachDashboard(): Promise<CoachDashboard> {
+  return apiGet<CoachDashboard>('/coach/dashboard');
+}
+
+export function getCoachCompanies(query: { q?: string; status?: string; program?: string; mine?: string; sort?: string; page?: number }): Promise<CoachCompanyPage> {
+  return apiGet<CoachCompanyPage>(`/coach/companies${qs(query)}`);
+}
+
+export function getCoachCompany(id: string): Promise<CoachCompanyDetail> {
+  return apiGet<CoachCompanyDetail>(`/coach/companies/${encodeURIComponent(id)}`);
 }

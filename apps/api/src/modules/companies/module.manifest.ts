@@ -4,7 +4,7 @@ export default defineModule({
   key: 'companies',
   title: 'شرکت‌ها',
   kind: 'domain',
-  owns: 'شرکت، اعضای تیم، Enrollment و چرخه‌ی عمر، تگ کوچ',
+  owns: 'شرکت، اعضای تیم، Enrollment و چرخه‌ی عمر، تگ کوچ، یادداشت‌های کوچ',
   events: ['enrollment.lifecycle_changed', 'company.member_invited', 'coach.assigned'],
   nav: [
     {
