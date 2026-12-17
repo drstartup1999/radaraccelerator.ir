@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FILE_KINDS, MAX_UPLOAD_MB } from './files.js';
 
 /**
  * Form & assessment builder (Admin spec §4.5) and reusable templates (§10.5).
@@ -39,7 +40,7 @@ export const FORM_TEMPLATE_STATUSES = ['active', 'archived'] as const;
 export type FormTemplateStatus = (typeof FORM_TEMPLATE_STATUSES)[number];
 export const FORM_TEMPLATE_STATUS_LABELS: Record<FormTemplateStatus, string> = { active: 'فعال', archived: 'بایگانی‌شده' };
 
-export const FIELD_TYPES = ['short_text', 'long_text', 'number', 'email', 'date', 'single_choice', 'multi_choice', 'yes_no', 'score'] as const;
+export const FIELD_TYPES = ['short_text', 'long_text', 'number', 'email', 'date', 'single_choice', 'multi_choice', 'yes_no', 'file', 'score'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 export const FIELD_TYPE_LABELS: Record<FieldType, { label: string; hint: string }> = {
   short_text: { label: 'متن کوتاه', hint: 'نام، عنوان، یک خط' },
@@ -50,6 +51,7 @@ export const FIELD_TYPE_LABELS: Record<FieldType, { label: string; hint: string 
   single_choice: { label: 'یک گزینه', hint: 'انتخاب یکی از چند' },
   multi_choice: { label: 'چند گزینه', hint: 'انتخاب چند مورد' },
   yes_no: { label: 'بله / خیر', hint: 'پاسخ دوحالته' },
+  file: { label: 'فایل', hint: 'بارگذاری مدرک' },
   score: { label: 'معیار امتیازی', hint: 'امتیاز روی مقیاس، با وزن' },
 };
 
@@ -75,12 +77,19 @@ export const formFieldSchema = z
     max: z.number().optional(),
     /** Choice fields. */
     options: z.array(fieldOptionSchema).max(FORM_LIMITS.options).optional(),
+    /** File fields: accepted kinds, how many files, and the size limit per file (P-35). */
+    fileKinds: z.array(z.enum(FILE_KINDS)).max(FILE_KINDS.length).optional(),
+    maxFiles: z.number().int().min(1, 'دست‌کم یک فایل.').max(10, 'حداکثر ۱۰ فایل.').optional(),
+    maxSizeMb: z.number().int().min(1, 'دست‌کم ۱ مگابایت.').max(MAX_UPLOAD_MB, `حداکثر ${MAX_UPLOAD_MB.toLocaleString('fa-IR')} مگابایت.`).optional(),
     /** Score fields: share of this criterion in the weighted average. */
     weight: z.number().positive('وزن باید بیشتر از صفر باشد.').max(100, 'وزن حداکثر ۱۰۰ است.').optional(),
   })
   .superRefine((f, ctx) => {
     if ((f.type === 'single_choice' || f.type === 'multi_choice') && (f.options?.length ?? 0) < 2) {
       ctx.addIssue({ code: 'custom', path: ['options'], message: 'دست‌کم دو گزینه لازم است.' });
+    }
+    if (f.type === 'file' && !f.fileKinds?.length) {
+      ctx.addIssue({ code: 'custom', path: ['fileKinds'], message: 'دست‌کم یک نوع فایل را انتخاب کنید.' });
     }
     if (f.type === 'number' && f.min !== undefined && f.max !== undefined && f.max < f.min) {
       ctx.addIssue({ code: 'custom', path: ['max'], message: 'بیشینه باید از کمینه بزرگ‌تر باشد.' });
@@ -184,6 +193,10 @@ export function validateAnswers(d: FormDefinition, answers: Answers): Record<str
         break;
       case 'yes_no':
         if (typeof v !== 'boolean') errors[f.id] = 'بله یا خیر را انتخاب کنید.';
+        break;
+      case 'file':
+        if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !/^[0-9a-f-]{36}$/.test(x))) errors[f.id] = 'فایل نامعتبر است.';
+        else if (v.length > (f.maxFiles ?? 1)) errors[f.id] = `حداکثر ${fa(f.maxFiles ?? 1)} فایل.`;
         break;
       case 'score':
         if (typeof v !== 'number' || !Number.isInteger(v) || v < d.scoring.min || v > d.scoring.max) errors[f.id] = `امتیاز بین ${fa(d.scoring.min)} و ${fa(d.scoring.max)}.`;

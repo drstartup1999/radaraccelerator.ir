@@ -15,6 +15,10 @@ export interface AppConfig {
   otpMaxPerIpHour: number;
   /** Contact-form messages one IP address may send per hour (D-13). */
   contactMaxPerIpHour: number;
+  /** Where uploaded files are kept (P-35): a disk folder (a mounted volume in production) or S3-compatible storage. */
+  files:
+    | { driver: 'disk'; dir: string }
+    | { driver: 's3'; bucket: string; region: string; endpoint: string | null; accessKeyId: string; secretAccessKey: string; forcePathStyle: boolean };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -38,7 +42,31 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     otpMaxPerHour: nodeEnv === 'production' ? 5 : Number(env.OTP_MAX_PER_HOUR ?? 5),
     otpMaxPerIpHour: nodeEnv === 'production' ? 30 : Number(env.OTP_MAX_PER_IP_HOUR ?? env.OTP_MAX_PER_HOUR ?? 30),
     contactMaxPerIpHour: nodeEnv === 'production' ? 5 : Number(env.CONTACT_MAX_PER_IP_HOUR ?? 5),
+    files: filesConfig(env, nodeEnv),
   };
+}
+
+function filesConfig(env: NodeJS.ProcessEnv, nodeEnv: AppConfig['env']): AppConfig['files'] {
+  if ((env.FILES_DRIVER ?? 'disk') === 's3') {
+    const need = (k: string) => {
+      const v = env[k]?.trim();
+      if (!v) throw new Error(`${k} is required when FILES_DRIVER=s3`);
+      return v;
+    };
+    return {
+      driver: 's3',
+      bucket: need('FILES_S3_BUCKET'),
+      region: env.FILES_S3_REGION?.trim() || 'us-east-1',
+      endpoint: env.FILES_S3_ENDPOINT?.trim() || null,
+      accessKeyId: need('FILES_S3_ACCESS_KEY_ID'),
+      secretAccessKey: need('FILES_S3_SECRET_ACCESS_KEY'),
+      forcePathStyle: env.FILES_S3_PATH_STYLE !== 'false',
+    };
+  }
+  const dir = env.FILES_DIR?.trim();
+  // Production must say where files live, so they never end up inside a throwaway container layer.
+  if (!dir && nodeEnv === 'production') throw new Error('FILES_DIR (or FILES_DRIVER=s3) is required when APP_ENV=production');
+  return { driver: 'disk', dir: dir || '.data/files' };
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');

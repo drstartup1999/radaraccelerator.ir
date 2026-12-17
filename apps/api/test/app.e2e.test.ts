@@ -983,6 +983,35 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
     expect(await prisma.client.auditLog.count({ where: { action: 'application.submitted' } })).toBeGreaterThan(0);
   });
 
+  it('file questions take only the allowed kinds, keep only own files and are linked on submission (P-35)', async () => {
+    const { cookie } = await readyCompany();
+    await completeProfile(cookie);
+    const d = (await http().post('/workspace/company/application').set('Cookie', cookie).send({ programId: OPEN_PROGRAM }).expect(201)).body.current;
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+    const up = (field: string, name: string, body: Buffer, c = cookie) =>
+      http().post(`/workspace/company/application/${d.id}/files?field=${field}&name=${encodeURIComponent(name)}`).set('Cookie', c).set('Content-Type', 'application/octet-stream').send(body);
+    const first = await up('catalog', '../../کاتالوگ.pdf', pdf);
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    const meta = first.body;
+    expect(meta.kind).toBe('pdf');
+    expect(meta.name).toBe('کاتالوگ.pdf');
+    // A text file renamed to .pdf is refused: the type comes from the content.
+    expect((await up('catalog', 'fake.pdf', Buffer.from('just text, not a pdf')).expect(400)).body.code).toBe('type');
+    await up('whyjoin', 'a.pdf', pdf).expect(400);
+    const saved = (await http().put(`/workspace/company/application/${d.id}`).set('Cookie', cookie).send({ answers: { ...answers, catalog: [meta.id, '11111111-1111-4111-8111-111111111111'] }, expectedUpdatedAt: d.updatedAt }).expect(200)).body;
+    expect(saved.answers.catalog).toEqual([meta.id]);
+    expect(saved.files[meta.id].name).toBe('کاتالوگ.pdf');
+    const dl = await http().get(`/workspace/company/files/${meta.id}`).set('Cookie', cookie).expect(200);
+    expect(dl.headers['content-type']).toBe('application/pdf');
+    expect(dl.headers['content-disposition']).toContain('attachment');
+    const other = await readyCompany();
+    await http().get(`/workspace/company/files/${meta.id}`).set('Cookie', other.cookie).expect(404);
+    await http().post(`/workspace/company/application/${d.id}/submit`).set('Cookie', cookie).send({ expectedUpdatedAt: saved.updatedAt }).expect(201);
+    const row = await prisma.client.storedFile.findUnique({ where: { id: meta.id } });
+    expect(row?.linkedType).toBe('application');
+    expect(row?.linkedId).toBe(d.id);
+  });
+
   it('a draft can be discarded; staff and other companies cannot see it', async () => {
     const a = await readyCompany();
     const d = (await http().post('/workspace/company/application').set('Cookie', a.cookie).send({ programId: OPEN_PROGRAM }).expect(201)).body.current;

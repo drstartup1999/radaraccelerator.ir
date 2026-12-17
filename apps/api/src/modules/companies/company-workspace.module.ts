@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Module, Param, ParseUUIDPipe, Post, Put, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Module, Param, ParseUUIDPipe, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   addMemberSchema,
   saveApplicationSchema,
@@ -10,6 +11,7 @@ import {
   type ApplicationPage,
   type CompanyDashboard,
   type CompanyProfileView,
+  type FileMeta,
   type TeamView,
 } from '@radar/contracts';
 import type { z } from 'zod';
@@ -17,6 +19,7 @@ import { clientIp, CurrentUser, type RadarRequest, type SessionUser } from '../.
 import { AccessModule } from '../access/access.module.js';
 import { RequireCapability } from '../access/capability.guard.js';
 import { AdmissionModule } from '../admission/admission.module.js';
+import { FilesModule } from '../files/files.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProgramsModule } from '../programs/programs.module.js';
 import { CompanyApplicationService } from './company-application.service.js';
@@ -102,6 +105,15 @@ export class CompanyApplicationController {
     return this.applications.submit(actor(user, req), id, body);
   }
 
+  /** Raw file body (application/octet-stream); the file name comes in the query string. */
+  @RequireCapability('company.profile', 'limited')
+  @Post(':id/files')
+  upload(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Query('field') field: string, @Query('name') name: string): Promise<FileMeta> {
+    const body = (req as unknown as { body: unknown }).body;
+    if (!Buffer.isBuffer(body)) throw new BadRequestException({ message: 'فایل دریافت نشد.', code: 'empty' });
+    return this.applications.upload(actor(user, req), id, { field: String(field ?? ''), name: String(name ?? 'file'), body });
+  }
+
   @RequireCapability('company.profile', 'limited')
   @Post(':id/discard')
   discard(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: submitApplicationSchema }) body: z.output<typeof submitApplicationSchema>): Promise<ApplicationPage> {
@@ -109,10 +121,28 @@ export class CompanyApplicationController {
   }
 }
 
+/** Company workspace › files of the member's own company (authorized download through the backend). */
+@Controller('workspace/company/files')
+export class CompanyFilesController {
+  constructor(private readonly applications: CompanyApplicationService) {}
+
+  @RequireCapability('company.profile', 'limited')
+  @Get(':id')
+  async download(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response): Promise<StreamableFile> {
+    const f = await this.applications.download(user.id, id);
+    res.setHeader('Content-Type', f.mime);
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(f.meta.name)}`);
+    res.setHeader('Content-Length', String(f.meta.size));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return new StreamableFile(f.stream);
+  }
+}
+
 /** Separate from CompaniesModule (which identity imports) so it can use identity, programs and admission without a cycle. */
 @Module({
-  imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule],
-  controllers: [CompanyWorkspaceController, CompanyApplicationController],
+  imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule, FilesModule],
+  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyFilesController],
   providers: [CompanyWorkspaceService, CompanyApplicationService],
 })
 export class CompanyWorkspaceModule {}

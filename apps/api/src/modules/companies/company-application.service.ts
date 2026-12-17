@@ -1,7 +1,9 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import {
   ADMISSION_STAGE_LABELS,
+  answerFileIds,
   applicantForm,
+  DEFAULT_UPLOAD_MB,
   applicationProgress,
   companyProfileSchema,
   enrollmentStateLabel,
@@ -11,6 +13,7 @@ import {
   type ApplicationDetail,
   type ApplicationPage,
   type ApplicationStatus,
+  type FileMeta,
   type CompanyProfile,
   type LifecycleLevel,
   type LifecycleSubStatus,
@@ -21,6 +24,7 @@ import { AccessService } from '../access/access.service.js';
 import { AdmissionService } from '../admission/admission.service.js';
 import { ApplicationsService, type ApplicationRow } from '../admission/applications.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { FilesService } from '../files/files.service.js';
 import { UserDirectoryService } from '../identity/user-directory.service.js';
 import { ProgramsService } from '../programs/programs.module.js';
 import { CompanyWorkspaceService } from './company-workspace.service.js';
@@ -45,6 +49,7 @@ export class CompanyApplicationService {
     private readonly programs: ProgramsService,
     private readonly users: UserDirectoryService,
     private readonly audit: AuditService,
+    private readonly files: FilesService,
   ) {}
 
   /** Registered companies whose profile module is fully active may start, edit and submit (P-33). */
@@ -126,6 +131,8 @@ export class CompanyApplicationService {
     history.sort((a, b) => b.at.localeCompare(a.at));
 
     const definition = form ? applicantForm(form.definition) : null;
+    const answers = (row.answers ?? {}) as Answers;
+    const files = definition ? await this.files.owned({ type: 'company', id: row.companyId }, answerFileIds(definition, answers)) : new Map<string, FileMeta>();
     return {
       id: row.id,
       status: row.status as ApplicationStatus,
@@ -133,7 +140,8 @@ export class CompanyApplicationService {
         ? { id: window.id, title: window.title, slug: window.path, applyUntil: window.applyUntil, applicationOpen: window.applicationOpen }
         : { id: row.programId, title: '—', slug: row.programId, applyUntil: null, applicationOpen: false },
       form: form && definition ? { name: form.name, version: form.number, definition } : null,
-      answers: (row.answers ?? {}) as Answers,
+      answers,
+      files: Object.fromEntries(files),
       profile: snap.profile,
       team: snap.team,
       createdAt: row.createdAt.toISOString(),
@@ -179,13 +187,49 @@ export class CompanyApplicationService {
     const [window, form] = await Promise.all([this.programs.applicationWindow(row.programId), this.applications.programForm(row.programId)]);
     if (!window?.applicationOpen) throw new ConflictException({ message: 'مهلت ثبت درخواست این برنامه تمام شده است.', code: 'closed' });
     if (!form) throw new ConflictException({ message: 'فرم درخواست این برنامه در دسترس نیست.', code: 'no_form' });
+    const definition = applicantForm(form.definition);
     const saved = await this.applications.saveDraft(row, {
-      answers: keepFormAnswers(applicantForm(form.definition), input.answers),
+      answers: await this.ownFiles(m.companyId, definition, keepFormAnswers(definition, input.answers)),
       formVersionId: form.id,
       expectedUpdatedAt: input.expectedUpdatedAt,
       actorId: actor.id,
     });
     return this.detail(saved, await this.liveSnapshot(actor.id, m));
+  }
+
+  /** File answers keep only files this company uploaded for applications; anything else is dropped. */
+  private async ownFiles(companyId: string, definition: ReturnType<typeof applicantForm>, answers: Answers): Promise<Answers> {
+    const ids = answerFileIds(definition, answers);
+    if (!ids.length) return answers;
+    const known = await this.files.owned({ type: 'company', id: companyId }, ids, 'application');
+    const out: Answers = { ...answers };
+    for (const f of definition.sections.flatMap((sec) => sec.fields)) {
+      if (f.type === 'file' && Array.isArray(out[f.id])) out[f.id] = (out[f.id] as string[]).filter((x) => known.has(x));
+    }
+    return out;
+  }
+
+  /** Uploads a file for one file question of a draft; the client then adds its id to the answers (P-35). */
+  async upload(actor: Actor, id: string, input: { field: string; name: string; body: Buffer }): Promise<FileMeta> {
+    const { m, row } = await this.draft(actor.id, id);
+    const form = await this.applications.programForm(row.programId);
+    const field = form ? applicantForm(form.definition).sections.flatMap((sec) => sec.fields).find((f) => f.id === input.field) : null;
+    if (!field || field.type !== 'file' || !field.fileKinds?.length) throw new BadRequestException({ message: 'این پرسش فایل نمی‌پذیرد.', code: 'field' });
+    return this.files.store({
+      owner: { type: 'company', id: m.companyId },
+      purpose: 'application',
+      name: input.name,
+      body: input.body,
+      kinds: field.fileKinds,
+      maxMb: field.maxSizeMb ?? DEFAULT_UPLOAD_MB,
+      actorId: actor.id,
+    });
+  }
+
+  /** A file of the signed-in member's own company, for download. */
+  async download(userId: string, fileId: string) {
+    const m = await this.company.membership(userId);
+    return this.files.open({ type: 'company', id: m.companyId }, fileId);
   }
 
   /** Final submission: freezes answers and a profile snapshot and moves the enrollment to applicant (§16). */
@@ -203,7 +247,7 @@ export class CompanyApplicationService {
     const snapshot = await this.liveSnapshot(actor.id, m);
     if (profileCompletion(snapshot.profile).percent < 100) throw new BadRequestException({ message: 'پیش از ارسال، پروفایل شرکت را کامل کنید.', code: 'profile' });
     const definition = applicantForm(form.definition);
-    const answers = keepFormAnswers(definition, row.answers as Answers);
+    const answers = await this.ownFiles(m.companyId, definition, keepFormAnswers(definition, row.answers as Answers));
     const progress = applicationProgress(definition, answers);
     if (!progress.complete) throw new BadRequestException({ message: 'به همه‌ی پرسش‌های لازم پاسخ دهید.', fields: progress.errors });
 
@@ -224,6 +268,8 @@ export class CompanyApplicationService {
         actorId: actor.id,
         at,
       });
+      // Submitted documents become part of the application and can no longer be deleted.
+      await this.files.link(tx, { type: 'company', id: m.companyId }, answerFileIds(definition, answers), { type: 'application', id: row.id });
     });
     await this.audit.record({ actorId: actor.id, action: 'application.submitted', entityType: 'company', entityId: m.companyId, ip: actor.ip, data: { applicationId: row.id, programId: row.programId, formVersionId: form.id } });
     return this.page(actor.id);

@@ -15,3 +15,4 @@ export * from './admin-companies.js';
 export * from './admin-content.js';
 export * from './company-workspace.js';
 export * from './applications.js';
+export * from './files.js';

@@ -31,3 +31,9 @@ export function formatSince(date: Date, now = new Date()): string {
   if (days < 30) return `${toPersianDigits(String(days))} روز پیش`;
   return formatJalaliDate(date, { dateStyle: 'medium' });
 }
+
+/** File sizes for people: «۸۴۰ کیلوبایت»، «۲٫۳ مگابایت». */
+export function formatBytes(n: number): string {
+  if (n < 1024 * 1024) return `${formatNumber(Math.max(1, Math.round(n / 1024)))} کیلوبایت`;
+  return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(n / (1024 * 1024))} مگابایت`;
+}
