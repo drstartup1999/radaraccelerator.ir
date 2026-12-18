@@ -31,6 +31,7 @@ export default defineConfig({
     { name: 'admin-content', testMatch: /admin-content\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'company-workspace', testMatch: /company-workspace\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'coach-workspace', testMatch: /coach-workspace\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'coach-evaluation', testMatch: /coach-evaluation\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'company-documents', testMatch: /company-documents\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'company-application', testMatch: /company-application\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'public-pages', testMatch: /public-pages\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },

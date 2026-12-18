@@ -43,6 +43,22 @@ export class ApplicationsService {
     return this.prisma.client.application.findMany({ where: { programId: { in: programIds }, status: 'submitted' }, orderBy: { submittedAt: 'desc' }, take });
   }
 
+  /** A submitted application by id, for staff (callers check the program is theirs). */
+  async submittedById(id: string): Promise<ApplicationRow> {
+    const row = await this.prisma.client.application.findFirst({ where: { id, status: 'submitted' } });
+    if (!row) throw new NotFoundException('این درخواست پیدا نشد.');
+    return row;
+  }
+
+  /** Submitted applications in these programs, oldest submission first. */
+  submittedIn(programIds: string[], companyIds?: string[]): Promise<ApplicationRow[]> {
+    if (!programIds.length) return Promise.resolve([]);
+    return this.prisma.client.application.findMany({
+      where: { programId: { in: programIds }, status: 'submitted', ...(companyIds ? { companyId: { in: companyIds } } : {}) },
+      orderBy: { submittedAt: 'asc' },
+    });
+  }
+
   /** A company's applications, newest activity first. */
   forCompany(companyId: string): Promise<ApplicationRow[]> {
     return this.prisma.client.application.findMany({ where: { companyId }, orderBy: [{ updatedAt: 'desc' }], take: 50 });

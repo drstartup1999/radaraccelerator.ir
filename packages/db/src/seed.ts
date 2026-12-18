@@ -33,6 +33,43 @@ const testPublic = (slug: string) => ({
   },
 });
 
+/** Test evaluation forms for the coaches' stages of the open test call (5.2). Real criteria come from hamed. */
+const CV_TEMPLATE_ID = '00000000-0000-4000-8200-000000000011';
+const CV_VERSION_ID = '00000000-0000-4000-8200-000000000012';
+const INTERVIEW_TEMPLATE_ID = '00000000-0000-4000-8200-000000000021';
+const INTERVIEW_VERSION_ID = '00000000-0000-4000-8200-000000000022';
+const TEST_CV_FORM: FormDefinition = {
+  scoring: { min: 1, max: 5 },
+  sections: [
+    {
+      id: 'cvcrit',
+      title: '[آزمایشی] معیارهای بررسی رزومه',
+      description: '[جای‌گذار] معیارهای واقعی را مدیر در فرم‌ساز تعریف می‌کند.',
+      fields: [
+        { id: 'cvexp', type: 'score', label: '[آزمایشی] سابقه و تجربه‌ی تیم', required: true, weight: 2 },
+        { id: 'cvexport', type: 'score', label: '[آزمایشی] آمادگی صادراتی محصول', required: true, weight: 2 },
+        { id: 'cvdocs', type: 'score', label: '[آزمایشی] کامل بودن مدارک', required: true, weight: 1 },
+        { id: 'cvflag', type: 'yes_no', label: '[آزمایشی] مدرکی کم است؟', required: false },
+      ],
+    },
+  ],
+};
+const TEST_INTERVIEW_FORM: FormDefinition = {
+  scoring: { min: 1, max: 5 },
+  sections: [
+    {
+      id: 'ivcrit',
+      title: '[آزمایشی] معیارهای مصاحبه‌ی اولیه',
+      description: '[جای‌گذار] معیارهای واقعی را مدیر در فرم‌ساز تعریف می‌کند.',
+      fields: [
+        { id: 'ivteam', type: 'score', label: '[آزمایشی] انسجام و تعهد تیم', required: true, weight: 1 },
+        { id: 'ivplan', type: 'score', label: '[آزمایشی] روشن بودن برنامه‌ی صادراتی', required: true, weight: 1 },
+        { id: 'ivwho', type: 'short_text', label: '[آزمایشی] چه کسانی در مصاحبه بودند؟', required: false, maxLength: 200 },
+      ],
+    },
+  ],
+};
+
 /** Test application form for the open test call, so the application flow (4.2) can be tried end to end. Real forms come from hamed. */
 const APPLICATION_TEMPLATE_ID = '00000000-0000-4000-8200-000000000001';
 const APPLICATION_VERSION_ID = '00000000-0000-4000-8200-000000000002';
@@ -194,6 +231,23 @@ async function main() {
     skipDuplicates: true,
   });
   await prisma.admissionStage.updateMany({ where: { programId: UPCOMING_PROGRAM_ID, kind: 'application', formVersionId: null }, data: { formVersionId: APPLICATION_VERSION_ID } });
+  for (const t of [
+    { templateId: CV_TEMPLATE_ID, versionId: CV_VERSION_ID, name: '[آزمایشی] فرم بررسی رزومه', purpose: 'cv_review' as const, definition: TEST_CV_FORM, stage: 'cv_review' as const, passScore: 3 },
+    { templateId: INTERVIEW_TEMPLATE_ID, versionId: INTERVIEW_VERSION_ID, name: '[آزمایشی] فرم مصاحبه‌ی اولیه', purpose: 'interview' as const, definition: TEST_INTERVIEW_FORM, stage: 'initial_interview' as const, passScore: null },
+  ]) {
+    await prisma.formTemplate.upsert({
+      where: { id: t.templateId },
+      create: { id: t.templateId, name: t.name, purpose: t.purpose, description: '[جای‌گذار] فرم نمونه برای آزمایش؛ فرم واقعی را مدیر می‌سازد.', draft: t.definition },
+      update: {},
+    });
+    await prisma.formVersion.upsert({
+      where: { id: t.versionId },
+      create: { id: t.versionId, templateId: t.templateId, number: 1, definition: t.definition, note: 'نسخه‌ی آزمایشی' },
+      update: {},
+    });
+    // Only fills a stage the admin has not configured yet.
+    await prisma.admissionStage.updateMany({ where: { programId: UPCOMING_PROGRAM_ID, kind: t.stage, formVersionId: null }, data: { formVersionId: t.versionId, passScore: t.passScore } });
+  }
 
   for (const [i, f] of SEED_FAQ.entries()) {
     await prisma.faqItem.upsert({

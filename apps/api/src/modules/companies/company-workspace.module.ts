@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Delete, Get, Module, Param, Pars
 import type { Response } from 'express';
 import {
   addMemberSchema,
+  replyInfoRequestSchema,
   saveApplicationSchema,
   saveCompanyProfileSchema,
   startApplicationSchema,
@@ -23,7 +24,8 @@ import { AdmissionModule } from '../admission/admission.module.js';
 import { FilesModule } from '../files/files.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProgramsModule } from '../programs/programs.module.js';
-import { CoachCompaniesController, CoachDashboardController } from './coach-workspace.controller.js';
+import { CoachAdmissionService } from './coach-admission.service.js';
+import { CoachAdmissionController, CoachCompaniesController, CoachDashboardController } from './coach-workspace.controller.js';
 import { CoachWorkspaceService } from './coach-workspace.service.js';
 import { CompanyDocumentsService } from './company-documents.service.js';
 import { CompanyApplicationService } from './company-application.service.js';
@@ -123,6 +125,13 @@ export class CompanyApplicationController {
   discard(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: submitApplicationSchema }) body: z.output<typeof submitApplicationSchema>): Promise<ApplicationPage> {
     return this.applications.discard(actor(user, req), id, body);
   }
+
+  /** Answer to a follow-up request from the program's staff (Coach spec §3.3 B.3). */
+  @RequireCapability('company.profile', 'limited')
+  @Post('requests/:requestId/reply')
+  reply(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('requestId', ParseUUIDPipe) requestId: string, @Body({ schema: replyInfoRequestSchema }) body: z.output<typeof replyInfoRequestSchema>): Promise<ApplicationPage> {
+    return this.applications.replyRequest(actor(user, req), requestId, body.body);
+  }
 }
 
 /** Company workspace › files of the member's own company (authorized download through the backend). */
@@ -173,7 +182,7 @@ export class CompanyDocumentsController {
 /** Company and coach workspaces over companies (coach views reuse the company services). Separate from CompaniesModule (which identity imports) so it can use identity, programs and admission without a cycle. */
 @Module({
   imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule, FilesModule],
-  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyFilesController, CompanyDocumentsController, CoachDashboardController, CoachCompaniesController],
-  providers: [CompanyWorkspaceService, CompanyApplicationService, CompanyDocumentsService, CoachWorkspaceService],
+  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyFilesController, CompanyDocumentsController, CoachDashboardController, CoachCompaniesController, CoachAdmissionController],
+  providers: [CompanyWorkspaceService, CompanyApplicationService, CompanyDocumentsService, CoachWorkspaceService, CoachAdmissionService],
 })
 export class CompanyWorkspaceModule {}

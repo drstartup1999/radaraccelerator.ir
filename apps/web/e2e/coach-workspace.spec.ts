@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { ACCOUNTS, signIn } from './helpers';
-import { answerAll, fillProfile, ORIGIN, PDF, register, saved, startDraft } from './company-helpers';
+import { ORIGIN, submittedCompany } from './company-helpers';
 
 /** Checkpoint 5.1: coach dashboard, companies and company overview → docs/reviews/5.1/. */
 const OUT = path.resolve(import.meta.dirname, '../../../docs/reviews/5.1');
@@ -10,24 +10,6 @@ const VIEWPORTS = [
   { name: 'tablet', width: 834, height: 1112 },
   { name: 'mobile', width: 390, height: 844 },
 ];
-
-/** A fresh company that has submitted its application with a file, plus a general document. */
-async function submittedCompany(browser: Browser, name: string) {
-  const ctx = await browser.newContext();
-  const page = await ctx.newPage();
-  await register(page, name);
-  await fillProfile(ctx.request);
-  const doc = await ctx.request.post(`/api/workspace/company/documents?name=${encodeURIComponent('[آزمایشی] کارت بازرگانی.pdf')}`, { data: PDF, headers: { ...ORIGIN, 'content-type': 'application/octet-stream' } });
-  expect(doc.status()).toBe(201);
-  await startDraft(page);
-  await answerAll(page);
-  await saved(page);
-  await page.getByRole('button', { name: 'بازبینی و ارسال' }).last().click();
-  await page.getByRole('button', { name: 'ارسال درخواست' }).first().click();
-  await page.getByRole('dialog').getByRole('button', { name: 'ارسال درخواست' }).click();
-  await expect(page.getByRole('heading', { name: 'درخواست شما ارسال شد' })).toBeVisible();
-  await ctx.close();
-}
 
 async function coachPage(browser: Browser, mobile: string = ACCOUNTS.coach): Promise<Page> {
   const page = await browser.newPage();

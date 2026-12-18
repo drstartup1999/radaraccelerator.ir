@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { TEST_CODE } from './helpers';
 
 /** Shared by the company workspace specs: fresh level-1 companies with a filled profile. */
@@ -78,5 +78,26 @@ export async function answerAll(page: Page) {
   await page.getByRole('button', { name: /^بعدی:/ }).click();
   await page.locator('#app-owner').fill('[آزمایشی] سارا محمدی');
   await page.getByRole('group', { name: /جلسات هفتگی/ }).getByRole('radio', { name: 'بله' }).check();
+}
+
+
+/** A fresh company that has submitted its application with a file, plus a general document. */
+export async function submittedCompany(browser: Browser, name: string, keep = false): Promise<Page | null> {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await register(page, name);
+  await fillProfile(ctx.request);
+  const doc = await ctx.request.post(`/api/workspace/company/documents?name=${encodeURIComponent('[آزمایشی] کارت بازرگانی.pdf')}`, { data: PDF, headers: { ...ORIGIN, 'content-type': 'application/octet-stream' } });
+  expect(doc.status()).toBe(201);
+  await startDraft(page);
+  await answerAll(page);
+  await saved(page);
+  await page.getByRole('button', { name: 'بازبینی و ارسال' }).last().click();
+  await page.getByRole('button', { name: 'ارسال درخواست' }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'ارسال درخواست' }).click();
+  await expect(page.getByRole('heading', { name: 'درخواست شما ارسال شد' })).toBeVisible();
+  if (keep) return page;
+  await ctx.close();
+  return null;
 }
 

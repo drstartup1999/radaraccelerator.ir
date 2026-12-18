@@ -17,3 +17,4 @@ export * from './company-workspace.js';
 export * from './applications.js';
 export * from './files.js';
 export * from './coach.js';
+export * from './evaluations.js';

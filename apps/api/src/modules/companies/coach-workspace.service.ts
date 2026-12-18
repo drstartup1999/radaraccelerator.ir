@@ -23,6 +23,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { FilesService } from '../files/files.service.js';
 import { UserDirectoryService } from '../identity/user-directory.service.js';
 import { ProgramsService } from '../programs/programs.module.js';
+import { CoachAdmissionService } from './coach-admission.service.js';
 import { CompanyDocumentsService } from './company-documents.service.js';
 import { CompanyWorkspaceService } from './company-workspace.service.js';
 
@@ -63,6 +64,7 @@ export class CoachWorkspaceService {
     private readonly documents: CompanyDocumentsService,
     private readonly files: FilesService,
     private readonly audit: AuditService,
+    private readonly admission: CoachAdmissionService,
   ) {}
 
   private async scope(userId: string) {
@@ -174,10 +176,11 @@ export class CoachWorkspaceService {
     const c = await this.prisma.client.company.findUniqueOrThrow({ where: { id: companyId }, include: { members: { where: { inviteStatus: 'active' }, orderBy: [{ memberRole: 'asc' }, { createdAt: 'asc' }] } } });
     const apps = (await this.applications.forCompany(companyId)).filter((a) => a.status === 'submitted' && programIds.includes(a.programId));
     const app = apps.sort((a, b) => (b.submittedAt?.getTime() ?? 0) - (a.submittedAt?.getTime() ?? 0))[0];
-    const [form, notes, documents, people] = await Promise.all([
+    const [form, notes, documents, admission, people] = await Promise.all([
       app ? this.applications.formVersion(app.formVersionId) : null,
       this.companyNotes(userId, companyId),
       this.documents.documentsOf(companyId, { viewerId: userId, isOwner: false, canUpload: false, includeDraft: false }),
+      this.admission.view(userId, companyId),
       this.users.basics([
         ...c.members.map((m) => m.userId),
         ...rows.flatMap((e) => [...e.coaches.map((x) => x.coachUserId), ...e.history.map((h) => h.actorId).filter((x): x is string => !!x)]),
@@ -212,6 +215,14 @@ export class CoachWorkspaceService {
       }
     }
     for (const n of notes) activity.push({ at: n.createdAt, label: 'یادداشت داخلی کوچ ثبت شد', by: n.author?.fullName ?? null });
+    for (const s of admission?.stages ?? []) {
+      const e = s.evaluation;
+      if (e?.status === 'submitted' && e.submittedAt) activity.push({ at: e.submittedAt, label: `ارزیابی «${s.label}» ثبت شد`, by: e.evaluator?.fullName ?? null });
+    }
+    for (const r of admission?.requests ?? []) {
+      activity.push({ at: r.createdAt, label: 'درخواست مدرک یا اطلاعات تکمیلی فرستاده شد', by: r.requestedBy?.fullName ?? null });
+      if (r.reply) activity.push({ at: r.reply.at, label: 'شرکت به درخواست تکمیلی پاسخ داد', by: r.reply.by?.fullName ?? null });
+    }
     activity.sort((a, b) => b.at.localeCompare(a.at));
 
     const definition = form ? applicantForm(form.definition) : null;
@@ -231,6 +242,7 @@ export class CoachWorkspaceService {
           }
         : null,
       documents,
+      admission,
       notes,
       activity: activity.slice(0, 40),
     };

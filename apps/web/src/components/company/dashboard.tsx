@@ -3,13 +3,14 @@ import { Avatar, Badge, buttonVariants, Card, ChevronField, ChevronSteps, Progre
 import { ArrowLeft, Building2, CalendarRange, Check, CircleDashed, GraduationCap, History, Users } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { StageSteps } from './stage-steps';
 import { COMPANY_BASE } from './bits';
 import { formatJalaliDate, toPersianDigits } from '@/lib/format';
 
 const n = (v: number) => toPersianDigits(String(v));
 const day = (iso: string) => formatJalaliDate(new Date(iso.length === 10 ? `${iso}T00:00:00+03:30` : iso), { dateStyle: 'long' });
 const DAY_MS = 86_400_000;
-const SHORT: Record<string, string> = { profile: 'پروفایل شرکت', team: 'اعضای تیم', apply: 'درخواست پذیرش', submitted: 'ارسال درخواست', follow: 'پیگیری پذیرش' };
+const SHORT: Record<string, string> = { profile: 'پروفایل شرکت', team: 'اعضای تیم', apply: 'درخواست پذیرش', submitted: 'ارسال درخواست', requests: 'مدارک تکمیلی', follow: 'پیگیری پذیرش' };
 
 /**
  * Company dashboard (Company spec §13.1): one page whose content follows the company's lifecycle level.
@@ -231,17 +232,7 @@ function Applicant({ d }: { d: CompanyDashboard }) {
             <h2 className="text-lg font-semibold">مراحل پذیرش این برنامه</h2>
             <p className="mt-0.5 text-sm text-muted">به همین ترتیب انجام می‌شود؛ زمان هر مرحله به شما اعلام می‌شود.</p>
           </div>
-          <ol className="divide-y divide-border">
-            {d.stages.map((s, i) => (
-              <li key={s.kind} className="flex items-center gap-4 px-5 py-4">
-                <span className={cn('grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold', i === 0 ? 'bg-primary text-on-primary' : 'border border-border-strong text-muted')}>
-                  {i === 0 ? <Check className="size-4" aria-hidden /> : n(i + 1)}
-                </span>
-                <span className="min-w-0 flex-1 font-medium text-text-strong">{s.label}</span>
-                {i === 0 ? <Badge tone="success" dot>ارسال شد</Badge> : null}
-              </li>
-            ))}
-          </ol>
+          <StageSteps stages={d.stages} />
         </Card>
         <div className="min-w-0 space-y-6">
           <Coaches d={d} title="کوچ پیگیری‌کننده" />
