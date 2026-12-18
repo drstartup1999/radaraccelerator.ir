@@ -283,6 +283,15 @@ export class LearningService {
     };
   }
 
+  /** Every course that is not archived, plus the given ones, for modules that refer to courses (finance pricing). */
+  async courseRefs(include: readonly string[] = []): Promise<{ id: string; title: string; status: CourseStatus }[]> {
+    return this.prisma.client.course.findMany({
+      where: { OR: [{ status: { not: 'archived' } }, ...(include.length ? [{ id: { in: [...include] } }] : [])] },
+      select: { id: true, title: true, status: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
   async courseStatusOf(id: string): Promise<{ title: string; status: CourseStatus } | null> {
     return this.prisma.client.course.findUnique({ where: { id }, select: { title: true, status: true } });
   }

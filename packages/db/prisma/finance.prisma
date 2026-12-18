@@ -1,0 +1,83 @@
+// Module: finance — the one financial core of the platform (Global Finance spec, Admin §8; 7.1a, P-56).
+// 7.1a: offerings (course prices), tax/charge and gateway settings, discount codes. Orders, invoices and
+// payment transactions join in 7.1b; refunds in 7.1c. Money is integer IRR (BigInt); percentages are basis points.
+
+/// Something that can be sold. Today only courses (`kind` = course, one row per course); the kind column
+/// leaves room for other paid services later without redesigning the core.
+model Offering {
+  id        String   @id @default(uuid()) @db.Uuid
+  kind      String   @default("course")
+  /// The course (learning module); referenced by id only.
+  courseId  String?  @unique @db.Uuid
+  priceIrr  BigInt?
+  currency  String   @default("IRR")
+  /// draft | on_sale | paused | archived
+  status    String   @default("draft")
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  changes OfferingChange[]
+
+  @@index([status])
+  @@map("offerings")
+}
+
+/// Every save of an offering's price or status; orders snapshot their own price, this is the admin history.
+model OfferingChange {
+  id         String   @id @default(uuid()) @db.Uuid
+  offeringId String   @db.Uuid
+  priceIrr   BigInt?
+  status     String
+  byId       String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  offering Offering @relation(fields: [offeringId], references: [id], onDelete: Restrict)
+
+  @@index([offeringId, createdAt])
+  @@map("offering_changes")
+}
+
+/// Versioned finance settings: every save adds a row and the newest row of a kind is in force; older rows
+/// stay as history. kind = charges (tax and additional charges) | gateway (payment gateway).
+model FinanceSetting {
+  id        String   @id @default(uuid()) @db.Uuid
+  kind      String
+  data      Json
+  byId      String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  @@index([kind, createdAt])
+  @@map("finance_settings")
+}
+
+/// A discount code (general or targeted). Never deleted: deactivated instead, so past orders keep their link.
+model DiscountCode {
+  id             String    @id @default(uuid()) @db.Uuid
+  /// Upper-case, unique.
+  code           String    @unique
+  description    String    @default("")
+  /// percent | fixed
+  kind           String
+  percentBp      Int?
+  amountIrr      BigInt?
+  maxDiscountIrr BigInt?
+  /// Tehran calendar days, inclusive.
+  validFrom      DateTime? @db.Date
+  validTo        DateTime? @db.Date
+  maxUses        Int?
+  oncePerCompany Boolean   @default(true)
+  /// all | registered | applicant | participant | graduated
+  audience       String    @default("all")
+  /// Only this company may use it (optional).
+  companyId      String?   @db.Uuid
+  /// Course ids it applies to; empty = every offering.
+  courseIds      String[]  @db.Uuid
+  active         Boolean   @default(true)
+  version        Int       @default(1)
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@map("discount_codes")
+}

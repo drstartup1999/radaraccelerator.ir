@@ -6,12 +6,20 @@
 
 | مورد | مقدار |
 | --- | --- |
-| فاز | ۶ — شتاب‌دهی |
-| نقطه‌ی بازبینی فعلی | ۶.۵ج — شاخص‌های عملکرد، مشکلات و اقدام‌های اصلاحی در پایش کوچ (P-55)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود. آخرین نقطه‌ی فاز ۶ |
-| شاخه / PR | `checkpoint/6.5c-issues` / PR #38 |
-| نقطه‌ی قبلی | ۶.۵ب ادغام شد ([PR #37](https://github.com/drstartup1999/radaraccelerator.ir/pull/37)، d38b95e) |
-| نقطه‌ی بعدی | فاز ۷ — ۷.۱ خرید دوره، پیش‌فاکتور، پرداخت و فاکتور (بخش مالی سراسری)، روی شاخه‌ی `checkpoint/7.1-finance` |
+| فاز | ۷ — ابزارها (مالی، تیکت، گزارش‌ها) |
+| نقطه‌ی بازبینی فعلی | ۷.۱الف — هسته‌ی مالی مدیر: قیمت دوره‌ها، مالیات، درگاه پرداخت و کدهای تخفیف (P-56)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/7.1-finance` / PR #39 |
+| نقطه‌ی قبلی | ۶.۵ج ادغام شد ([PR #38](https://github.com/drstartup1999/radaraccelerator.ir/pull/38)، 14b991d)؛ فاز ۶ تمام شد |
+| نقطه‌ی بعدی | ۷.۱ب — سفارش دوره، پیش‌فاکتور، پرداخت آنلاین (درگاه آزمایشی) با تأیید سرور، فاکتور و رسید در فضای شرکت، روی شاخه‌ی `checkpoint/7.1b-orders` |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۷.۱الف ساخته شد
+
+- قراردادها (`finance.ts`): `CURRENCY`، `FINANCE_LIMITS`، وضعیت فروش، `offeringSaveSchema`، `chargesSaveSchema`، `gatewaySaveSchema`، `discountCodeSchema`، `discountState`، `discountValueLabel`، `priceBreakdown` (محاسبه‌ی مشترک: پایه − تخفیف + مالیات‌ها)، نماهای `FinanceOverview`، `FinancePricingView`، `FinanceSettingsView`، `AdminDiscountsView`. مجوز تازه‌ی `finance.configure` در `access.ts`.
+- داده (`finance.prisma`): `offerings`، `offering_changes`، `finance_settings` (نسخه‌دار)، `discount_codes`. Migration `20261219200000_finance_core`. Seed: `finance.configure` به پروفایل‌های «مدیر کامل» و «مدیر مالی» (پروفایل‌های موجود با seed به‌روز نمی‌شوند؛ محلی با SQL اضافه شد).
+- API: ماژول `finance` (`FinanceAdminService`، `FinanceAdminController` زیر `/admin/finance`: GET خلاصه، `pricing` + PUT `pricing/:courseId`، `settings` + PUT `settings/charges` و `settings/gateway`، `discounts` + POST، GET/PUT `discounts/:id`). سرویس‌های عمومی تازه: `LearningService.courseRefs`، `ProgramsService.prices`، `CompaniesService.directory`. `AppConfig.payments.testGatewayAllowed`.
+- وب: `components/finance/` (`paths.ts`، `bits.tsx`، `forms.tsx`، `pages.tsx`) و مسیرهای `/admin/finance` (+ `pricing`، `discounts`، `discounts/new`، `discounts/<id>`، `settings`).
+- تست: سناریوی P-56 در تست‌های API (۱۳۶/۱۳۶)، `finance.test.ts` در contracts، پروژه‌ی Playwright `finance`، اسکرین‌شات‌ها در `docs/reviews/7.1a/`. پاک‌سازی محلی پیش از تصویر: `delete from discount_codes; delete from offering_changes; delete from offerings; delete from finance_settings;`.
 
 ## آن‌چه در ۶.۵ج ساخته شد
 
@@ -312,12 +320,14 @@
 
 ## قدم بعدی دقیقاً چیست
 
-1. فاز ۷ را با ۷.۱ (مالی: خرید دوره، پیش‌فاکتور، پرداخت آزمایشی با آداپتور درگاه، فاکتور؛ مبلغ IRR، نمایش تومان، snapshot قیمت و مالیات) روی شاخه‌ی `checkpoint/7.1-finance` شروع کن؛ پیش از ساخت مشخصات مالی سراسری و Admin §8 و تعارض ۶ در `radar-spec-conflicts` را بخوان. بعد ۷.۲ تیکتینگ و ۷.۳ گزارش‌ساز/ورود و خروج/پشتیبان/CRM (نمای مدیر روی مشکلات شرکت‌ها، P-55).
+1. ۷.۱ب را روی شاخه‌ی `checkpoint/7.1b-orders` بساز: کاتالوگ دوره‌های در حال فروش برای شرکت (زیر «برنامه و آموزش»)، سفارش با Snapshot قیمت، تخفیف و مالیات، پیش‌فاکتور، پرداخت با درگاه آزمایشی (بازگشت + تأیید سمت سرور، idempotent، تلاش دوباره)، فاکتور نهایی و رسید جدا، «سفارش‌ها و پرداخت‌ها» برای شرکت، و دسترسی شرکت به دوره‌ی خریده‌شده (پیشرفت آموزشی فعلاً به Enrollment بسته است؛ برای خریدار بیرون از برنامه باید یادگیرنده‌ی شرکت ساخته شود). شرکت‌کننده‌ی برنامه‌ای که دوره در آن است برای آن دوره پول نمی‌دهد (Finance §2). بعد ۷.۱ج، ۷.۲ تیکتینگ و ۷.۳ گزارش‌ساز/ورود و خروج/پشتیبان/CRM (نمای مدیر روی مشکلات شرکت‌ها، P-55).
 2. اگر hamed پروژه‌ی گردو را ساخت: طبق `docs/deployment/gerdoo.md` محیط Staging را راه بینداز و لینک بده.
 3. اگر لوگوی SVG رسید، فایل‌ها با بخش فایل‌ها بارگذاری و در «هویت بصری» نشان داده می‌شوند.
 
 ## منتظر hamed
 
+- هزینه‌ی برنامه کِی و چطور از شرکت گرفته شود؟ (پیشنهاد: پس از پذیرش، به‌صورت سفارش در فضای شرکت؛ P-56)
+- انتخاب درگاه پرداخت واقعی و نرخ مالیات واقعی (تا آن موقع درگاه آزمایشی).
 - نظر روی صفحه‌های ۵.۴، ۵.۳ (PR #21)، ۵.۲ (PR #20)، ۵.۱، ۴.۳، ۴.۲ب، ۴.۲، ۴.۱ و ۳.۵.
 - آیا گردو فضای ذخیره‌سازی اشیا (S3) دارد؟ اگر نه، فایل‌ها روی دیسک ماندگار ذخیره می‌شوند (P-35).
 - اطلاعات تماس واقعی (تلفن، ایمیل، نشانی، ساعت پاسخ‌گویی): حالا خودِ ادمین از «وب‌سایت و محتوا › صفحه‌ها › تماس» وارد می‌کند.

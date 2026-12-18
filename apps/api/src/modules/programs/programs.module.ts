@@ -100,6 +100,12 @@ export class ProgramsService {
     return this.prisma.client.program.findMany({ select: { id: true, title: true }, orderBy: { createdAt: 'desc' }, take: 200 });
   }
 
+  /** Each program's fee (P-20), for the finance module's pricing overview. */
+  async prices(): Promise<{ id: string; title: string; priceIrr: number | null }[]> {
+    const rows = await this.prisma.client.program.findMany({ select: { id: true, title: true, priceIrr: true }, orderBy: { createdAt: 'desc' }, take: 200 });
+    return rows.map((r) => ({ id: r.id, title: r.title, priceIrr: r.priceIrr === null ? null : Number(r.priceIrr) }));
+  }
+
   async publicPrograms(scope: 'current' | 'all' = 'current', now = new Date()): Promise<PublicProgram[]> {
     const rows = await this.prisma.client.program.findMany({
       where: { status: { in: scope === 'all' ? ALL : CURRENT } },
