@@ -66,7 +66,7 @@ export function MonitoringList({ data }: { data: MonitoringPage }) {
                         {r.overdueTasks ? <Badge tone="danger">{n(r.overdueTasks)} وظیفه‌ی عقب‌افتاده</Badge> : null}
                         {r.overdueReports ? <Badge tone="danger">{n(r.overdueReports)} گزارش عقب‌افتاده</Badge> : null}
                       </div>
-                      <div className="mt-0.5 text-sm text-muted">{r.programTitle}{r.currentPhase ? ` · فاز فعلی: ${r.currentPhase}` : ''}</div>
+                      <div className="mt-0.5 text-sm text-muted">{r.programTitle}{r.currentPhase ? ` · فاز فعلی: ${r.currentPhase}` : ''}{r.learning.lessons ? ` · آموزش: ${n(r.learning.done)} از ${n(r.learning.lessons)} درس` : ''}</div>
                     </div>
                     {p ? (
                       <div className="flex items-center gap-5 md:w-[420px]">

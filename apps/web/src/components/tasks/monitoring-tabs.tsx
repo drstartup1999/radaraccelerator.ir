@@ -1,14 +1,15 @@
 import { cn } from '@radar/ui';
 import Link from 'next/link';
 import { coachMonitoringHref } from '@/components/coach/bits';
-import { coachReportsHref, coachTasksHref } from './paths';
+import { coachLearningHref, coachReportsHref, coachTasksHref } from './paths';
 
-/** Coach › one company in Monitoring & Progress: roadmap, tasks and reports side by side (Coach spec §3.4). */
-export function MonitoringTabs({ companyId, active, awaiting, reportsAwaiting }: { companyId: string; active: 'roadmap' | 'tasks' | 'reports'; awaiting?: number; reportsAwaiting?: number }) {
+/** Coach › one company in Monitoring & Progress: roadmap, tasks, reports and learning side by side (Coach spec §3.4). */
+export function MonitoringTabs({ companyId, active, awaiting, reportsAwaiting }: { companyId: string; active: 'roadmap' | 'tasks' | 'reports' | 'learning'; awaiting?: number; reportsAwaiting?: number }) {
   const tabs = [
     { key: 'roadmap', label: 'نقشه‌ی راه', href: coachMonitoringHref(companyId) },
     { key: 'tasks', label: 'وظایف', href: coachTasksHref(companyId) },
     { key: 'reports', label: 'گزارش‌ها', href: coachReportsHref(companyId) },
+    { key: 'learning', label: 'آموزش', href: coachLearningHref(companyId) },
   ] as const;
   return (
     <nav aria-label="بخش‌های پایش شرکت" className="flex gap-1 overflow-x-auto border-b border-border">

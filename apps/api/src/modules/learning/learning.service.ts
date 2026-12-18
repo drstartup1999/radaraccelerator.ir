@@ -1,6 +1,12 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   courseStatus,
+  scoreQuiz,
+  type LearningSummary,
+  type Quiz,
+  type QuizAttemptView,
+  type QuizForLearner,
+  type StaffLearningCourse,
   LIBRARY_DOC_MAX_MB,
   LIBRARY_KINDS,
   VIDEO_MAX_MB,
@@ -19,6 +25,7 @@ import {
   type LessonResourceItem,
   type ResourceUsage,
 } from '@radar/contracts';
+import { Prisma } from '@radar/db';
 import type { z } from 'zod';
 import type { courseInfoSchema, courseLessonsSchema, libraryResourceSchema } from '@radar/contracts';
 import { PrismaService } from '../../core/prisma.service.js';
@@ -175,7 +182,7 @@ export class LearningService {
       where: { id },
       include: {
         programs: true,
-        lessons: { where: { archivedAt: null }, orderBy: { position: 'asc' }, include: { resources: { orderBy: { position: 'asc' } }, _count: { select: { completions: true } } } },
+        lessons: { where: { archivedAt: null }, orderBy: { position: 'asc' }, include: { resources: { orderBy: { position: 'asc' } }, _count: { select: { completions: true, attempts: true } } } },
       },
     });
     if (!c) throw new NotFoundException('این دوره پیدا نشد.');
@@ -190,7 +197,7 @@ export class LearningService {
       status: c.status,
       programIds: [...assigned],
       version: c.version,
-      lessons: c.lessons.map((l) => ({ id: l.id, title: l.title, body: l.body, minutes: l.minutes, videoResourceId: l.videoResourceId, resourceIds: l.resources.map((x) => x.resourceId), completions: l._count.completions })),
+      lessons: c.lessons.map((l) => ({ id: l.id, title: l.title, body: l.body, minutes: l.minutes, videoResourceId: l.videoResourceId, resourceIds: l.resources.map((x) => x.resourceId), quiz: (l.quiz as Quiz | null) ?? null, completions: l._count.completions, attempts: l._count.attempts })),
       programs,
       library: await this.picks(),
       learners: { started: progress.length, completed: progress.filter((p) => p._count._all >= lessonIds.length).length },
@@ -226,7 +233,7 @@ export class LearningService {
    * history), otherwise deleted. Resources must be live library items; a lesson may keep a withdrawn one it already had.
    */
   async saveLessons(id: string, lessons: Lessons, version: number) {
-    const c = await this.prisma.client.course.findUnique({ where: { id }, include: { lessons: { where: { archivedAt: null }, include: { resources: true, _count: { select: { completions: true } } } } } });
+    const c = await this.prisma.client.course.findUnique({ where: { id }, include: { lessons: { where: { archivedAt: null }, include: { resources: true, _count: { select: { completions: true, attempts: true } } } } } });
     if (!c) throw new NotFoundException('این دوره پیدا نشد.');
     if (c.version !== version) throw stale();
     const current = new Map(c.lessons.map((l) => [l.id, l]));
@@ -259,11 +266,11 @@ export class LearningService {
       if (!n.count) throw stale();
       const now = new Date();
       for (const l of removed) {
-        if (l._count.completions) await tx.lesson.update({ where: { id: l.id }, data: { archivedAt: now, position: 10_000 + l.position } });
+        if (l._count.completions || l._count.attempts) await tx.lesson.update({ where: { id: l.id }, data: { archivedAt: now, position: 10_000 + l.position } });
         else await tx.lesson.delete({ where: { id: l.id } });
       }
       for (const [position, l] of lessons.entries()) {
-        const data = { position, title: l.title, body: l.body, minutes: l.minutes, videoResourceId: l.videoResourceId };
+        const data = { position, title: l.title, body: l.body, minutes: l.minutes, videoResourceId: l.videoResourceId, quiz: l.quiz ?? Prisma.DbNull };
         const lessonId = l.id ? (await tx.lesson.update({ where: { id: l.id }, data })).id : (await tx.lesson.create({ data: { ...data, courseId: id } })).id;
         await tx.lessonResource.deleteMany({ where: { lessonId } });
         if (l.resourceIds.length) await tx.lessonResource.createMany({ data: l.resourceIds.map((resourceId, i) => ({ lessonId, resourceId, position: i })) });
@@ -272,7 +279,7 @@ export class LearningService {
     return {
       before: c.lessons.map((l) => ({ id: l.id, title: l.title })),
       after: lessons.map((l) => ({ id: l.id, title: l.title })),
-      archived: removed.filter((l) => l._count.completions).map((l) => l.id),
+      archived: removed.filter((l) => l._count.completions || l._count.attempts).map((l) => l.id),
     };
   }
 
@@ -354,7 +361,7 @@ export class LearningService {
       course: { id: c.id, title: c.title, summary: c.summary, objectives: (c.objectives as string[]) ?? [] },
       lessons: c.lessons.map((x) => {
         const d = done.get(x.id);
-        return { id: x.id, title: x.title, minutes: x.minutes, hasVideo: !!x.videoResourceId, resources: x._count.resources, done: d ? { at: d.at.toISOString(), by: names.get(d.userId)?.fullName ?? '—' } : null };
+        return { id: x.id, title: x.title, minutes: x.minutes, hasVideo: !!x.videoResourceId, resources: x._count.resources, hasQuiz: !!x.quiz, done: d ? { at: d.at.toISOString(), by: names.get(d.userId)?.fullName ?? '—' } : null };
       }),
       done: card.done,
       status: card.status,
@@ -380,6 +387,7 @@ export class LearningService {
     }));
     const videoMeta = liveVideo ? metas.get(liveVideo.fileId) : undefined;
     const ref = (x: (typeof c.lessons)[number] | undefined) => (x ? { id: x.id, title: x.title } : null);
+    const quiz = (lesson.quiz as Quiz | null) ?? null;
     return {
       state: l.state,
       course: { id: c.id, title: c.title },
@@ -388,7 +396,9 @@ export class LearningService {
       videoUnavailable: !!lesson.videoResourceId && !(liveVideo && videoMeta),
       resources,
       done: done && by ? { at: done.at.toISOString(), by } : null,
-      canComplete: l.state === 'active' && !done,
+      canComplete: l.state === 'active' && !done && !quiz,
+      quiz: quiz ? await this.quizFor(l, lessonId, quiz) : null,
+      canAttempt: l.state === 'active' && !done && !!quiz,
       prev: ref(c.lessons[i - 1]),
       next: ref(c.lessons[i + 1]),
     };
@@ -400,9 +410,120 @@ export class LearningService {
     const c = await this.visibleCourse(l, courseId);
     const lesson = c.lessons.find((x) => x.id === lessonId);
     if (!lesson) throw new NotFoundException('این درس پیدا نشد.');
+    if (lesson.quiz) throw new BadRequestException({ message: 'این درس با قبولی در آزمون پایانش تمام می‌شود.', code: 'quiz' });
     const r = await this.prisma.client.lessonCompletion.createMany({ data: [{ enrollmentId: l.enrollmentId, lessonId, userId }], skipDuplicates: true });
     const done = await this.doneMap(l.enrollmentId, c.lessons.map((x) => x.id));
     return { created: r.count > 0, courseCompleted: r.count > 0 && c.lessons.every((x) => done.has(x.id)), courseTitle: c.title, lessonTitle: lesson.title };
+  }
+
+  private async quizFor(l: Learner, lessonId: string, quiz: Quiz): Promise<QuizForLearner> {
+    const [attempts, last] = await Promise.all([
+      this.prisma.client.quizAttempt.count({ where: { enrollmentId: l.enrollmentId, lessonId } }),
+      this.prisma.client.quizAttempt.findFirst({ where: { enrollmentId: l.enrollmentId, lessonId }, orderBy: { createdAt: 'desc' } }),
+    ]);
+    let lastView: QuizAttemptView | null = null;
+    if (last) {
+      const by = (await this.names([last.userId])).get(last.userId)?.fullName ?? '—';
+      lastView = { score: last.score, passed: last.passed, at: last.createdAt.toISOString(), by, correct: last.correct as Record<string, boolean>, answers: last.answers as Record<string, string[]> };
+    }
+    return {
+      passPercent: quiz.passPercent,
+      // Which options are right is never sent to learners.
+      questions: quiz.questions.map((q) => ({ id: q.id, text: q.text, multiple: q.multiple, options: q.options.map((o) => ({ id: o.id, text: o.text })) })),
+      attempts,
+      last: lastView,
+    };
+  }
+
+  /**
+   * One quiz attempt (P-46): frozen with the quiz as it is now. Passing marks the lesson done for the company.
+   * A lesson already done takes no more attempts.
+   */
+  async attempt(l: Learner, userId: string, courseId: string, lessonId: string, answers: Record<string, string[]>) {
+    if (l.state !== 'active') throw new ForbiddenException('آزمون فقط در دوره‌ی مشارکت فعال ممکن است.');
+    const c = await this.visibleCourse(l, courseId);
+    const lesson = c.lessons.find((x) => x.id === lessonId);
+    if (!lesson) throw new NotFoundException('این درس پیدا نشد.');
+    const quiz = (lesson.quiz as Quiz | null) ?? null;
+    if (!quiz) throw new BadRequestException({ message: 'این درس آزمون ندارد.', code: 'no_quiz' });
+    const missing = quiz.questions.filter((q) => !(answers[q.id] ?? []).length);
+    if (missing.length) {
+      throw new BadRequestException({ message: 'به همه‌ی پرسش‌ها پاسخ دهید.', code: 'incomplete', fields: Object.fromEntries(missing.map((q) => [q.id, 'پاسخی انتخاب نشده است.'])) });
+    }
+    for (const q of quiz.questions) if (!q.multiple && (answers[q.id] ?? []).length > 1) throw new BadRequestException({ message: 'برای پرسش تک‌پاسخی فقط یک گزینه انتخاب کنید.', fields: { [q.id]: 'فقط یک گزینه.' } });
+    const clean = Object.fromEntries(quiz.questions.map((q) => [q.id, [...new Set((answers[q.id] ?? []).filter((id) => q.options.some((o) => o.id === id)))]]));
+    const { score, correct } = scoreQuiz(quiz, clean);
+    const passed = score >= quiz.passPercent;
+    const result = await this.prisma.client.$transaction(async (tx) => {
+      const done = await tx.lessonCompletion.findUnique({ where: { enrollmentId_lessonId: { enrollmentId: l.enrollmentId, lessonId } } });
+      if (done) throw new ConflictException({ message: 'این درس قبلاً تمام شده است.', code: 'done' });
+      await tx.quizAttempt.create({ data: { enrollmentId: l.enrollmentId, lessonId, userId, quiz, answers: clean, correct, score, passed } });
+      if (passed) await tx.lessonCompletion.create({ data: { enrollmentId: l.enrollmentId, lessonId, userId } });
+      return passed;
+    });
+    const doneMap = result ? await this.doneMap(l.enrollmentId, c.lessons.map((x) => x.id)) : new Map();
+    return { score, passed, courseCompleted: result && c.lessons.every((x) => doneMap.has(x.id)), courseTitle: c.title, lessonTitle: lesson.title };
+  }
+
+  /** Progress of one learner over its visible courses, with the next lesson in course order. */
+  async summary(l: Learner): Promise<LearningSummary> {
+    const courses = await this.visibleCourses(l);
+    const done = await this.doneMap(l.enrollmentId, courses.flatMap((c) => c.lessons.map((x) => x.id)));
+    let next: LearningSummary['next'] = null;
+    if (l.state === 'active') {
+      for (const c of courses) {
+        const x = c.lessons.find((y) => !done.has(y.id));
+        if (x) {
+          next = { courseId: c.id, courseTitle: c.title, lessonId: x.id, lessonTitle: x.title };
+          break;
+        }
+      }
+    }
+    const cards = courses.map((c) => this.card(c, done, false));
+    return { courses: cards.length, completed: cards.filter((c) => c.status === 'completed').length, lessons: cards.reduce((s, c) => s + c.lessons, 0), done: cards.reduce((s, c) => s + c.done, 0), next };
+  }
+
+  /** Lessons done of all lessons in each enrollment's program courses (coach monitoring list). */
+  async progressOf(rows: { enrollmentId: string; programId: string }[]): Promise<Map<string, { done: number; lessons: number }>> {
+    const out = new Map<string, { done: number; lessons: number }>();
+    if (!rows.length) return out;
+    const programIds = [...new Set(rows.map((r) => r.programId))];
+    const links = await this.prisma.client.courseProgram.findMany({
+      where: { programId: { in: programIds }, course: { status: 'published' } },
+      select: { programId: true, course: { select: { lessons: { where: { archivedAt: null }, select: { id: true } } } } },
+    });
+    const byProgram = new Map<string, string[]>();
+    for (const x of links) byProgram.set(x.programId, [...(byProgram.get(x.programId) ?? []), ...x.course.lessons.map((y) => y.id)]);
+    const all = [...new Set([...byProgram.values()].flat())];
+    const done = all.length ? await this.prisma.client.lessonCompletion.findMany({ where: { enrollmentId: { in: rows.map((r) => r.enrollmentId) }, lessonId: { in: all } }, select: { enrollmentId: true, lessonId: true } }) : [];
+    for (const r of rows) {
+      const lessons = new Set(byProgram.get(r.programId) ?? []);
+      out.set(r.enrollmentId, { lessons: lessons.size, done: done.filter((d) => d.enrollmentId === r.enrollmentId && lessons.has(d.lessonId)).length });
+    }
+    return out;
+  }
+
+  /** The program's coaches see each course and lesson with who finished it and quiz results (P-46). */
+  async staffCourses(l: Learner): Promise<StaffLearningCourse[]> {
+    const courses = await this.visibleCourses(l);
+    const ids = courses.flatMap((c) => c.lessons.map((x) => x.id));
+    const done = await this.doneMap(l.enrollmentId, ids);
+    const attempts = ids.length ? await this.prisma.client.quizAttempt.findMany({ where: { enrollmentId: l.enrollmentId, lessonId: { in: ids } }, select: { lessonId: true, score: true, passed: true } }) : [];
+    const names = await this.names([...done.values()].map((d) => d.userId));
+    return courses.map((c) => ({
+      ...this.card(c, done, false),
+      lessonsList: c.lessons.map((x) => {
+        const d = done.get(x.id);
+        const mine = attempts.filter((a) => a.lessonId === x.id);
+        const quiz = (x.quiz as Quiz | null) ?? null;
+        return {
+          id: x.id,
+          title: x.title,
+          done: d ? { at: d.at.toISOString(), by: names.get(d.userId)?.fullName ?? '—' } : null,
+          quiz: quiz ? { attempts: mine.length, best: mine.length ? Math.max(...mine.map((a) => a.score)) : null, passed: mine.some((a) => a.passed), passPercent: quiz.passPercent } : null,
+        };
+      }),
+    }));
   }
 
   async companyResources(l: Learner): Promise<CompanyResourcesView> {

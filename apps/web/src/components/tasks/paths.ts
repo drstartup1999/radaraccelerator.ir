@@ -8,3 +8,4 @@ export const COMPANY_REPORTS = `${COMPANY_TASKS}/reports`;
 export const companyReportHref = (key: string) => `${COMPANY_REPORTS}/${key}`;
 export const coachReportsHref = (companyId: string) => `/coach/monitoring/${companyId}/reports`;
 export const coachReportHref = (companyId: string, key: string) => `${coachReportsHref(companyId)}/${key}`;
+export const coachLearningHref = (companyId: string) => `/coach/monitoring/${companyId}/learning`;

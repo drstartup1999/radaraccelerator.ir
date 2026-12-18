@@ -99,6 +99,75 @@ export const courseInfoSchema = z.object({
 });
 export type CourseInfoInput = z.input<typeof courseInfoSchema>;
 
+// ── Quizzes (6.2b, P-46) ─────────────────────────────────────────────────────
+
+export const QUIZ_LIMITS = { questionsMax: 20, optionsMin: 2, optionsMax: 6, textMax: 300, passMin: 50, passMax: 100, passDefault: 70 } as const;
+const qid = z.string().regex(/^[a-z0-9]{1,20}$/, 'شناسه نامعتبر است.');
+
+export const quizQuestionSchema = z
+  .object({
+    id: qid,
+    text: text(QUIZ_LIMITS.textMax, 'متن پرسش'),
+    /** true: several options may be right and the learner picks all of them. */
+    multiple: z.boolean(),
+    options: z
+      .array(z.object({ id: qid, text: text(QUIZ_LIMITS.textMax, 'متن گزینه'), correct: z.boolean() }))
+      .min(QUIZ_LIMITS.optionsMin, `دست‌کم ${QUIZ_LIMITS.optionsMin.toLocaleString('fa-IR')} گزینه لازم است.`)
+      .max(QUIZ_LIMITS.optionsMax, `حداکثر ${QUIZ_LIMITS.optionsMax.toLocaleString('fa-IR')} گزینه.`),
+  })
+  .superRefine((q, ctx) => {
+    const right = q.options.filter((o) => o.correct).length;
+    if (!right) ctx.addIssue({ code: 'custom', path: ['options'], message: 'دست‌کم یک گزینه‌ی درست را مشخص کنید.' });
+    else if (!q.multiple && right > 1) ctx.addIssue({ code: 'custom', path: ['options'], message: 'پرسش تک‌پاسخی فقط یک گزینه‌ی درست دارد.' });
+    if (new Set(q.options.map((o) => o.id)).size !== q.options.length) ctx.addIssue({ code: 'custom', path: ['options'], message: 'شناسه‌ی گزینه‌ها تکراری است.' });
+  });
+export type QuizQuestion = z.output<typeof quizQuestionSchema>;
+
+export const quizSchema = z
+  .object({
+    passPercent: z.number().int().min(QUIZ_LIMITS.passMin, `حد قبولی دست‌کم ${QUIZ_LIMITS.passMin.toLocaleString('fa-IR')}٪ است.`).max(QUIZ_LIMITS.passMax),
+    questions: z.array(quizQuestionSchema).min(1, 'آزمون دست‌کم یک پرسش لازم دارد.').max(QUIZ_LIMITS.questionsMax, `حداکثر ${QUIZ_LIMITS.questionsMax.toLocaleString('fa-IR')} پرسش.`),
+  })
+  .superRefine((q, ctx) => {
+    if (new Set(q.questions.map((x) => x.id)).size !== q.questions.length) ctx.addIssue({ code: 'custom', path: ['questions'], message: 'شناسه‌ی پرسش‌ها تکراری است.' });
+  });
+export type Quiz = z.output<typeof quizSchema>;
+
+export const quizAnswerSchema = z.object({
+  /** question id → chosen option ids */
+  answers: z.record(z.string().max(20), z.array(z.string().max(20)).max(QUIZ_LIMITS.optionsMax)),
+});
+
+/** Scores answers: a question counts only when the chosen set equals the right set exactly. */
+export function scoreQuiz(quiz: Quiz, answers: Record<string, string[]>): { score: number; correct: Record<string, boolean> } {
+  const correct: Record<string, boolean> = {};
+  for (const q of quiz.questions) {
+    const right = new Set(q.options.filter((o) => o.correct).map((o) => o.id));
+    const chosen = new Set((answers[q.id] ?? []).filter((id) => q.options.some((o) => o.id === id)));
+    correct[q.id] = chosen.size === right.size && [...chosen].every((id) => right.has(id));
+  }
+  const n = Object.values(correct).filter(Boolean).length;
+  return { score: quiz.questions.length ? Math.round((n / quiz.questions.length) * 100) : 0, correct };
+}
+
+/** What a learner sees of a quiz: never which options are right. */
+export interface QuizForLearner {
+  passPercent: number;
+  questions: { id: string; text: string; multiple: boolean; options: { id: string; text: string }[] }[];
+  attempts: number;
+  /** The latest attempt: score, whether each question was right, and the learner's own choices. */
+  last: QuizAttemptView | null;
+}
+
+export interface QuizAttemptView {
+  score: number;
+  passed: boolean;
+  at: string;
+  by: string;
+  correct: Record<string, boolean>;
+  answers: Record<string, string[]>;
+}
+
 export const lessonInputSchema = z
   .object({
     /** null for a new lesson. */
@@ -108,9 +177,11 @@ export const lessonInputSchema = z
     videoResourceId: uuid.nullable(),
     resourceIds: z.array(uuid).max(LEARNING_LIMITS.resourcesPerLesson, `حداکثر ${LEARNING_LIMITS.resourcesPerLesson.toLocaleString('fa-IR')} منبع برای هر درس.`),
     minutes: z.number().int().min(1, 'مدت باید دست‌کم ۱ دقیقه باشد.').max(LEARNING_LIMITS.minutesMax).nullable(),
+    /** Optional end-of-lesson quiz; when present, passing it marks the lesson done (P-46). */
+    quiz: quizSchema.nullable().default(null),
   })
   .superRefine((l, ctx) => {
-    if (!l.body && !l.videoResourceId && !l.resourceIds.length) ctx.addIssue({ code: 'custom', path: ['body'], message: 'درس باید متن، ویدئو یا دست‌کم یک منبع داشته باشد.' });
+    if (!l.body && !l.videoResourceId && !l.resourceIds.length && !l.quiz) ctx.addIssue({ code: 'custom', path: ['body'], message: 'درس باید متن، ویدئو یا دست‌کم یک منبع داشته باشد.' });
     if (new Set(l.resourceIds).size !== l.resourceIds.length) ctx.addIssue({ code: 'custom', path: ['resourceIds'], message: 'یک منبع دو بار انتخاب شده است.' });
   });
 export type LessonInput = z.input<typeof lessonInputSchema>;
@@ -144,8 +215,11 @@ export interface AdminLesson {
   minutes: number | null;
   videoResourceId: string | null;
   resourceIds: string[];
+  quiz: Quiz | null;
   /** Companies that marked it done; a lesson with completions is archived, never deleted, when removed. */
   completions: number;
+  /** Quiz attempts by all companies. */
+  attempts: number;
 }
 
 export interface AdminCourseView {
@@ -198,6 +272,7 @@ export interface LessonRow {
   minutes: number | null;
   hasVideo: boolean;
   resources: number;
+  hasQuiz: boolean;
   done: { at: string; by: string } | null;
 }
 
@@ -228,7 +303,11 @@ export interface CompanyLessonView {
   videoUnavailable: boolean;
   resources: LessonResourceItem[];
   done: { at: string; by: string } | null;
+  /** Mark done by hand; false when the lesson has a quiz (passing it marks it done). */
   canComplete: boolean;
+  quiz: QuizForLearner | null;
+  /** May send a quiz attempt now (participant, lesson not done yet). */
+  canAttempt: boolean;
   prev: { id: string; title: string } | null;
   next: { id: string; title: string } | null;
 }
@@ -255,4 +334,29 @@ export function courseStatus(lessons: number, done: number): CourseProgressStatu
 
 export function percent(done: number, total: number): number {
   return total > 0 ? Math.round((Math.min(done, total) / total) * 100) : 0;
+}
+
+// ── Progress summaries (6.2b, P-46) ─────────────────────────────────────────
+
+/** Learning progress of one company, for its dashboard and for the program's coaches. */
+export interface LearningSummary {
+  courses: number;
+  completed: number;
+  lessons: number;
+  done: number;
+  /** The next lesson to learn, in course order. */
+  next: { courseId: string; courseTitle: string; lessonId: string; lessonTitle: string } | null;
+}
+
+export interface StaffLearningCourse extends CourseCard {
+  lessonsList: { id: string; title: string; done: { at: string; by: string } | null; quiz: { attempts: number; best: number | null; passed: boolean; passPercent: number } | null }[];
+}
+
+export interface StaffLearningView {
+  companyId: string;
+  companyName: string;
+  programTitle: string;
+  graduated: boolean;
+  courses: StaffLearningCourse[];
+  summary: LearningSummary;
 }

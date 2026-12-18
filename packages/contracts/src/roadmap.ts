@@ -153,6 +153,8 @@ export interface MonitoringRow {
   overdueTasks: number;
   /** Report periods past their due day and not sent (P-44). */
   overdueReports: number;
+  /** Lessons done of all lessons in the program's published courses (P-46). */
+  learning: { done: number; lessons: number };
 }
 export interface MonitoringPage {
   rows: MonitoringRow[];

@@ -39,6 +39,7 @@ export default defineConfig({
     { name: 'tasks', testMatch: /tasks\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'reports', testMatch: /reports\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'learning', testMatch: /learning\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'quizzes', testMatch: /quizzes\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'company-documents', testMatch: /company-documents\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'company-application', testMatch: /company-application\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'public-pages', testMatch: /public-pages\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },

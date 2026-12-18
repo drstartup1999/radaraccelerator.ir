@@ -68,6 +68,8 @@ model Lesson {
   body            String    @default("")
   minutes         Int?
   videoResourceId String?   @db.Uuid
+  /// Quiz | null (6.2b, P-46). Attempts keep their own copy, so editing it never changes past results.
+  quiz            Json?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   /// Removed from the course. Kept (with its completions) as learning history.
@@ -76,6 +78,7 @@ model Lesson {
   course      Course             @relation(fields: [courseId], references: [id], onDelete: Restrict)
   resources   LessonResource[]
   completions LessonCompletion[]
+  attempts    QuizAttempt[]
 
   @@index([courseId, archivedAt])
   @@map("lessons")
@@ -106,4 +109,25 @@ model LessonCompletion {
   @@id([enrollmentId, lessonId])
   @@index([lessonId])
   @@map("lesson_completions")
+}
+
+/// One quiz attempt by a company member (6.2b, P-46). Frozen: the quiz as it was, the answers and the result.
+model QuizAttempt {
+  id           String   @id @default(uuid()) @db.Uuid
+  enrollmentId String   @db.Uuid
+  lessonId     String   @db.Uuid
+  userId       String   @db.Uuid
+  quiz         Json
+  answers      Json
+  /// question id → right or not
+  correct      Json
+  score        Int
+  passed       Boolean
+  createdAt    DateTime @default(now())
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+
+  @@index([enrollmentId, lessonId, createdAt])
+  @@index([lessonId])
+  @@map("quiz_attempts")
 }

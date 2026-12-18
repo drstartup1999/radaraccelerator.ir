@@ -1716,6 +1716,63 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       expect(await prisma.client.auditLog.count({ where: { entityId: course.id, action: { startsWith: 'course.' } } })).toBe(4);
       expect(companyId).toBeTruthy();
     });
+
+    it('quizzes and learning progress (P-46): passing the quiz marks the lesson done; dashboard and coach see progress', async () => {
+      const admin = await signIn('09000000021');
+      const coach = await signIn('09000000011');
+      const quiz = {
+        passPercent: 60,
+        questions: [
+          { id: 'q1', text: 'کدام سند برای ترخیص لازم است؟', multiple: false, options: [{ id: 'a', text: 'گواهی مبدأ', correct: true }, { id: 'b', text: 'کارت ملی', correct: false }] },
+          { id: 'q2', text: 'کدام‌ها هزینه‌ی صادرات‌اند؟', multiple: true, options: [{ id: 'a', text: 'حمل', correct: true }, { id: 'b', text: 'بیمه', correct: true }, { id: 'c', text: 'اجاره‌ی خانه', correct: false }] },
+          { id: 'q3', text: 'اینکوترمز FOB یعنی؟', multiple: false, options: [{ id: 'a', text: 'تحویل روی عرشه', correct: true }, { id: 'b', text: 'تحویل درب انبار', correct: false }] },
+        ],
+      };
+      const info = { title: 'آزمون‌دار', summary: 'دوره‌ی آزمون‌دار.', objectives: [], status: 'published', programIds: [OPEN_PROGRAM], version: null };
+      let course = (await http().post('/admin/learning/courses').set('Cookie', admin).send(info).expect(201)).body;
+      const bad = { ...quiz, questions: [{ ...quiz.questions[0], options: [{ id: 'a', text: 'x', correct: true }, { id: 'b', text: 'y', correct: true }] }] };
+      const lessons = [
+        { id: null, title: 'خواندن', body: 'متن درس.', videoResourceId: null, resourceIds: [], minutes: 5 },
+        { id: null, title: 'آزمون پایانی', body: '', videoResourceId: null, resourceIds: [], minutes: 10, quiz },
+      ];
+      await http().put(`/admin/learning/courses/${course.id}/lessons`).set('Cookie', admin).send({ lessons: [{ ...lessons[1], quiz: bad }], version: 0 }).expect(400);
+      course = (await http().put(`/admin/learning/courses/${course.id}/lessons`).set('Cookie', admin).send({ lessons, version: 0 }).expect(200)).body;
+      expect(course.lessons[1]).toMatchObject({ quiz: { passPercent: 60 }, attempts: 0 });
+      const [l1, l2] = course.lessons;
+
+      const { cookie, companyId } = await accepted();
+      const url = `/workspace/company/learning/courses/${course.id}/lessons/${l2.id}`;
+      let lesson = (await http().get(url).set('Cookie', cookie).expect(200)).body;
+      expect(lesson).toMatchObject({ canComplete: false, canAttempt: true, quiz: { passPercent: 60, attempts: 0, last: null } });
+      expect(JSON.stringify(lesson.quiz)).not.toContain('correct');
+      await http().post(`${url}/complete`).set('Cookie', cookie).expect(400);
+      const inc = await http().post(`${url}/quiz`).set('Cookie', cookie).send({ answers: { q1: ['a'] } }).expect(400);
+      expect(Object.keys(inc.body.fields).sort()).toEqual(['q2', 'q3']);
+      await http().post(`${url}/quiz`).set('Cookie', cookie).send({ answers: { q1: ['a', 'b'], q2: ['a'], q3: ['a'] } }).expect(400);
+      lesson = (await http().post(`${url}/quiz`).set('Cookie', cookie).send({ answers: { q1: ['b'], q2: ['a'], q3: ['a'] } }).expect(200)).body;
+      expect(lesson).toMatchObject({ done: null, canAttempt: true, quiz: { attempts: 1, last: { score: 33, passed: false, correct: { q1: false, q2: false, q3: true }, answers: { q2: ['a'] } } } });
+      lesson = (await http().post(`${url}/quiz`).set('Cookie', cookie).send({ answers: { q1: ['a'], q2: ['b', 'a'], q3: ['b'] } }).expect(200)).body;
+      expect(lesson).toMatchObject({ done: { by: expect.any(String) }, canAttempt: false, quiz: { attempts: 2, last: { score: 67, passed: true } } });
+      await http().post(`${url}/quiz`).set('Cookie', cookie).send({ answers: { q1: ['a'], q2: ['a', 'b'], q3: ['a'] } }).expect(409);
+
+      // Dashboard and coach monitoring show progress; the coach sees quiz results.
+      const dash = (await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body;
+      expect(dash.learning).toMatchObject({ next: { courseId: expect.any(String) } });
+      expect(dash.learning.done).toBeGreaterThanOrEqual(1);
+      const mon = (await http().get('/coach/monitoring').set('Cookie', coach).expect(200)).body;
+      expect(mon.rows.find((r: { companyId: string }) => r.companyId === companyId).learning.done).toBe(1);
+      const staff = (await http().get(`/coach/monitoring/${companyId}/learning`).set('Cookie', coach).expect(200)).body;
+      const sc = staff.courses.find((c: { id: string }) => c.id === course.id);
+      expect(sc).toMatchObject({ done: 1, lessons: 2, lessonsList: [{ id: l1.id, done: null, quiz: null }, { id: l2.id, done: { by: expect.any(String) }, quiz: { attempts: 2, best: 67, passed: true, passPercent: 60 } }] });
+      await http().get(`/coach/monitoring/${companyId}/learning`).set('Cookie', cookie).expect(403);
+
+      // Removing the quiz lesson keeps it (attempts are history); attempts keep the quiz as it was.
+      course = (await http().get(`/admin/learning/courses/${course.id}`).set('Cookie', admin).expect(200)).body;
+      expect(course.lessons[1].attempts).toBe(2);
+      await http().put(`/admin/learning/courses/${course.id}/lessons`).set('Cookie', admin).send({ lessons: [{ ...lessons[0], id: l1.id }], version: course.version }).expect(200);
+      expect(await prisma.client.lesson.count({ where: { id: l2.id, archivedAt: { not: null } } })).toBe(1);
+      expect(await prisma.client.quizAttempt.count({ where: { lessonId: l2.id } })).toBe(2);
+    });
   });
 
   describe('admission decisions (P-41)', () => {
