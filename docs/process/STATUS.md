@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۶ — شتاب‌دهی |
-| نقطه‌ی بازبینی فعلی | ۶.۵الف — فارغ‌التحصیلی و «عملکرد و سوابق» (P-53)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/6.5-evaluation` |
-| نقطه‌ی قبلی | ۶.۴د ادغام شد ([PR #35](https://github.com/drstartup1999/radaraccelerator.ir/pull/35)، 7e96d7c) |
-| نقطه‌ی بعدی | ۶.۵ب — ارزیابی پروژه و عملکرد با شورای راهبردی (Council §3.3)؛ سپس ۶.۵ج مشکلات و اقدام‌های اصلاحی کوچ (Coach §3.4 E–F) |
+| نقطه‌ی بازبینی فعلی | ۶.۵ب — ارزیابی پروژه و عملکرد با شورای راهبردی (P-54)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/6.5b-project-evaluation` / PR #37 |
+| نقطه‌ی قبلی | ۶.۵الف ادغام شد ([PR #36](https://github.com/drstartup1999/radaraccelerator.ir/pull/36)، b0a30a8) |
+| نقطه‌ی بعدی | ۶.۵ج — شاخص‌های عملکرد، مشکلات و اقدام‌های اصلاحی در پایش کوچ (Coach §3.4 E–F)، روی شاخه‌ی `checkpoint/6.5c-issues`؛ سپس فاز ۷ |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۶.۵ب ساخته شد
+
+- قراردادها (`project-evaluations.ts`): `PROJECT_EVALUATION_LIMITS`، وضعیت‌ها (باز/نتیجه‌دار/لغو)، `projectEvaluationFormSchema`، `projectEvaluationRequestSchema`، `projectEvaluationCancelSchema`/`CloseSchema`، `projectReviewSaveSchema`/`SubmitSchema`، صف‌ها، نماهای `ProjectEvaluationRow`، `ProjectEvaluationDetail`، `ProjectReviewView`، `CoachProjectEvaluationsView`، `ProgramProjectEvaluationsView`.
+- داده (`acceleration.prisma`): `project_evaluation_settings`، `project_evaluations` (نسخه‌ی فرم، نتیجه: میانگین‌ها و امتیاز)، `project_reviews`. Migration `20261219160000_project_evaluations`. Seed: فرم آزمایشی «ارزیابی پروژه و عملکرد» (به برنامه وصل نیست؛ مدیر انتخاب می‌کند).
+- API: `ProjectEvaluationService` (ماژول شتاب‌دهی: فرم، درخواست، ارزیابی هر عضو، نتیجه) و `ProjectEvaluationsWorkspaceService` (ماژول شرکت‌ها: چه کسی کدام را می‌بیند). مسیرها: `/coach/monitoring/:companyId/evaluations` (GET، POST، GET `:id`، POST `:id/cancel`)؛ `/council/projects` (GET، GET `:id`، POST `:id/review`، GET/PUT `reviews/:id`، POST `reviews/:id/submit|discard`)؛ `/admin/programs/:programId/evaluations` (GET، PUT `form`، GET `:id`، POST `:id/cancel|close`).
+- وب: `components/project-evaluations/` (`paths.ts`، فهرست، پرونده، ویرایشگر ارزیابی، فرم درخواست، انتخاب فرم، دکمه‌های لغو/بستن). مسیرها: `/council/projects` (+ `<id>`، `reviews/<id>`)، زبانه‌ی «ارزیابی پروژه» در `/coach/monitoring/<id>/evaluations` (+ `<id>`)، `/admin/programs/<id>/evaluations` (+ `<id>`) و کارت آن در صفحه‌ی برنامه. فیلتر صف شورا (`ApplicantFilters`) حالا زبانه‌های دلخواه می‌گیرد.
+- تست: سناریوی P-54 در تست‌های API (۱۳۴/۱۳۴)، پروژه‌ی Playwright `project-evaluation`، اسکرین‌شات‌ها در `docs/reviews/6.5b/`. پاک‌سازی محلی پیش از تصویر: `delete from project_reviews; delete from project_evaluations;`.
 
 ## آن‌چه در ۶.۵الف ساخته شد
 
@@ -296,7 +304,7 @@
 
 ## قدم بعدی دقیقاً چیست
 
-1. ۶.۵ب را روی شاخه‌ی `checkpoint/6.5b-project-evaluation` بساز: فرم ارزیابی پروژه‌ی برنامه (مدیر، با فرم‌ساز و نسخه)، درخواست ارزیابی از کوچ پس از تکمیل نقطه‌ی عطف یا پروژه، صف و پرونده‌ی «ارزیابی پروژه و عملکرد» شورا، ارزیابی مستقل هر عضو، میانگین هر معیار و امتیاز کل، سابقه برای مقایسه، و انتشار خلاصه برای شرکت در «عملکرد و سوابق».
+1. ۶.۵ج را روی شاخه‌ی `checkpoint/6.5c-issues` بساز (Coach §3.4 E–F): شاخص‌های عملکرد هر شرکت در پایش کوچ از داده‌های موجود (بدون شاخص ساختگی)، ثبت مشکل با شدت و وضعیت، اقدام اصلاحی با مسئول و مهلت، پیگیری تا حل، و نمای آن برای مدیر. بعد از ادغام، فاز ۷ (مالی، تیکت، گزارش‌ها، ورود/خروج داده) را شروع کن.
 2. اگر hamed پروژه‌ی گردو را ساخت: طبق `docs/deployment/gerdoo.md` محیط Staging را راه بینداز و لینک بده.
 3. اگر لوگوی SVG رسید، فایل‌ها با بخش فایل‌ها بارگذاری و در «هویت بصری» نشان داده می‌شوند.
 

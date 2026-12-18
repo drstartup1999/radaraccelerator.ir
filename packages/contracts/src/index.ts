@@ -29,3 +29,4 @@ export * from './mentorship.js';
 export * from './partners.js';
 export * from './meeting-records.js';
 export * from './performance.js';
+export * from './project-evaluations.js';

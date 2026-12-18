@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView, ProgramTasksView, StaffTasksView, StaffTaskDetail, CompanyTasksView, CompanyTaskDetail, ProgramReportsView, StaffReportsView, StaffReportDetail, CompanyReportsView, CompanyReportDetail, LibraryView, AdminCoursesView, AdminCourseView, CompanyLearningView, CompanyResourcesView, CompanyCourseView, CompanyLessonView, StaffLearningView, CalendarView, CalendarEventDetail, CalendarEventItem, EventFormOptions, EventTypeView, CompanyMentorshipView, MentorshipRequestView, MentorshipRequestRow, MentorProfileView, MentorshipSummary, MentorCard, CompanyPartnersView, PartnerView, PartnerRequestRow, PartnerRequestView, AdminPartnersView, AdminPartnerView, CompanyCoachView, ConversationView, ConversationRow, MeetingRecordState, MeetingRecordsView, CompanyPerformanceView } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView, ProgramTasksView, StaffTasksView, StaffTaskDetail, CompanyTasksView, CompanyTaskDetail, ProgramReportsView, StaffReportsView, StaffReportDetail, CompanyReportsView, CompanyReportDetail, LibraryView, AdminCoursesView, AdminCourseView, CompanyLearningView, CompanyResourcesView, CompanyCourseView, CompanyLessonView, StaffLearningView, CalendarView, CalendarEventDetail, CalendarEventItem, EventFormOptions, EventTypeView, CompanyMentorshipView, MentorshipRequestView, MentorshipRequestRow, MentorProfileView, MentorshipSummary, MentorCard, CompanyPartnersView, PartnerView, PartnerRequestRow, PartnerRequestView, AdminPartnersView, AdminPartnerView, CompanyCoachView, ConversationView, ConversationRow, MeetingRecordState, MeetingRecordsView, CompanyPerformanceView, ProgramProjectEvaluationsView, ProjectEvaluationDetail, CoachProjectEvaluationsView, ProjectEvaluationsPage, ProjectReviewView } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -598,4 +598,32 @@ export function getCoachAwaiting(): Promise<{ count: number }> {
 
 export function getCoachProfile(): Promise<MentorProfileView | null> {
   return apiGet<MentorProfileView | null>('/coach/conversations/profile');
+}
+
+export function getProgramProjectEvaluations(programId: string): Promise<ProgramProjectEvaluationsView> {
+  return apiGet<ProgramProjectEvaluationsView>(`/admin/programs/${encodeURIComponent(programId)}/evaluations`);
+}
+
+export function getAdminProjectEvaluation(programId: string, id: string): Promise<ProjectEvaluationDetail> {
+  return apiGet<ProjectEvaluationDetail>(`/admin/programs/${encodeURIComponent(programId)}/evaluations/${encodeURIComponent(id)}`);
+}
+
+export function getCoachProjectEvaluations(companyId: string): Promise<CoachProjectEvaluationsView> {
+  return apiGet<CoachProjectEvaluationsView>(`/coach/monitoring/${encodeURIComponent(companyId)}/evaluations`);
+}
+
+export function getCoachProjectEvaluation(companyId: string, id: string): Promise<ProjectEvaluationDetail> {
+  return apiGet<ProjectEvaluationDetail>(`/coach/monitoring/${encodeURIComponent(companyId)}/evaluations/${encodeURIComponent(id)}`);
+}
+
+export function getCouncilProjects(query: { filter?: string; program?: string; q?: string }): Promise<ProjectEvaluationsPage> {
+  return apiGet<ProjectEvaluationsPage>(`/council/projects${qs(query)}`);
+}
+
+export function getCouncilProject(id: string): Promise<ProjectEvaluationDetail> {
+  return apiGet<ProjectEvaluationDetail>(`/council/projects/${encodeURIComponent(id)}`);
+}
+
+export function getCouncilProjectReview(id: string): Promise<ProjectReviewView> {
+  return apiGet<ProjectReviewView>(`/council/projects/reviews/${encodeURIComponent(id)}`);
 }

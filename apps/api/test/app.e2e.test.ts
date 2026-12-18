@@ -2049,6 +2049,118 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       expect(await prisma.client.auditLog.count({ where: { action: 'enrollment.graduated', entityId: companyId } })).toBe(1);
     });
 
+    it('project evaluation (P-54): a coach asks after a milestone, council members review independently, the averaged result stays internal', async () => {
+      const admin = await signIn('09000000021');
+      const coach = await signIn('09000000011');
+      const first = await signIn('09000000014');
+      const second = await signIn('09000000015');
+      const mentor = await signIn('09000000012');
+      const { cookie: company, companyId } = await accepted();
+      const base = `/coach/monitoring/${companyId}/evaluations`;
+      const ask = { milestoneId: null, title: 'ورود به بازار امارات', summary: 'نخستین محموله به دبی رسید و قرارداد نماینده امضا شد.', note: 'لطفاً کیفیت تحویل‌ها را هم بسنجید.' };
+
+      // No form yet: the coach cannot ask.
+      const adminView = (await http().get(`/admin/programs/${OPEN_PROGRAM}/evaluations`).set('Cookie', admin).expect(200)).body;
+      const choice = adminView.choices.find((c: { purpose: string }) => c.purpose === 'project_evaluation');
+      expect(choice).toBeTruthy();
+      expect(adminView.councilMembers).toBe(2);
+      await http().put(`/admin/programs/${OPEN_PROGRAM}/evaluations/form`).set('Cookie', admin).send({ formVersionId: null }).expect(200);
+      expect((await http().get(base).set('Cookie', coach).expect(200)).body).toMatchObject({ formReady: false, councilReady: true });
+      await http().post(base).set('Cookie', coach).send(ask).expect(400);
+      await http().put(`/admin/programs/${OPEN_PROGRAM}/evaluations/form`).set('Cookie', coach).send({ formVersionId: choice.latest.versionId }).expect(403);
+      const wrong = (await prisma.client.formVersion.findFirstOrThrow({ where: { template: { purpose: 'council' } } })).id;
+      await http().put(`/admin/programs/${OPEN_PROGRAM}/evaluations/form`).set('Cookie', admin).send({ formVersionId: wrong }).expect(400);
+      expect((await http().put(`/admin/programs/${OPEN_PROGRAM}/evaluations/form`).set('Cookie', admin).send({ formVersionId: choice.latest.versionId }).expect(200)).body.form).toMatchObject({ versionId: choice.latest.versionId });
+
+      // A milestone the company achieved can be sent once.
+      let road = (await http().get(`/coach/monitoring/${companyId}`).set('Cookie', coach).expect(200)).body;
+      const edit = async (change: object) => {
+        road = (await http().post(`/coach/monitoring/${companyId}/roadmap`).set('Cookie', coach).send({ version: road.roadmap?.updatedAt ?? '', change }).expect(200)).body;
+      };
+      if (!road.roadmap) await edit({ op: 'start' });
+      if (!road.roadmap.phases.length) await edit({ op: 'phase.add', title: 'ورود به بازار', description: '', deliverables: [], startsOn: '', endsOn: '' });
+      await edit({ op: 'milestone.add', phaseId: road.roadmap.phases[0].id, title: 'نخستین محموله‌ی صادراتی', dueOn: null });
+      const milestone = road.roadmap.phases[0].milestones.find((m: { title: string }) => m.title === 'نخستین محموله‌ی صادراتی');
+      await http().post(base).set('Cookie', coach).send({ ...ask, milestoneId: milestone.id }).expect(400);
+      await edit({ op: 'milestone.achieved', milestoneId: milestone.id, achieved: true });
+      const cv = (await http().get(base).set('Cookie', coach).expect(200)).body;
+      expect(cv).toMatchObject({ formReady: true, councilReady: true });
+      expect(cv.milestones.map((m: { id: string }) => m.id)).toContain(milestone.id);
+      await http().post(base).set('Cookie', coach).send({ ...ask, summary: 'کوتاه' }).expect(400);
+      await http().post(base).set('Cookie', company).send(ask).expect(403);
+      const { id } = (await http().post(base).set('Cookie', coach).send({ ...ask, milestoneId: milestone.id }).expect(201)).body;
+      await http().post(base).set('Cookie', coach).send({ ...ask, milestoneId: milestone.id }).expect(400);
+      expect((await http().get(base).set('Cookie', coach).expect(200)).body.milestones.map((m: { id: string }) => m.id)).not.toContain(milestone.id);
+
+      // The council queue and file.
+      const todo = (await http().get('/council/projects').set('Cookie', first).expect(200)).body;
+      expect(todo.rows.find((r: { id: string }) => r.id === id)).toMatchObject({ status: 'open', you: 'not_started', submitted: 0, members: 2, milestone: { title: 'نخستین محموله‌ی صادراتی' } });
+      await http().get('/council/projects').set('Cookie', coach).expect(403);
+      await http().get('/council/projects').set('Cookie', company).expect(403);
+      await http().get(`/council/projects/${id}`).set('Cookie', mentor).expect(403);
+      const file = (await http().get(`/council/projects/${id}`).set('Cookie', first).expect(200)).body;
+      expect(file).toMatchObject({ canReview: true, myReview: null, result: null, individual: [], summary: ask.summary, note: ask.note, form: { definition: expect.any(Object) } });
+      expect(file.roadmap.length).toBeGreaterThan(0);
+
+      const review = async (cookie: string, answers: Record<string, number | string>, comment: string, on = id) => {
+        const { id: rid } = (await http().post(`/council/projects/${on}/review`).set('Cookie', cookie).expect(201)).body;
+        const r = (await http().get(`/council/projects/reviews/${rid}`).set('Cookie', cookie).expect(200)).body;
+        const saved = (await http().put(`/council/projects/reviews/${rid}`).set('Cookie', cookie).send({ answers, comment, expectedUpdatedAt: r.updatedAt }).expect(200)).body;
+        return { rid: rid as string, saved };
+      };
+      const one = await review(first, { peresult: 5, pequality: 4 }, 'کوتاه');
+      await http().post(`/council/projects/reviews/${one.rid}/submit`).set('Cookie', first).send({ expectedUpdatedAt: one.saved.updatedAt }).expect(400);
+      const fixed = (await http().put(`/council/projects/reviews/${one.rid}`).set('Cookie', first).send({ answers: { peresult: 5, pequality: 4, petime: 3, peteam: 4 }, comment: 'نتیجه خوب بود و تحویل‌ها کامل.', expectedUpdatedAt: one.saved.updatedAt }).expect(200)).body;
+      await http().post(`/council/projects/reviews/${one.rid}/submit`).set('Cookie', first).send({ expectedUpdatedAt: fixed.updatedAt }).expect(204);
+      // Independence: the other member reads neither the review nor its score.
+      await http().get(`/council/projects/reviews/${one.rid}`).set('Cookie', second).expect(404);
+      const mid = (await http().get(`/council/projects/${id}`).set('Cookie', second).expect(200)).body;
+      expect(mid.memberProgress.every((m: { score: number | null }) => m.score === null)).toBe(true);
+      expect(mid.individual).toEqual([]);
+      // Once a member submitted, the coach can no longer cancel.
+      const coachFile = (await http().get(`${base}/${id}`).set('Cookie', coach).expect(200)).body;
+      expect(coachFile).toMatchObject({ canCancel: false, canReview: false });
+      await http().post(`${base}/${id}/cancel`).set('Cookie', coach).send({ reason: 'دیگر لازم نیست.', expectedUpdatedAt: coachFile.updatedAt }).expect(409);
+
+      const two = await review(second, { peresult: 3, pequality: 4, petime: 5, peteam: 2 }, 'تحویل‌ها خوب بود اما زمان‌بندی جای کار دارد.');
+      await http().post(`/council/projects/reviews/${two.rid}/submit`).set('Cookie', second).send({ expectedUpdatedAt: two.saved.updatedAt }).expect(204);
+
+      // Result: per-criterion averages and the weighted score on them: (4×2 + 4×2 + 4 + 3) / 6 = 3.83.
+      const done = (await http().get(`/council/projects/${id}`).set('Cookie', first).expect(200)).body;
+      expect(done).toMatchObject({ status: 'completed', canReview: false, result: { score: 3.83, memberCount: 2, closedEarly: false } });
+      expect(done.result.criteria.find((c: { id: string }) => c.id === 'peresult').average).toBe(4);
+      expect(done.individual).toHaveLength(2);
+      expect((await http().get('/council/projects').query({ filter: 'done' }).set('Cookie', first).expect(200)).body.rows.map((r: { id: string }) => r.id)).toContain(id);
+      expect((await http().get(`${base}/${id}`).set('Cookie', coach).expect(200)).body.result.score).toBe(3.83);
+      expect((await http().get(`/admin/programs/${OPEN_PROGRAM}/evaluations/${id}`).set('Cookie', admin).expect(200)).body.individual).toHaveLength(2);
+
+      // A second request: cancelled by the coach before any review, then history shows only completed ones.
+      const { id: id2 } = (await http().post(base).set('Cookie', coach).send({ ...ask, title: 'بازاریابی دیجیتال' }).expect(201)).body;
+      const f2 = (await http().get(`${base}/${id2}`).set('Cookie', coach).expect(200)).body;
+      expect(f2.canCancel).toBe(true);
+      expect(f2.history.map((h: { id: string }) => h.id)).toEqual([id]);
+      await http().post(`${base}/${id2}/cancel`).set('Cookie', coach).send({ reason: 'دیگر لازم نیست.', expectedUpdatedAt: f2.updatedAt }).expect(204);
+      await http().post(`/council/projects/${id2}/review`).set('Cookie', first).expect(400);
+
+      // A third: the admin closes it with one review when a member cannot take part.
+      const { id: id3 } = (await http().post(base).set('Cookie', coach).send({ ...ask, title: 'مشارکت در نمایشگاه' }).expect(201)).body;
+      const three = await review(first, { peresult: 4, pequality: 4, petime: 4, peteam: 4 }, 'همه‌چیز در حد انتظار بود.', id3);
+      let a3 = (await http().get(`/admin/programs/${OPEN_PROGRAM}/evaluations/${id3}`).set('Cookie', admin).expect(200)).body;
+      expect(a3.canClose).toBe(false);
+      await http().post(`/council/projects/reviews/${three.rid}/submit`).set('Cookie', first).send({ expectedUpdatedAt: three.saved.updatedAt }).expect(204);
+      a3 = (await http().get(`/admin/programs/${OPEN_PROGRAM}/evaluations/${id3}`).set('Cookie', admin).expect(200)).body;
+      expect(a3).toMatchObject({ canClose: true, canCancel: false });
+      await http().post(`/admin/programs/${OPEN_PROGRAM}/evaluations/${id3}/close`).set('Cookie', coach).send({ reason: 'عضو دوم در سفر است.', expectedUpdatedAt: a3.updatedAt }).expect(403);
+      await http().post(`/admin/programs/${OPEN_PROGRAM}/evaluations/${id3}/close`).set('Cookie', admin).send({ reason: 'عضو دوم در سفر است.', expectedUpdatedAt: a3.updatedAt }).expect(204);
+      expect((await http().get(`/admin/programs/${OPEN_PROGRAM}/evaluations/${id3}`).set('Cookie', admin).expect(200)).body.result).toMatchObject({ score: 4, memberCount: 1, closedEarly: true });
+
+      // The company sees none of it.
+      const perf = (await http().get('/workspace/company/performance').set('Cookie', company).expect(200)).body;
+      expect(JSON.stringify(perf)).not.toMatch(/ورود به بازار امارات|3\.83|کیفیت تحویل/);
+      await http().get(base).set('Cookie', company).expect(403);
+      expect(await prisma.client.auditLog.count({ where: { action: 'project_evaluation.result_computed', entityId: companyId } })).toBe(2);
+    });
+
     it('meeting records (P-52): coach writes and shares minutes, company sees them without internal notes and closes its actions', async () => {
       const admin = await signIn('09000000021');
       const coach = await signIn('09000000011');

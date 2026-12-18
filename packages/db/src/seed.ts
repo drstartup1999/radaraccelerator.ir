@@ -146,6 +146,27 @@ const TEST_COUNCIL_FORM: FormDefinition = {
   ],
 };
 
+/** Test project evaluation form (6.5b, P-54): the admin picks it for a program. Real parameters (about ten) come from hamed. */
+const PROJECT_TEMPLATE_ID = '00000000-0000-4000-8200-000000000071';
+const PROJECT_VERSION_ID = '00000000-0000-4000-8200-000000000072';
+const TEST_PROJECT_FORM: FormDefinition = {
+  scoring: { min: 1, max: 5 },
+  sections: [
+    {
+      id: 'pecrit',
+      title: '[آزمایشی] معیارهای ارزیابی پروژه و عملکرد',
+      description: '[جای‌گذار] حدود ده معیار واقعی را مدیر در فرم‌ساز تعریف می‌کند.',
+      fields: [
+        { id: 'peresult', type: 'score', label: '[آزمایشی] دستیابی به نتیجه‌ی موردانتظار', required: true, weight: 2 },
+        { id: 'pequality', type: 'score', label: '[آزمایشی] کیفیت تحویل‌ها', required: true, weight: 2 },
+        { id: 'petime', type: 'score', label: '[آزمایشی] پایبندی به زمان‌بندی', required: true, weight: 1 },
+        { id: 'peteam', type: 'score', label: '[آزمایشی] عملکرد تیم', required: true, weight: 1 },
+        { id: 'penext', type: 'long_text', label: '[آزمایشی] پیشنهاد برای گام بعد', required: false, maxLength: 1500 },
+      ],
+    },
+  ],
+};
+
 /** Test application form for the open test call, so the application flow (4.2) can be tried end to end. Real forms come from hamed. */
 const APPLICATION_TEMPLATE_ID = '00000000-0000-4000-8200-000000000001';
 const APPLICATION_VERSION_ID = '00000000-0000-4000-8200-000000000002';
@@ -349,6 +370,17 @@ async function main() {
   await prisma.formVersion.upsert({
     where: { id: REPORT_VERSION_ID },
     create: { id: REPORT_VERSION_ID, templateId: REPORT_TEMPLATE_ID, number: 1, definition: TEST_REPORT_FORM, note: 'نسخه‌ی آزمایشی' },
+    update: {},
+  });
+
+  await prisma.formTemplate.upsert({
+    where: { id: PROJECT_TEMPLATE_ID },
+    create: { id: PROJECT_TEMPLATE_ID, name: '[آزمایشی] فرم ارزیابی پروژه و عملکرد', purpose: 'project_evaluation', description: '[جای‌گذار] فرم نمونه برای آزمایش؛ فرم واقعی را مدیر می‌سازد.', draft: TEST_PROJECT_FORM },
+    update: {},
+  });
+  await prisma.formVersion.upsert({
+    where: { id: PROJECT_VERSION_ID },
+    create: { id: PROJECT_VERSION_ID, templateId: PROJECT_TEMPLATE_ID, number: 1, definition: TEST_PROJECT_FORM, note: 'نسخه‌ی آزمایشی' },
     update: {},
   });
 
