@@ -30,3 +30,4 @@ export * from './partners.js';
 export * from './meeting-records.js';
 export * from './performance.js';
 export * from './project-evaluations.js';
+export * from './issues.js';

@@ -2161,6 +2161,66 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       expect(await prisma.client.auditLog.count({ where: { action: 'project_evaluation.result_computed', entityId: companyId } })).toBe(2);
     });
 
+    it('issues and corrective actions (P-55): the coach records problems with actions and follows them up; indicators come from program data; the company sees none of it', async () => {
+      const coach = await signIn('09000000011');
+      const mentor = await signIn('09000000012');
+      const { cookie: company, companyId } = await accepted();
+      const other = await accepted();
+      const base = `/coach/monitoring/${companyId}/issues`;
+      const coachId = (await prisma.client.user.findUniqueOrThrow({ where: { mobile: '09000000011' } })).id;
+
+      const empty = (await http().get(base).set('Cookie', coach).expect(200)).body;
+      expect(empty).toMatchObject({ editable: true, graduated: false, issues: [], indicators: { openIssues: 0, highIssues: 0 } });
+      expect(empty.people.team.map((p: { id: string }) => p.id)).toContain(coachId);
+      const memberId = empty.people.company[0].id;
+      await http().get(base).set('Cookie', company).expect(403);
+      await http().get(base).set('Cookie', mentor).expect(403);
+
+      const yesterday = tehranYmd(new Date(Date.now() - 86_400_000));
+      const body = { kind: 'delay', severity: 'high', title: 'تأخیر در گرفتن مجوز صادرات', description: 'مجوز بهداشت هنوز صادر نشده است.', actions: [{ title: 'پیگیری از اداره‌ی بهداشت', owner: 'company', ownerUserId: memberId, dueOn: yesterday }, { title: 'معرفی کارگزار', owner: 'team', ownerUserId: coachId }] };
+      await http().post(base).set('Cookie', coach).send({ ...body, kind: 'unknown' }).expect(400);
+      await http().post(base).set('Cookie', coach).send({ ...body, actions: [{ ...body.actions[0], ownerUserId: coachId }] }).expect(400);
+      // Someone from another company cannot be named responsible.
+      const otherMember = (await http().get(`/coach/monitoring/${other.companyId}/issues`).set('Cookie', coach).expect(200)).body.people.company[0].id;
+      await http().post(base).set('Cookie', coach).send({ ...body, actions: [{ ...body.actions[0], ownerUserId: otherMember }] }).expect(400);
+      const { id } = (await http().post(base).set('Cookie', coach).send(body).expect(201)).body;
+
+      let v = (await http().get(base).set('Cookie', coach).expect(200)).body;
+      const issue = v.issues[0];
+      expect(issue).toMatchObject({ id, status: 'open', severity: 'high', kind: 'delay', createdBy: { id: coachId } });
+      expect(issue.actions).toMatchObject([{ owner: 'company', ownerUser: { id: memberId }, overdue: true, status: 'open' }, { owner: 'team', overdue: false }]);
+      expect(v.indicators).toMatchObject({ openIssues: 1, highIssues: 1 });
+      expect(v.indicators.delayed).toBeGreaterThanOrEqual(1);
+      expect((await http().get('/coach/monitoring').set('Cookie', coach).expect(200)).body.rows.find((r: { companyId: string }) => r.companyId === companyId).openIssues).toBe(1);
+
+      // Follow-up: done, a new action, edit with version check, resolve, reopen.
+      await http().post(`${base}/${id}/actions/${issue.actions[0].id}`).set('Cookie', coach).send({ status: 'done' }).expect(204);
+      await http().post(`${base}/${id}/actions`).set('Cookie', coach).send({ title: 'درخواست مجدد مجوز', owner: 'company', ownerUserId: null, dueOn: null }).expect(204);
+      v = (await http().get(base).set('Cookie', coach).expect(200)).body;
+      expect(v.issues[0].actions).toHaveLength(3);
+      expect(v.issues[0].actions[0]).toMatchObject({ status: 'done', overdue: false, by: { id: coachId } });
+      await http().put(`${base}/${id}`).set('Cookie', coach).send({ ...body, severity: 'medium', expectedUpdatedAt: new Date(0).toISOString() }).expect(409);
+      await http().put(`${base}/${id}`).set('Cookie', coach).send({ ...body, severity: 'medium', expectedUpdatedAt: v.issues[0].updatedAt }).expect(204);
+      v = (await http().get(base).set('Cookie', coach).expect(200)).body;
+      await http().post(`${base}/${id}/resolve`).set('Cookie', coach).send({ resolution: 'کو', expectedUpdatedAt: v.issues[0].updatedAt }).expect(400);
+      await http().post(`${base}/${id}/resolve`).set('Cookie', coach).send({ resolution: 'مجوز صادر شد و محموله آماده‌ی ارسال است.', expectedUpdatedAt: v.issues[0].updatedAt }).expect(204);
+      v = (await http().get(base).set('Cookie', coach).expect(200)).body;
+      expect(v.issues[0]).toMatchObject({ status: 'resolved', severity: 'medium', resolvedBy: { id: coachId } });
+      expect(v.indicators.openIssues).toBe(0);
+      await http().post(`${base}/${id}/actions`).set('Cookie', coach).send({ title: 'اقدام دیر', owner: 'team' }).expect(400);
+      await http().post(`${base}/${id}/reopen`).set('Cookie', coach).send({ expectedUpdatedAt: v.issues[0].updatedAt }).expect(204);
+      expect((await http().get(base).set('Cookie', coach).expect(200)).body.issues[0]).toMatchObject({ status: 'open', resolution: null });
+      // An issue of this company is not reachable through another company.
+      await http().post(`/coach/monitoring/${other.companyId}/issues/${id}/resolve`).set('Cookie', coach).send({ resolution: 'نباید ممکن باشد.', expectedUpdatedAt: new Date().toISOString() }).expect(404);
+
+      // The company sees nothing of it.
+      for (const url of ['/workspace/company/performance', '/workspace/company/dashboard', '/workspace/company/tasks']) {
+        const res = await http().get(url).set('Cookie', company);
+        expect(JSON.stringify(res.body)).not.toMatch(/تأخیر در گرفتن مجوز|پیگیری از اداره‌ی بهداشت/);
+      }
+      expect(await prisma.client.auditLog.count({ where: { action: { startsWith: 'issue.' }, entityId: companyId } })).toBe(4);
+    });
+
     it('meeting records (P-52): coach writes and shares minutes, company sees them without internal notes and closes its actions', async () => {
       const admin = await signIn('09000000021');
       const coach = await signIn('09000000011');

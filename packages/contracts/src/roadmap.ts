@@ -155,6 +155,8 @@ export interface MonitoringRow {
   overdueReports: number;
   /** Lessons done of all lessons in the program's published courses (P-46). */
   learning: { done: number; lessons: number };
+  /** Open issues the coaching team recorded (6.5c, P-55). */
+  openIssues: number;
 }
 export interface MonitoringPage {
   rows: MonitoringRow[];
