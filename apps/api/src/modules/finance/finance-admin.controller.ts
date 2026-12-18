@@ -1,5 +1,11 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
 import {
+  adminOrderQuerySchema,
+  adminPaymentQuerySchema,
+  refundSchema,
+  type AdminOrderView,
+  type AdminOrdersPage,
+  type AdminPaymentsPage,
   chargesSaveSchema,
   discountCodeSchema,
   gatewaySaveSchema,
@@ -15,6 +21,7 @@ import { clientIp, CurrentUser, type RadarRequest, type SessionUser } from '../.
 import { AccessService } from '../access/access.service.js';
 import { RequireCapability } from '../access/capability.guard.js';
 import { FinanceAdminService, type Actor } from './finance-admin.service.js';
+import { OrdersAdminService } from './orders-admin.service.js';
 
 const actor = (user: SessionUser, req: RadarRequest): Actor => ({ id: user.id, ip: clientIp(req) });
 
@@ -27,6 +34,7 @@ const actor = (user: SessionUser, req: RadarRequest): Actor => ({ id: user.id, i
 export class FinanceAdminController {
   constructor(
     private readonly finance: FinanceAdminService,
+    private readonly orders: OrdersAdminService,
     private readonly access: AccessService,
   ) {}
 
@@ -88,5 +96,36 @@ export class FinanceAdminController {
   async updateDiscount(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: discountCodeSchema }) body: z.output<typeof discountCodeSchema>): Promise<DiscountCodeRow> {
     await this.access.require(user.id, 'finance.manage');
     return this.finance.updateDiscount(actor(user, req), id, body);
+  }
+
+  // ─── Orders, transactions and refunds (7.1c, P-58) ───────────────────────
+
+  @Get('orders')
+  ordersList(@Query({ schema: adminOrderQuerySchema }) query: z.output<typeof adminOrderQuerySchema>): Promise<AdminOrdersPage> {
+    return this.orders.list(query);
+  }
+
+  @Get('orders/:id')
+  async order(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string): Promise<AdminOrderView> {
+    return this.orders.detail(id, await this.access.can(user.id, 'finance.refund'));
+  }
+
+  @Post('orders/:id/payments/:paymentId/refund')
+  @HttpCode(200)
+  async refund(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Param('paymentId', ParseUUIDPipe) paymentId: string, @Body({ schema: refundSchema }) body: z.output<typeof refundSchema>): Promise<AdminOrderView> {
+    await this.access.require(user.id, 'finance.refund');
+    return this.orders.refund(actor(user, req), id, paymentId, body, true);
+  }
+
+  @Post('orders/:id/payments/:paymentId/verify')
+  @HttpCode(200)
+  async verify(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string, @Param('paymentId', ParseUUIDPipe) paymentId: string): Promise<AdminOrderView> {
+    await this.access.require(user.id, 'finance.manage');
+    return this.orders.recheck(id, paymentId, await this.access.can(user.id, 'finance.refund'));
+  }
+
+  @Get('payments')
+  payments(@Query({ schema: adminPaymentQuerySchema }) query: z.output<typeof adminPaymentQuerySchema>): Promise<AdminPaymentsPage> {
+    return this.orders.payments(query);
   }
 }

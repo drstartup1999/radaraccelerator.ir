@@ -1,9 +1,11 @@
 import { Avatar, Card, StatePanel } from '@radar/ui';
-import { Briefcase, CalendarDays, FolderKanban, Users } from 'lucide-react';
+import { Briefcase, CalendarDays, FolderKanban, ReceiptText, Users } from 'lucide-react';
+import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { COMPANIES_BASE } from '@/components/admin/companies/bits';
 import { EnrollmentCard } from '@/components/admin/companies/enrollment-card';
+import { companyOrdersHref } from '@/components/finance/paths';
 import { BackLink } from '@/components/admin/users/bits';
 import { requireModule } from '@/components/workspace/workspace-route';
 import { formatJalaliDate, formatNumber, toPersianDigits } from '@/lib/format';
@@ -36,6 +38,11 @@ export default async function AdminCompanyPage({ params }: { params: Promise<{ i
             <h1 className="text-2xl font-bold md:text-[28px]">{company.name}</h1>
             <div className="mt-1 text-muted">{company.owner ? `مدیر تیم: ${company.owner.fullName}` : 'بدون مدیر تیم'}</div>
           </div>
+          {me.adminPermissions.includes('finance.view') ? (
+            <Link href={companyOrdersHref(company.id)} className="inline-flex min-h-11 items-center gap-2 rounded-control border border-border-strong px-4 text-[14.5px] font-medium text-text hover:bg-surface-2">
+              <ReceiptText className="size-4" aria-hidden /> سابقه‌ی مالی
+            </Link>
+          ) : null}
         </div>
         <dl className="mt-5 grid gap-4 border-t border-border pt-5 sm:grid-cols-2 lg:grid-cols-4">
           {facts.map((f) => (

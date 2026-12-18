@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۷ — ابزارها (مالی، تیکت، گزارش‌ها) |
-| نقطه‌ی بازبینی فعلی | ۷.۱ب — «خرید و پرداخت» شرکت: سفارش دوره، پیش‌فاکتور، پرداخت آنلاین (درگاه آزمایشی) با تأیید سرور، فاکتور و دوره‌ی خریداری‌شده (P-57)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/7.1b-orders` / PR #40 |
-| نقطه‌ی قبلی | ۷.۱الف ادغام شد ([PR #39](https://github.com/drstartup1999/radaraccelerator.ir/pull/39)، 5b50ab3) |
-| نقطه‌ی بعدی | ۷.۱ج — سفارش‌ها و تراکنش‌ها برای مدیر مالی، استرداد کامل یا جزئی (مجوز حساس تازه)، گزارش‌ها و خروجی، سابقه‌ی مالی هر شرکت؛ شاخه‌ی `checkpoint/7.1c-refunds` |
+| نقطه‌ی بازبینی فعلی | ۷.۱ج — سفارش‌ها، تراکنش‌ها، استرداد و سابقه‌ی مالی هر شرکت برای مدیر مالی (P-58)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/7.1c-refunds` / PR #41 |
+| نقطه‌ی قبلی | ۷.۱ب ادغام شد ([PR #40](https://github.com/drstartup1999/radaraccelerator.ir/pull/40)، bca1b46) |
+| نقطه‌ی بعدی | ۷.۱د — گزارش‌های مالی (درآمد، تخفیف، مالیات، استرداد با فیلتر دوره) و خروجی CSV/Excel با مجوز `reports.export`؛ شاخه‌ی `checkpoint/7.1d-finance-reports` |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۷.۱ج ساخته شد
+
+- قراردادها: `finance.refund` در `ADMIN_PERMISSIONS` و `PERMISSION_AREAS[].extra` (اقدام حساس اضافه‌ی هر بخش)؛ در `finance.ts`: `refundSchema`، `REFUND_STATUSES`، `refundNumber`، فیلترها و `adminOrderQuerySchema`/`adminPaymentQuerySchema`، نماهای `AdminOrdersPage`، `AdminOrderView`، `AdminPaymentView`، `RefundView`، `AdminPaymentsPage`؛ `OrderView.refunds` برای شرکت.
+- داده: `refunds`، `test_gateway_refunds`، ستون‌های `orders.refundedIrr`، `payment_transactions.duplicate/refundedIrr`. Migration `20261219240000_refunds`. Seed: `finance.refund` برای «مدیر کامل» و «مدیر مالی» (محلی با SQL).
+- API: `OrdersAdminService` (فهرست، جزئیات، استرداد، تراکنش‌ها، استعلام)؛ `PaymentGateway.refund`؛ مسیرها زیر `/admin/finance`: GET `orders`، GET `orders/:id`، POST `orders/:id/payments/:paymentId/refund|verify`، GET `payments`.
+- وب: `components/finance/admin-orders.tsx` و `admin-order-forms.tsx`؛ زبانه‌های «سفارش‌ها» و «تراکنش‌ها»؛ دکمه‌ی «سابقه‌ی مالی» در پرونده‌ی شرکت مدیر؛ کارت «استردادها» در صفحه‌ی سفارش شرکت؛ ردیف‌های اقدام حساس اضافه در ماتریس مجوزها.
+- تست: سناریوی P-58 در تست‌های API (۱۳۸/۱۳۸)، `e2e/refunds.spec.ts`، اسکرین‌شات‌ها در `docs/reviews/7.1c/`. پاک‌سازی محلی پیش از تصویر: `delete from refunds; delete from test_gateway_refunds;` و بعد پاک‌سازی ۷.۱ب.
 
 ## آن‌چه در ۷.۱ب ساخته شد
 

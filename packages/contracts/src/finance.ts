@@ -446,6 +446,8 @@ export interface BuyerSnapshot {
 
 export interface OrderView {
   id: string;
+  /** Refunds, company-facing (amount, date and bank reference; the internal reason stays with finance). */
+  refunds: { number: string; amountIrr: number; createdAt: string; referenceId: string | null }[];
   number: string;
   proformaNumber: string;
   invoiceNumber: string | null;
@@ -480,3 +482,127 @@ export interface CompanyFinanceView {
 export const orderNumber = (seq: number) => `RD-${String(seq).padStart(6, '0')}`;
 export const proformaNumber = (seq: number) => `PF-${String(seq).padStart(6, '0')}`;
 export const invoiceNumber = (seq: number) => `INV-${String(seq).padStart(6, '0')}`;
+
+// ─── Admin: orders, transactions and refunds (7.1c, P-58) ─────────────────────
+
+export const REFUND_LIMITS = { reasonMin: 5, reasonMax: 500 } as const;
+export const REFUND_STATUSES = ['pending', 'succeeded', 'failed'] as const;
+export type RefundStatus = (typeof REFUND_STATUSES)[number];
+export const REFUND_STATUS_LABELS: Record<RefundStatus, string> = { pending: 'در جریان', succeeded: 'مسترد شد', failed: 'ناموفق' };
+export const refundNumber = (seq: number) => `RF-${String(seq).padStart(6, '0')}`;
+
+/** Full refund of what is left on a payment, or a partial amount in Toman. Checked again on the server. */
+export const refundSchema = z
+  .object({
+    full: z.boolean(),
+    amountToman: digits('مبلغ استرداد', 1, L.priceTomanMax),
+    reason: z.string().trim().min(REFUND_LIMITS.reasonMin, `دلیل استرداد را دست‌کم در ${fa(REFUND_LIMITS.reasonMin)} حرف بنویسید.`).max(REFUND_LIMITS.reasonMax, `دلیل حداکثر ${fa(REFUND_LIMITS.reasonMax)} حرف است.`),
+    idempotencyKey: z.string().min(8).max(64),
+    version: z.number().int().min(1),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.full && v.amountToman === null) ctx.addIssue({ code: 'custom', path: ['amountToman'], message: 'مبلغ استرداد را بنویسید.' });
+  });
+export type RefundInput = z.input<typeof refundSchema>;
+
+export const ADMIN_ORDER_FILTERS = ['all', 'awaiting_payment', 'paid', 'refunds', 'closed'] as const;
+export type AdminOrderFilter = (typeof ADMIN_ORDER_FILTERS)[number];
+export const ADMIN_ORDER_FILTER_LABELS: Record<AdminOrderFilter, string> = {
+  all: 'همه',
+  awaiting_payment: 'در انتظار پرداخت',
+  paid: 'پرداخت‌شده',
+  refunds: 'استرداد',
+  closed: 'لغو یا منقضی',
+};
+export const adminOrderQuerySchema = z.object({
+  q: z.string().trim().max(80).optional().default(''),
+  status: z.enum(ADMIN_ORDER_FILTERS).optional().default('all'),
+  company: z.union([z.uuid(), z.literal('')]).optional().default(''),
+  page: z.coerce.number().int().min(1).max(1000).optional().default(1),
+});
+export type AdminOrderQuery = z.output<typeof adminOrderQuerySchema>;
+
+export const ADMIN_PAYMENT_FILTERS = ['all', 'succeeded', 'open', 'failed', 'duplicate', 'refunded'] as const;
+export type AdminPaymentFilter = (typeof ADMIN_PAYMENT_FILTERS)[number];
+export const ADMIN_PAYMENT_FILTER_LABELS: Record<AdminPaymentFilter, string> = {
+  all: 'همه',
+  succeeded: 'موفق',
+  open: 'نامعلوم یا در جریان',
+  failed: 'ناموفق یا انصراف',
+  duplicate: 'پرداخت تکراری',
+  refunded: 'دارای استرداد',
+};
+export const adminPaymentQuerySchema = z.object({
+  q: z.string().trim().max(80).optional().default(''),
+  status: z.enum(ADMIN_PAYMENT_FILTERS).optional().default('all'),
+  page: z.coerce.number().int().min(1).max(1000).optional().default(1),
+});
+export type AdminPaymentQuery = z.output<typeof adminPaymentQuerySchema>;
+
+export interface AdminOrderRow extends OrderRow {
+  companyId: string;
+  companyName: string;
+  refundedIrr: number;
+}
+export interface AdminOrdersPage {
+  items: AdminOrderRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  /** Set when the list is filtered to one company. */
+  company: { id: string; name: string } | null;
+  totals: { paidIrr: number; refundedIrr: number; awaiting: number };
+}
+
+export interface RefundView {
+  id: string;
+  number: string;
+  paymentId: string;
+  amountIrr: number;
+  status: RefundStatus;
+  reason: string;
+  referenceId: string | null;
+  message: string | null;
+  createdAt: string;
+  createdByName: string;
+}
+export interface AdminPaymentView extends PaymentView {
+  authority: string | null;
+  /** Money for an order that was already paid; to be refunded. */
+  duplicate: boolean;
+  refundedIrr: number;
+  /** What can still be refunded (0 when nothing or not a successful payment). */
+  refundableIrr: number;
+}
+export interface AdminOrderView extends Omit<OrderView, 'payments' | 'canPay' | 'canCancel' | 'payBlocked'> {
+  companyId: string;
+  payments: AdminPaymentView[];
+  refunds: RefundView[];
+  refundedIrr: number;
+  /** Whether the course access was taken back by a full refund. */
+  accessRevoked: boolean;
+  canRefund: boolean;
+}
+
+export interface AdminPaymentRow {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  companyName: string;
+  title: string;
+  provider: GatewayProvider;
+  amountIrr: number;
+  status: PaymentStatus;
+  referenceId: string | null;
+  duplicate: boolean;
+  refundedIrr: number;
+  createdAt: string;
+  verifiedAt: string | null;
+}
+export interface AdminPaymentsPage {
+  items: AdminPaymentRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: { open: number; duplicate: number };
+}

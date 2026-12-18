@@ -111,12 +111,15 @@ model Order {
   paidAt         DateTime?
   cancelledAt    DateTime?
   cancelledById  String?   @db.Uuid
+  /// Sum of successful refunds on all its payments (7.1c).
+  refundedIrr    BigInt    @default(0)
   version        Int       @default(1)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   payments PaymentTransaction[]
   invoice  Invoice?
+  refunds  Refund[]
 
   @@index([companyId, createdAt])
   @@index([status])
@@ -154,9 +157,14 @@ model PaymentTransaction {
   createdById    String    @db.Uuid
   createdAt      DateTime  @default(now())
   verifiedAt     DateTime?
+  /// Money for an order that was already paid by another attempt; kept and refunded (7.1c).
+  duplicate      Boolean   @default(false)
+  /// Successful and in-flight refunds; never more than amountIrr.
+  refundedIrr    BigInt    @default(0)
   updatedAt      DateTime  @updatedAt
 
-  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refunds Refund[]
 
   @@index([orderId, createdAt])
   @@index([status])
@@ -189,4 +197,41 @@ model TestGatewayPayment {
   settledAt DateTime?
 
   @@map("test_gateway_payments")
+}
+
+/// A refund of (part of) one successful payment through its gateway (7.1c, P-58). Never deleted; numbered RF-000123.
+model Refund {
+  id             String   @id @default(uuid()) @db.Uuid
+  seq            Int      @unique @default(autoincrement())
+  orderId        String   @db.Uuid
+  paymentId      String   @db.Uuid
+  amountIrr      BigInt
+  /// pending | succeeded | failed
+  status         String   @default("pending")
+  reason         String
+  referenceId    String?
+  message        String?
+  idempotencyKey String   @unique
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  order   Order              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  payment PaymentTransaction @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+  @@index([createdAt])
+  @@map("refunds")
+}
+
+/// The bank side of a test-gateway refund (keyed by our refund id, so a retried refund is applied once).
+model TestGatewayRefund {
+  id          String   @id
+  authority   String
+  amountIrr   BigInt
+  referenceId String
+  createdAt   DateTime @default(now())
+
+  @@index([authority])
+  @@map("test_gateway_refunds")
 }

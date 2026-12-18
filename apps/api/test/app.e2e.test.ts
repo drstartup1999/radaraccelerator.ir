@@ -400,7 +400,7 @@ describe('admin users & access (Admin spec §5)', () => {
   it('shows a user with effective permissions and activity', async () => {
     const cookie = await signIn(SUPER);
     const res = await http().get(`/admin/users/${await idOf(FINANCE)}`).set('Cookie', cookie).expect(200);
-    expect(res.body.permissions).toEqual(['finance.view', 'finance.manage', 'finance.configure', 'reports.view']);
+    expect(res.body.permissions).toEqual(['finance.view', 'finance.manage', 'finance.configure', 'finance.refund', 'reports.view']);
     expect(res.body.activity.some((a: { action: string }) => a.action === 'user.signed_in')).toBe(true);
     await http().get('/admin/users/00000000-0000-0000-0000-000000000000').set('Cookie', cookie).expect(404);
   });
@@ -478,7 +478,7 @@ describe('admin users & access (Admin spec §5)', () => {
 
   it('me lists the effective admin permissions', async () => {
     const res = await http().get('/me').set('Cookie', await signIn(FINANCE)).expect(200);
-    expect(res.body.adminPermissions).toEqual(['finance.view', 'finance.manage', 'finance.configure', 'reports.view']);
+    expect(res.body.adminPermissions).toEqual(['finance.view', 'finance.manage', 'finance.configure', 'finance.refund', 'reports.view']);
   });
 });
 
@@ -2715,5 +2715,101 @@ describe('company orders, invoices and online payments (P-57)', () => {
     expect(codes.find((c: { code: string }) => c.code === code).used).toBe(1);
     const actions = (await prisma.client.auditLog.findMany({ where: { entityId: order.id } })).map((a) => a.action);
     expect(actions).toEqual(expect.arrayContaining(['order.created', 'payment.started', 'payment.verified', 'order.paid']));
+  });
+});
+
+describe('finance orders, transactions and refunds (P-58)', () => {
+  const FINANCE = '09000000022';
+  const uniq = () => `09${String(Date.now()).slice(-6)}${Math.floor(Math.random() * 900 + 100)}`;
+  async function registered(name: string) {
+    const mobile = uniq();
+    await clearOtp(mobile);
+    await http().post('/auth/otp/request').send({ mobile, purpose: 'register' }).expect(200);
+    const res = await http().post('/auth/register').send({ fullName: 'خریدار استرداد', companyName: name, mobile, code: '11111' }).expect(200);
+    return ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('radar_session='))!.split(';')[0]!;
+  }
+  async function payOnce(buyer: string, orderId: string) {
+    const p = (await http().post(`/workspace/company/finance/orders/${orderId}/pay`).set('Cookie', buyer).send({ idempotencyKey: `k-${Date.now()}-${Math.random()}` }).expect(200)).body;
+    const authority = p.redirectUrl.split('/').pop();
+    await http().post(`/payments/test-gateway/${authority}`).send({ outcome: 'paid' }).expect(200);
+    return { authority, paymentId: p.paymentId as string };
+  }
+
+  it('lists orders and payments, refunds partly then fully through the gateway, and takes the course back', async () => {
+    const fin = await signIn(FINANCE);
+    const course = await prisma.client.course.create({ data: { title: '[آزمایشی] دوره‌ی استرداد', summary: 'خلاصه', status: 'published' } });
+    const v0 = (await http().get('/admin/finance/pricing').set('Cookie', fin).expect(200)).body.courses.find((c: { courseId: string }) => c.courseId === course.id).version;
+    await http().put(`/admin/finance/pricing/${course.id}`).set('Cookie', fin).send({ priceToman: '300000', status: 'on_sale', version: v0 }).expect(200);
+    let s = (await http().get('/admin/finance/settings').set('Cookie', fin).expect(200)).body;
+    s = (await http().put('/admin/finance/settings/charges').set('Cookie', fin).send({ charges: [], version: s.charges.version }).expect(200)).body;
+    if (!s.gateway.enabled) await http().put('/admin/finance/settings/gateway').set('Cookie', fin).send({ enabled: true, provider: 'test', version: s.gateway.version }).expect(200);
+
+    const name = `[آزمایشی] شرکت استرداد ${Date.now()}`;
+    const buyer = await registered(name);
+    const order = (await http().post('/workspace/company/finance/orders').set('Cookie', buyer).send({ courseId: course.id }).expect(201)).body;
+    // Two attempts both paid at the bank: the second is a duplicate kept for refund.
+    const first = (await http().post(`/workspace/company/finance/orders/${order.id}/pay`).set('Cookie', buyer).send({ idempotencyKey: `a-${Date.now()}` }).expect(200)).body;
+    const second = await payOnce(buyer, order.id);
+    const a1 = first.redirectUrl.split('/').pop();
+    await http().post(`/payments/test-gateway/${a1}`).send({ outcome: 'paid' }).expect(200);
+    await http().get('/payments/callback/test').query({ authority: second.authority }).expect(302);
+    await http().get('/payments/callback/test').query({ authority: a1 }).expect(302);
+
+    // Lists: search by company name and by number; payments filtered to duplicates.
+    const list = (await http().get('/admin/finance/orders').query({ q: name }).set('Cookie', fin).expect(200)).body;
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).toMatchObject({ id: order.id, status: 'paid', totalIrr: 3_000_000, companyName: name, refundedIrr: 0 });
+    expect((await http().get('/admin/finance/orders').query({ q: order.number }).set('Cookie', fin).expect(200)).body.items[0].id).toBe(order.id);
+    const byCompany = (await http().get('/admin/finance/orders').query({ company: list.items[0].companyId }).set('Cookie', fin).expect(200)).body;
+    expect(byCompany).toMatchObject({ total: 1, company: { name }, totals: { paidIrr: 3_000_000 } });
+    const dups = (await http().get('/admin/finance/payments').query({ status: 'duplicate', q: name }).set('Cookie', fin).expect(200)).body;
+    expect(dups.items).toHaveLength(1);
+    expect(dups.items[0]).toMatchObject({ id: first.paymentId, duplicate: true, status: 'succeeded' });
+
+    let v = (await http().get(`/admin/finance/orders/${order.id}`).set('Cookie', fin).expect(200)).body;
+    expect(v).toMatchObject({ canRefund: true, refundedIrr: 0, accessRevoked: false });
+    const main = v.payments.find((p: { duplicate: boolean }) => !p.duplicate);
+    expect(main).toMatchObject({ id: second.paymentId, refundableIrr: 3_000_000 });
+
+    // Who may refund: finance.refund only (a coach has no finance at all).
+    const coach = await signIn('09000000011');
+    await http().get(`/admin/finance/orders/${order.id}`).set('Cookie', coach).expect(403);
+    const body = (x: object) => ({ full: false, amountToman: '', reason: 'درخواست شرکت پس از شروع دوره', idempotencyKey: `r-${Date.now()}-${Math.random()}`, version: v.version, ...x });
+    await http().post(`/admin/finance/orders/${order.id}/payments/${first.paymentId}/refund`).set('Cookie', fin).send(body({ amountToman: '' })).expect(400);
+    await http().post(`/admin/finance/orders/${order.id}/payments/${first.paymentId}/refund`).set('Cookie', fin).send(body({ full: true, reason: 'کم' })).expect(400);
+    await http().post(`/admin/finance/orders/${order.id}/payments/${main.id}/refund`).set('Cookie', fin).send(body({ amountToman: '400000' })).expect(400);
+    await http().post(`/admin/finance/orders/${order.id}/payments/${main.id}/refund`).set('Cookie', fin).send(body({ amountToman: '100000', version: v.version + 1 })).expect(409);
+
+    // The duplicate payment comes back in full; the order itself stays paid.
+    const dupKey = `dup-${Date.now()}`;
+    v = (await http().post(`/admin/finance/orders/${order.id}/payments/${first.paymentId}/refund`).set('Cookie', fin).send(body({ full: true, reason: 'پرداخت تکراری', idempotencyKey: dupKey })).expect(200)).body;
+    expect(v).toMatchObject({ status: 'paid', refundedIrr: 3_000_000, accessRevoked: false });
+    expect(v.refunds[0]).toMatchObject({ amountIrr: 3_000_000, status: 'succeeded', reason: 'پرداخت تکراری', number: expect.stringMatching(/^RF-\d{6}$/) });
+    // Repeating the same request (same key) does nothing more.
+    const again = (await http().post(`/admin/finance/orders/${order.id}/payments/${first.paymentId}/refund`).set('Cookie', fin).send(body({ full: true, reason: 'پرداخت تکراری', idempotencyKey: dupKey, version: 1 })).expect(200)).body;
+    expect(again.refunds).toHaveLength(1);
+
+    // Partial refund of the real payment: access stays; the company sees the refund without the reason.
+    v = (await http().post(`/admin/finance/orders/${order.id}/payments/${main.id}/refund`).set('Cookie', fin).send(body({ amountToman: '100٬000', version: v.version })).expect(200)).body;
+    expect(v).toMatchObject({ status: 'partially_refunded', refundedIrr: 4_000_000, accessRevoked: false });
+    expect(v.payments.find((p: { id: string }) => p.id === main.id)).toMatchObject({ refundedIrr: 1_000_000, refundableIrr: 2_000_000 });
+    let mine = (await http().get(`/workspace/company/finance/orders/${order.id}`).set('Cookie', buyer).expect(200)).body;
+    expect(mine.status).toBe('partially_refunded');
+    expect(mine.refunds).toHaveLength(2);
+    expect(JSON.stringify(mine)).not.toContain('درخواست شرکت');
+    expect((await http().get('/workspace/company/learning').set('Cookie', buyer).expect(200)).body.purchased.map((c: { id: string }) => c.id)).toContain(course.id);
+
+    // The rest: fully refunded, the course is taken back and can be bought again.
+    v = (await http().post(`/admin/finance/orders/${order.id}/payments/${main.id}/refund`).set('Cookie', fin).send(body({ full: true, version: v.version })).expect(200)).body;
+    expect(v).toMatchObject({ status: 'refunded', refundedIrr: 6_000_000, accessRevoked: true, canRefund: false });
+    mine = (await http().get(`/workspace/company/finance/orders/${order.id}`).set('Cookie', buyer).expect(200)).body;
+    expect(mine.status).toBe('refunded');
+    expect((await http().get('/workspace/company/learning').set('Cookie', buyer).expect(200)).body.purchased).toEqual([]);
+    expect((await http().get('/workspace/company/finance').set('Cookie', buyer).expect(200)).body.courses.find((c: { courseId: string }) => c.courseId === course.id).state).toBe('available');
+    expect((await http().get('/admin/finance/orders').query({ status: 'refunds', q: name }).set('Cookie', fin).expect(200)).body.items).toHaveLength(1);
+    expect((await http().get('/admin/finance/payments').query({ status: 'refunded', q: name }).set('Cookie', fin).expect(200)).body.items).toHaveLength(2);
+
+    const actions = (await prisma.client.auditLog.findMany({ where: { entityId: order.id, action: { startsWith: 'refund.' } } })).map((a) => a.action);
+    expect(actions).toEqual(['refund.succeeded', 'refund.succeeded', 'refund.succeeded']);
   });
 });

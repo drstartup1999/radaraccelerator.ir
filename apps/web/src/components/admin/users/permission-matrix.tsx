@@ -18,13 +18,13 @@ export function PermissionMatrix({ value, onChange, disabled, caption }: { value
   const has = new Set(value);
   const editable = !!onChange && !disabled;
 
-  function toggle(area: (typeof PERMISSION_AREAS)[number], level: PermissionLevel) {
-    const perm = area.levels[level]!.permission;
+  function toggle(area: (typeof PERMISSION_AREAS)[number], level: PermissionLevel, extra?: AdminPermission) {
+    const perm = extra ?? area.levels[level]!.permission;
     const next = new Set(has);
     if (next.has(perm)) {
       next.delete(perm);
       // Without view nothing else in the area makes sense.
-      if (level === 'view') for (const l of Object.values(area.levels)) next.delete(l!.permission);
+      if (level === 'view' && !extra) for (const l of [...Object.values(area.levels), ...(area.extra ?? [])]) next.delete(l!.permission);
     } else {
       next.add(perm);
       if (level !== 'view' && area.levels.view) next.add(area.levels.view.permission);
@@ -45,7 +45,7 @@ export function PermissionMatrix({ value, onChange, disabled, caption }: { value
           </tr>
         </thead>
         <tbody>
-          {PERMISSION_AREAS.map((area) => (
+          {PERMISSION_AREAS.map((area) => [
             <tr key={area.key} className="border-t border-border">
               <th scope="row" className="py-2.5 pe-2 text-start font-normal text-text">{area.label}</th>
               {COLUMNS.map((c) => {
@@ -76,8 +76,33 @@ export function PermissionMatrix({ value, onChange, disabled, caption }: { value
                   </td>
                 );
               })}
-            </tr>
-          ))}
+            </tr>,
+            ...(area.extra ?? []).map((x) => {
+              const on = has.has(x.permission);
+              const label = `${area.label}: ${x.label}`;
+              return (
+                <tr key={x.permission}>
+                  <th scope="row" className="py-1 ps-4 pe-2 text-start text-[13.5px] font-normal text-muted">{x.label}</th>
+                  <td />
+                  <td />
+                  <td className="py-1 text-center">
+                    {editable ? (
+                      <label className="relative mx-auto grid size-11 cursor-pointer place-items-center" title={x.label}>
+                        <input type="checkbox" className="peer sr-only" checked={on} onChange={() => toggle(area, 'sensitive', x.permission)} aria-label={label} />
+                        <span className={cn('grid size-6 place-items-center rounded-[6px] border transition-colors peer-focus-visible:ring-[3px] peer-focus-visible:ring-[color-mix(in_oklab,var(--color-focus)_30%,transparent)]', on ? 'border-primary bg-primary text-black' : 'border-border-strong bg-surface hover:border-link')}>
+                          {on ? <Check className="size-3.5" aria-hidden /> : null}
+                        </span>
+                      </label>
+                    ) : (
+                      <span className={cn('mx-auto grid size-6 place-items-center rounded-[6px] border', on ? 'border-primary bg-primary text-black' : 'border-border-strong')} role="img" aria-label={`${label}: ${on ? 'دارد' : 'ندارد'}`} title={x.label}>
+                        {on ? <Check className="size-3.5" aria-hidden /> : null}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            }),
+          ])}
         </tbody>
       </table>
     </div>

@@ -198,6 +198,23 @@ export function OrderPage({ order, paymentId }: { order: OrderView; paymentId: s
               <p className="px-6 pt-2 pb-5 text-sm text-muted">هنوز پرداختی انجام نشده است.</p>
             )}
           </Card>
+          {order.refunds.length ? (
+            <Card className="p-0">
+              <h2 className="px-6 pt-5 font-semibold text-text-strong">استردادها</h2>
+              <ul className="mt-3 divide-y divide-border">
+                {order.refunds.map((r) => (
+                  <li key={r.number} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 py-4">
+                    <span className="tabular text-[15px] text-text">{formatToman(r.amountIrr)}</span>
+                    <span className="text-[13px] text-muted">
+                      {dateTime(r.createdAt)} · <span dir="ltr">{r.number}</span>
+                      {r.referenceId ? <> · کد پیگیری <span dir="ltr" className="font-medium text-text">{r.referenceId}</span></> : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="px-6 pb-5 text-[13px] text-muted">مبلغ به همان کارتی برمی‌گردد که با آن پرداخت شده بود؛ زمان رسیدن آن به حساب به بانک بستگی دارد.</p>
+            </Card>
+          ) : null}
         </div>
 
         <div className="space-y-6">

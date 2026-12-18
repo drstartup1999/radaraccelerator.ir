@@ -7,6 +7,7 @@ import {
   orderNumber,
   priceBreakdown,
   proformaNumber,
+  refundNumber,
   tehranYmd,
   type BuyerSnapshot,
   type CompanyFinanceView,
@@ -20,7 +21,7 @@ import {
   type PriceLine,
   type ShopCourse,
 } from '@radar/contracts';
-import type { DiscountCode, Invoice, Order, PaymentTransaction } from '@radar/db';
+import type { DiscountCode, Invoice, Order, PaymentTransaction, Refund } from '@radar/db';
 import { APP_CONFIG, type AppConfig } from '../../core/config.js';
 import { PrismaService } from '../../core/prisma.service.js';
 import { AccessService } from '../access/access.service.js';
@@ -42,9 +43,10 @@ export interface Buyer {
   programId: string | null;
 }
 
-type OrderWith = Order & { payments: PaymentTransaction[]; invoice: Invoice | null };
+export type OrderWith = Order & { payments: PaymentTransaction[]; invoice: Invoice | null; refunds: Refund[] };
+export const ORDER_INCLUDE = { payments: { orderBy: { createdAt: 'desc' } }, invoice: true, refunds: { orderBy: { createdAt: 'desc' } } } as const;
 const num = (v: bigint) => Number(v);
-const OPEN_PAYMENTS: PaymentStatus[] = ['pending', 'unknown'];
+export const OPEN_PAYMENTS: PaymentStatus[] = ['pending', 'unknown'];
 
 /**
  * Company orders, proforma and final invoices and online payments (7.1b, P-57; Finance §3–5, §10.2). Every amount is
@@ -228,7 +230,7 @@ export class OrdersService {
   }
 
   private async own(b: Buyer, id: string): Promise<OrderWith> {
-    const o = await this.prisma.client.order.findUnique({ where: { id }, include: { payments: { orderBy: { createdAt: 'desc' } }, invoice: true } });
+    const o = await this.prisma.client.order.findUnique({ where: { id }, include: ORDER_INCLUDE });
     if (!o || o.companyId !== b.companyId) throw new NotFoundException({ message: 'سفارش پیدا نشد.' });
     return o;
   }
@@ -248,12 +250,25 @@ export class OrdersService {
   async detail(b: Buyer, id: string): Promise<OrderView> {
     await this.expireDue(b.companyId);
     const o = await this.own(b, id);
-    const [gateway, names] = await Promise.all([this.finance.gateway(), this.users.basics([o.createdById])]);
+    const [gateway, base] = await Promise.all([this.finance.gateway(), this.base(o)]);
     const ready = this.gatewayReady(gateway.value);
     const awaiting = o.status === 'awaiting_payment';
     const confirming = o.payments.some((p) => OPEN_PAYMENTS.includes(p.status as PaymentStatus));
     return {
+      ...base,
+      payments: o.payments.map((p) => this.paymentView(p)),
+      canPay: awaiting && ready,
+      canCancel: awaiting && !confirming,
+      payBlocked: awaiting && !ready ? 'پرداخت آنلاین موقتاً در دسترس نیست. سفارش و پیش‌فاکتور محفوظ است؛ کمی بعد دوباره سر بزنید.' : null,
+    };
+  }
+
+  /** What the company and finance both see of an order (finance adds payments' internals and refund reasons). */
+  async base(o: OrderWith): Promise<Omit<OrderView, 'payments' | 'canPay' | 'canCancel' | 'payBlocked'>> {
+    const names = await this.users.basics([o.createdById]);
+    return {
       id: o.id,
+      refunds: o.refunds.filter((r) => r.status === 'succeeded').map((r) => ({ number: refundNumber(r.seq), amountIrr: num(r.amountIrr), createdAt: r.createdAt.toISOString(), referenceId: r.referenceId })),
       number: orderNumber(o.seq),
       proformaNumber: proformaNumber(o.seq),
       invoiceNumber: o.invoice ? invoiceNumber(o.invoice.seq) : null,
@@ -269,22 +284,27 @@ export class OrdersService {
       expiresAt: o.expiresAt.toISOString(),
       paidAt: o.paidAt?.toISOString() ?? null,
       invoiceIssuedAt: o.invoice?.issuedAt.toISOString() ?? null,
-      payments: o.payments.map((p) => ({
-        id: p.id,
-        provider: p.provider as GatewayProvider,
-        amountIrr: num(p.amountIrr),
-        status: p.status as PaymentStatus,
-        referenceId: p.referenceId,
-        message: p.message,
-        createdAt: p.createdAt.toISOString(),
-        verifiedAt: p.verifiedAt?.toISOString() ?? null,
-        canVerify: OPEN_PAYMENTS.includes(p.status as PaymentStatus) && !!p.authority,
-      })),
-      canPay: awaiting && ready,
-      canCancel: awaiting && !confirming,
-      payBlocked: awaiting && !ready ? 'پرداخت آنلاین موقتاً در دسترس نیست. سفارش و پیش‌فاکتور محفوظ است؛ کمی بعد دوباره سر بزنید.' : null,
       version: o.version,
     };
+  }
+
+  paymentView(p: PaymentTransaction): OrderView['payments'][number] {
+    return {
+      id: p.id,
+      provider: p.provider as GatewayProvider,
+      amountIrr: num(p.amountIrr),
+      status: p.status as PaymentStatus,
+      referenceId: p.referenceId,
+      message: p.message,
+      createdAt: p.createdAt.toISOString(),
+      verifiedAt: p.verifiedAt?.toISOString() ?? null,
+      canVerify: OPEN_PAYMENTS.includes(p.status as PaymentStatus) && !!p.authority,
+    };
+  }
+
+  /** The adapter of a provider (refunds go back through the gateway that took the money). */
+  gateway(provider: string): PaymentGateway | undefined {
+    return this.gateways.get(provider as GatewayProvider);
   }
 
   async cancel(b: Buyer, id: string, version: number): Promise<OrderView> {
@@ -353,10 +373,10 @@ export class OrdersService {
       const n = await db.paymentTransaction.updateMany({ where: { id: tx.id, status: { in: OPEN_PAYMENTS } }, data: { status: v.status, referenceId: v.referenceId, message: v.message, verifiedAt: new Date() } });
       if (!n.count || v.status !== 'succeeded') return;
       const o = await db.order.findUniqueOrThrow({ where: { id: tx.orderId } });
-      if (o.status === 'paid') {
+      if (o.status === 'paid' || o.status === 'partially_refunded' || o.status === 'refunded') {
         // Money arrived twice for one order: kept and flagged for a refund (7.1c), never silently dropped.
         duplicate = true;
-        await db.paymentTransaction.update({ where: { id: tx.id }, data: { message: 'پرداخت تکراری برای سفارشی که قبلاً پرداخت شده بود؛ باید مسترد شود.' } });
+        await db.paymentTransaction.update({ where: { id: tx.id }, data: { duplicate: true, message: 'پرداخت تکراری برای سفارشی که قبلاً پرداخت شده بود؛ باید مسترد شود.' } });
         return;
       }
       // The bank took the money, so the order is paid even if it lapsed or was cancelled meanwhile.
