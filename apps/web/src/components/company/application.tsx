@@ -24,6 +24,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { FormRenderer, type FileSupport } from '@/components/forms/form-renderer';
 import { api, apiUpload, type ClientApiError } from '@/lib/client-api';
 import { formatBytes, formatJalaliDate, formatJalaliDateTime, formatNumber, formatSince, toPersianDigits } from '@/lib/format';
+import { InfoRequests } from './info-requests';
+import { StageSteps } from './stage-steps';
 import { COMPANY_BASE } from './bits';
 
 const n = (v: number) => toPersianDigits(String(v));
@@ -567,22 +569,13 @@ function Submitted({ detail }: { detail: ApplicationDetail }) {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="min-w-0 space-y-6">
+          <InfoRequests requests={detail.requests} />
           <Card className="min-w-0">
             <div className="border-b border-border px-5 py-4">
               <h2 className="text-lg font-semibold">مراحل پذیرش</h2>
               <p className="mt-0.5 text-sm text-muted">به همین ترتیب انجام می‌شود؛ زمان هر مرحله و نتیجه‌ی آن به شما اعلام می‌شود.</p>
             </div>
-            <ol className="divide-y divide-border">
-              {detail.stages.map((s, i) => (
-                <li key={s.kind} className="flex items-center gap-4 px-5 py-4">
-                  <span className={cn('grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold', i === 0 ? 'bg-primary text-on-primary' : 'border border-border-strong text-muted')}>
-                    {i === 0 ? <Check className="size-4" aria-hidden /> : n(i + 1)}
-                  </span>
-                  <span className="min-w-0 flex-1 font-medium text-text-strong">{s.label}</span>
-                  {i === 0 ? <Badge tone="success" dot>انجام شد</Badge> : i === 1 ? <Badge tone="primary">مرحله‌ی بعد</Badge> : null}
-                </li>
-              ))}
-            </ol>
+            <StageSteps stages={detail.stages} />
           </Card>
           {detail.form ? <AnswerList form={detail.form.definition} answers={detail.answers} files={detail.files} note={`نسخه‌ی ${n(detail.form.version)} فرم «${detail.form.name}»`} title="پاسخ‌های ارسال‌شده" /> : null}
         </div>

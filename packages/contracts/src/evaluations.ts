@@ -224,8 +224,10 @@ export interface CoachAdmissionRow {
   stageCount: number;
   /** The current stage is the coach role's and can be evaluated now. */
   actionable: boolean;
-  /** Someone's draft evaluation is open on the current stage. */
+  /** A colleague's draft evaluation is open on the current stage. */
   inProgressBy: PersonRef | null;
+  /** The signed-in coach's own draft is open on the current stage. */
+  continuing: boolean;
   mine: boolean;
   openRequests: number;
   /** The current stage is the coaches' but the admin has not picked a form for it. */

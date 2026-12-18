@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۵ — پذیرش |
-| نقطه‌ی بازبینی فعلی | ۵.۱ — فضای کوچ: داشبورد، شرکت‌ها، نمای کلی شرکت؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/5.1-coach-workspace` (PR #19) |
-| نقطه‌ی قبلی | ۴.۳ ادغام شد ([PR #18](https://github.com/drstartup1999/radaraccelerator.ir/pull/18)) |
-| نقطه‌ی بعدی | ۵.۲ — ارزیابی کوچ: رزومه، مصاحبه‌ی اولیه، پیگیری |
+| نقطه‌ی بازبینی فعلی | ۵.۲ — ارزیابی کوچ: رزومه، مصاحبه‌ی اولیه، پیگیری؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/5.2-coach-evaluation` (PR #20) |
+| نقطه‌ی قبلی | ۵.۱ ادغام شد ([PR #19](https://github.com/drstartup1999/radaraccelerator.ir/pull/19)) |
+| نقطه‌ی بعدی | ۵.۳ — فضای منتور و ارزیابی دانش کسب‌وکار (و مراحل ارزیاب: زبان، روان‌شناختی) |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۵.۲ ساخته شد
+
+- قراردادها: `evaluations.ts` (`EVALUATED_STAGES`، `stageStates` و `companyStageState`، `evaluationProblems`، `evaluationScore`، `keepEvaluationAnswers`، اسکیماهای شروع/ذخیره/ثبت/کنار گذاشتن، `InfoRequest` و اسکیماهای درخواست و پاسخ، نماهای `CoachAdmissionPage`، `CoachAdmissionView`، `EvaluationDetail`). `ApplicationDetail.stages` و `CompanyDashboard.stages` حالا `state` دارند؛ `ApplicationDetail.requests` و `CompanyDashboard.openRequests` اضافه شد؛ `CoachCompanyDetail.admission`.
+- داده (`admission.prisma`): `evaluations` (یکتا برای درخواست × مرحله؛ نسخه‌ی فرم، ارزیاب، پاسخ‌ها، جمع‌بندی، امتیاز، حد نصاب و نتیجه‌ی ثابت) و `info_requests`. Migration `*_admission_evaluations`. بذر: فرم‌های آزمایشی «بررسی رزومه» (حد نصاب ۳) و «مصاحبه‌ی اولیه» روی برنامه‌ی باز.
+- API: `EvaluationsService` (سرویس عمومی admission، برای ۵.۳ هم): پیکربندی مراحل، وضعیت مراحل، شروع فقط مرحله‌ی فعلی و نقش درست، ذخیره با 409، ثبت ثابت، کنار گذاشتن پیش‌نویس، درخواست‌های تکمیلی. `CoachAdmissionService` در companies: `GET /coach/admission` (صف‌ها و شمارش)، `POST /coach/admission/applications/:id/evaluations`، `GET/PUT /coach/admission/evaluations/:id`، `POST .../submit`، `POST .../discard`، `POST /coach/admission/applications/:id/requests`، `POST .../requests/:requestId/close`. شرکت: `POST /workspace/company/application/requests/:requestId/reply`. همه با Audit.
+- وب: `/coach/admission` (کاشی‌ها، صف «کار کوچ‌ها/همه/نزد نقش‌های دیگر/زیر حد نصاب»، فقط شرکت‌های من، پیش‌نویس‌های من)، `/coach/admission/evaluations/<id>` (ویرایشگر ارزیابی)، بخش «پذیرش و ارزیابی» در `/coach/companies/<id>`، `StageSteps` و `InfoRequests` برای شرکت (درخواست و داشبورد). `submittedCompany` به `e2e/company-helpers.ts` رفت.
+- تست: ۶۱ تست contracts، ۱۱۵ تست API (چهار تست P-38)، سناریوهای `coach-evaluation` (۳ سناریو)، ۳۶ اسکرین‌شات در `docs/reviews/5.2/`. پاک کردن داده‌ی محلی پیش از عکس: `evaluations` و `info_requests` بدون شرکت را هم پاک کنید.
 
 ## آن‌چه در ۵.۱ ساخته شد
 
@@ -170,14 +178,14 @@
 
 ## قدم بعدی دقیقاً چیست
 
-1. PR #19 (۵.۱) را بعد از CI سبز ادغام کن و تصاویر را در چت بفرست.
-2. ۵.۲ را روی شاخه‌ی `checkpoint/5.2-coach-evaluation` بساز: ارزیابی رزومه و مصاحبه‌ی اولیه با فرم ارزیابی همان مرحله (۳.۴)، ثبت امتیاز و یادداشت، پیگیری مدرک ناقص؛ امتیاز هرگز به شرکت نشان داده نمی‌شود. مشخصات: `docs/specs/03-coach-workspace.md` §۳.۳ و `06-admin-workspace.md` §۴.۳.
+1. PR #20 (۵.۲) را بعد از CI سبز ادغام کن و تصاویر را در چت بفرست.
+2. ۵.۳ را روی شاخه‌ی `checkpoint/5.3-mentor-evaluation` بساز: فضای منتور/ارزیاب (داشبورد، متقاضیان برنامه‌هایش) و ارزیابی مراحلی که نقش آن‌ها منتور یا ارزیاب است (دانش کسب‌وکار، زبان، روان‌شناختی) با همان `EvaluationsService` (P-38)؛ نتیجه‌ها در پرونده‌ی کوچ فقط‌خواندنی دیده می‌شود (§۳.۳ C). مشخصات: `docs/specs/04-mentor-workspace.md` و `03-coach-workspace.md` §۳.۳ C.
 3. اگر hamed پروژه‌ی گردو را ساخت: طبق `docs/deployment/gerdoo.md` محیط Staging را راه بینداز و لینک بده.
 4. اگر لوگوی SVG رسید، فایل‌ها با بخش فایل‌ها بارگذاری و در «هویت بصری» نشان داده می‌شوند.
 
 ## منتظر hamed
 
-- نظر روی صفحه‌های ۵.۱ (PR #19)، ۴.۳، ۴.۲ب، ۴.۲، ۴.۱ و ۳.۵.
+- نظر روی صفحه‌های ۵.۲ (PR #20)، ۵.۱، ۴.۳، ۴.۲ب، ۴.۲، ۴.۱ و ۳.۵.
 - آیا گردو فضای ذخیره‌سازی اشیا (S3) دارد؟ اگر نه، فایل‌ها روی دیسک ماندگار ذخیره می‌شوند (P-35).
 - اطلاعات تماس واقعی (تلفن، ایمیل، نشانی، ساعت پاسخ‌گویی): حالا خودِ ادمین از «وب‌سایت و محتوا › صفحه‌ها › تماس» وارد می‌کند.
 - فرم‌ها و معیارهای واقعی پذیرش و ارزیابی (اگر وجود دارند) تا به‌صورت قالب وارد شوند.
