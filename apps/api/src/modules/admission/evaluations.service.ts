@@ -17,6 +17,7 @@ import {
   type EvaluatedStage,
   type EvaluationDetail,
   type EvaluationSummary,
+  type FileMeta,
   type FormDefinition,
   type InfoRequest,
   type StageEvaluatorRole,
@@ -33,7 +34,7 @@ import { UserDirectoryService } from '../identity/user-directory.service.js';
 type Actor = { id: string; ip: string | null };
 type EvaluationRow = Prisma.EvaluationGetPayload<object>;
 type ApplicationRow = Prisma.ApplicationGetPayload<object>;
-type StageConfig = { kind: AdmissionStageKind; evaluatorRole: StageEvaluatorRole | null; formVersionId: string | null; passScore: number | null };
+export type StageConfig = { kind: AdmissionStageKind; evaluatorRole: StageEvaluatorRole | null; formVersionId: string | null; passScore: number | null; acceptScore: number | null; conditionalScore: number | null };
 
 const STALE = { message: 'این ارزیابی در این فاصله تغییر کرده است. صفحه را دوباره باز کنید.', code: 'stale' };
 const num = (d: Prisma.Decimal | null) => (d === null ? null : Number(d));
@@ -70,11 +71,11 @@ export class EvaluationsService {
         ? ADMISSION_STAGE_KINDS.flatMap((kind) => {
             const r = mine.find((x) => x.kind === kind);
             const on = r ? r.enabled || kind === 'application' || kind === 'council' : kind === 'application' || kind === 'council';
-            return on ? [{ kind, evaluatorRole: (r?.evaluatorRole as StageEvaluatorRole | null) ?? null, formVersionId: r?.formVersionId ?? null, passScore: num(r?.passScore ?? null) }] : [];
+            return on ? [{ kind, evaluatorRole: (r?.evaluatorRole as StageEvaluatorRole | null) ?? null, formVersionId: r?.formVersionId ?? null, passScore: num(r?.passScore ?? null), acceptScore: num(r?.acceptScore ?? null), conditionalScore: num(r?.conditionalScore ?? null) }] : [];
           })
         : defaultStages()
             .filter((s) => s.enabled)
-            .map((s) => ({ kind: s.kind, evaluatorRole: s.evaluatorRole, formVersionId: null, passScore: null }));
+            .map((s) => ({ kind: s.kind, evaluatorRole: s.evaluatorRole, formVersionId: null, passScore: null, acceptScore: null, conditionalScore: null }));
       out.set(id, list);
     }
     return out;
@@ -83,6 +84,13 @@ export class EvaluationsService {
   private async evaluationsOf(applicationIds: string[]): Promise<EvaluationRow[]> {
     if (!applicationIds.length) return [];
     return this.prisma.client.evaluation.findMany({ where: { applicationId: { in: applicationIds } }, orderBy: { createdAt: 'asc' } });
+  }
+
+  /** Applications whose council result exists (the council stage is then done, P-40). */
+  private async decided(applicationIds: string[]): Promise<Set<string>> {
+    if (!applicationIds.length) return new Set();
+    const rows = await this.prisma.client.councilResult.findMany({ where: { applicationId: { in: applicationIds } }, select: { applicationId: true } });
+    return new Set(rows.map((r) => r.applicationId));
   }
 
   private async scales(versionIds: string[]): Promise<Map<string, { min: number; max: number }>> {
@@ -111,9 +119,10 @@ export class EvaluationsService {
   }
 
   /** States of a program's stages for one application, from its submitted evaluations. */
-  private states(stages: StageConfig[], app: ApplicationRow, evals: EvaluationRow[]): StageState[] {
+  private states(stages: StageConfig[], app: ApplicationRow, evals: EvaluationRow[], decided: Set<string>): StageState[] {
     return stageStates(
       stages.map((s) => {
+        if (s.kind === 'council') return { kind: s.kind, submitted: decided.has(app.id) ? { passed: true } : null };
         const e = evals.find((x) => x.applicationId === app.id && x.stage === s.kind && x.status === 'submitted');
         return { kind: s.kind, submitted: e ? { passed: e.passed } : null };
       }),
@@ -123,11 +132,11 @@ export class EvaluationsService {
 
   /** Where each application stands, for lists (no names, no scores). */
   async positions(apps: ApplicationRow[]): Promise<Map<string, { stages: { kind: AdmissionStageKind; state: StageState; evaluatorRole: StageEvaluatorRole | null; formReady: boolean }[]; draft: { evaluatorId: string; stage: AdmissionStageKind } | null }>> {
-    const [configs, evals] = await Promise.all([this.stageConfigs(apps.map((a) => a.programId)), this.evaluationsOf(apps.map((a) => a.id))]);
+    const [configs, evals, decided] = await Promise.all([this.stageConfigs(apps.map((a) => a.programId)), this.evaluationsOf(apps.map((a) => a.id)), this.decided(apps.map((a) => a.id))]);
     const out = new Map<string, { stages: { kind: AdmissionStageKind; state: StageState; evaluatorRole: StageEvaluatorRole | null; formReady: boolean }[]; draft: { evaluatorId: string; stage: AdmissionStageKind } | null }>();
     for (const a of apps) {
       const stages = configs.get(a.programId) ?? [];
-      const states = this.states(stages, a, evals);
+      const states = this.states(stages, a, evals, decided);
       const draft = evals.find((e) => e.applicationId === a.id && e.status === 'draft');
       out.set(a.id, {
         stages: stages.map((s, i) => ({ kind: s.kind, state: states[i]!, evaluatorRole: s.evaluatorRole, formReady: !!s.formVersionId })),
@@ -140,14 +149,15 @@ export class EvaluationsService {
   /** Company view: stage names and where the application is; "held" shows as current and nothing else leaks (P-38). */
   async companyStages(app: ApplicationRow): Promise<{ kind: AdmissionStageKind; label: string; state: 'done' | 'current' | 'upcoming' }[]> {
     const pos = (await this.positions([app])).get(app.id)!;
-    return pos.stages.map((s) => ({ kind: s.kind, label: ADMISSION_STAGE_LABELS[s.kind].label, state: s.state === 'held' ? 'current' : s.state }));
+    // The council result stays internal until the admission decision is announced (5.5), so the council stage stays "current".
+    return pos.stages.map((s) => ({ kind: s.kind, label: ADMISSION_STAGE_LABELS[s.kind].label, state: s.state === 'held' || (s.kind === 'council' && s.state === 'done') ? 'current' : s.state }));
   }
 
   /** Every stage of one application as staff see it (§3.3 A and C). */
   async progress(app: ApplicationRow, viewer: StaffViewer): Promise<StageProgress[]> {
-    const [configs, evals] = await Promise.all([this.stageConfigs([app.programId]), this.evaluationsOf([app.id])]);
+    const [configs, evals, decided] = await Promise.all([this.stageConfigs([app.programId]), this.evaluationsOf([app.id]), this.decided([app.id])]);
     const stages = configs.get(app.programId) ?? [];
-    const states = this.states(stages, app, evals);
+    const states = this.states(stages, app, evals, decided);
     const [names, scales] = await Promise.all([this.users.basics(evals.map((e) => e.evaluatorId)), this.scales(evals.map((e) => e.formVersionId))]);
     return stages.map((s, i) => {
       const e = evals.find((x) => x.stage === s.kind);
@@ -182,7 +192,7 @@ export class EvaluationsService {
       if (existing.status === 'submitted' || existing.evaluatorId === actor.id) return existing.id;
       throw new ConflictException({ message: 'همکار دیگری ارزیابی این مرحله را شروع کرده است.', code: 'taken' });
     }
-    const states = this.states(stages, app, await this.evaluationsOf([app.id]));
+    const states = this.states(stages, app, await this.evaluationsOf([app.id]), await this.decided([app.id]));
     if (states[stages.indexOf(cfg)] !== 'current') throw new BadRequestException('این مرحله هنوز نوبتش نرسیده است یا پیش‌تر انجام شده است.');
     if (!cfg.formVersionId) throw new BadRequestException('مدیر هنوز فرم ارزیابی این مرحله را تعیین نکرده است.');
     try {
@@ -285,13 +295,21 @@ export class EvaluationsService {
     return e.applicationId;
   }
 
-  /** The viewer's own unsubmitted evaluations in these programs. */
   /** Every evaluation one staff member started in these programs (draft or submitted), newest first, with its application id. */
   async ofEvaluator(evaluatorId: string, programIds: string[]): Promise<(EvaluationSummary & { applicationId: string })[]> {
     if (!programIds.length) return [];
     const rows = await this.prisma.client.evaluation.findMany({ where: { evaluatorId, programId: { in: programIds } }, orderBy: { updatedAt: 'desc' }, take: 200 });
     const [names, scales] = await Promise.all([this.users.basics([evaluatorId]), this.scales(rows.map((r) => r.formVersionId))]);
     return rows.map((r) => ({ ...this.summary(r, evaluatorId, names, scales), applicationId: r.applicationId }));
+  }
+
+  /** The submitted application as staff read it: applicant form, answers and attached files. */
+  async applicationView(app: ApplicationRow): Promise<{ form: { name: string; version: number; definition: FormDefinition } | null; answers: Answers; files: Record<string, FileMeta> }> {
+    const appForm = await this.forms.version(app.formVersionId);
+    const answers = (app.answers ?? {}) as Answers;
+    const definition = appForm ? applicantForm(appForm.definition) : null;
+    const metas = await this.files.owned({ type: 'company', id: app.companyId }, definition ? answerFileIds(definition, answers) : []);
+    return { form: appForm && definition ? { name: appForm.name, version: appForm.number, definition } : null, answers, files: Object.fromEntries(metas) };
   }
 
   /** A file attached to the submitted application, for staff who may read it (the caller checks who). */
@@ -303,6 +321,14 @@ export class EvaluationsService {
     return this.files.open({ type: 'company', id: app.companyId }, fileId);
   }
 
+  /** Submitted staff evaluations of one application with their summaries, for the council's file (Council spec §3.2). */
+  async submittedWithComments(app: ApplicationRow, viewerId: string): Promise<(EvaluationSummary & { label: string; comment: string })[]> {
+    const rows = (await this.evaluationsOf([app.id])).filter((e) => e.status === 'submitted');
+    const [names, scales] = await Promise.all([this.users.basics(rows.map((r) => r.evaluatorId)), this.scales(rows.map((r) => r.formVersionId))]);
+    return rows.map((e) => ({ ...this.summary(e, viewerId, names, scales), label: ADMISSION_STAGE_LABELS[e.stage].label, comment: e.comment }));
+  }
+
+  /** The viewer's own unsubmitted evaluations in these programs. */
   drafts(evaluatorId: string, programIds: string[]): Promise<EvaluationRow[]> {
     if (!programIds.length) return Promise.resolve([]);
     return this.prisma.client.evaluation.findMany({ where: { evaluatorId, status: 'draft', programId: { in: programIds } }, orderBy: { updatedAt: 'desc' }, take: 20 });

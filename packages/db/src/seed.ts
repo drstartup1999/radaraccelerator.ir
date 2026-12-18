@@ -106,6 +106,26 @@ const TEST_BUSINESS_FORM: FormDefinition = {
   ],
 };
 
+/** Test council evaluation form for the open test call (5.4): accept from 4, conditional from 3. Real parameters come from hamed. */
+const COUNCIL_TEMPLATE_ID = '00000000-0000-4000-8200-000000000051';
+const COUNCIL_VERSION_ID = '00000000-0000-4000-8200-000000000052';
+const TEST_COUNCIL_FORM: FormDefinition = {
+  scoring: { min: 1, max: 5 },
+  sections: [
+    {
+      id: 'cccrit',
+      title: '[آزمایشی] معیارهای ارزیابی نهایی شورا',
+      description: '[جای‌گذار] حدود ده معیار واقعی را مدیر در فرم‌ساز تعریف می‌کند.',
+      fields: [
+        { id: 'ccteam', type: 'score', label: '[آزمایشی] توان و تعهد تیم', required: true, weight: 2 },
+        { id: 'ccproduct', type: 'score', label: '[آزمایشی] آمادگی محصول برای صادرات', required: true, weight: 2 },
+        { id: 'ccmarket', type: 'score', label: '[آزمایشی] شناخت بازار هدف', required: true, weight: 1 },
+        { id: 'ccfit', type: 'score', label: '[آزمایشی] تناسب با برنامه', required: true, weight: 1 },
+      ],
+    },
+  ],
+};
+
 /** Test application form for the open test call, so the application flow (4.2) can be tried end to end. Real forms come from hamed. */
 const APPLICATION_TEMPLATE_ID = '00000000-0000-4000-8200-000000000001';
 const APPLICATION_VERSION_ID = '00000000-0000-4000-8200-000000000002';
@@ -206,6 +226,8 @@ export const SEED_USERS: SeedUser[] = [
   { mobile: '09000000011', fullName: 'کوچ آزمایشی', roles: ['coach'], staff: ['coach'] },
   { mobile: '09000000012', fullName: 'منتور آزمایشی', roles: ['mentor'], staff: ['mentor'] },
   { mobile: '09000000013', fullName: 'ارزیاب آزمایشی', roles: ['evaluator'], staff: ['evaluator'] },
+  // A second council member (open program only), so independent scores can be averaged (5.4).
+  { mobile: '09000000015', fullName: 'عضو دوم شورای آزمایشی', roles: ['council'] },
   { mobile: '09000000014', fullName: 'عضو آزمایشی شورای راهبردی', roles: ['council'], staff: ['council'] },
   { mobile: '09000000021', fullName: 'مدیر ارشد آزمایشی', roles: ['super_admin'], staff: ['admin'] },
   { mobile: '09000000022', fullName: 'مدیر مالی آزمایشی', roles: ['admin'], profiles: ['financial_admin'] },
@@ -287,6 +309,18 @@ async function main() {
     await prisma.admissionStage.updateMany({ where: { programId: UPCOMING_PROGRAM_ID, kind: t.stage, formVersionId: null }, data: { formVersionId: t.versionId, passScore: t.passScore, enabled: true } });
   }
 
+  await prisma.formTemplate.upsert({
+    where: { id: COUNCIL_TEMPLATE_ID },
+    create: { id: COUNCIL_TEMPLATE_ID, name: '[آزمایشی] فرم ارزیابی نهایی شورا', purpose: 'council', description: '[جای‌گذار] فرم نمونه برای آزمایش؛ فرم واقعی را مدیر می‌سازد.', draft: TEST_COUNCIL_FORM },
+    update: {},
+  });
+  await prisma.formVersion.upsert({
+    where: { id: COUNCIL_VERSION_ID },
+    create: { id: COUNCIL_VERSION_ID, templateId: COUNCIL_TEMPLATE_ID, number: 1, definition: TEST_COUNCIL_FORM, note: 'نسخه‌ی آزمایشی' },
+    update: {},
+  });
+  await prisma.admissionStage.updateMany({ where: { programId: UPCOMING_PROGRAM_ID, kind: 'council', formVersionId: null }, data: { formVersionId: COUNCIL_VERSION_ID, acceptScore: 4, conditionalScore: 3 } });
+
   for (const [i, f] of SEED_FAQ.entries()) {
     await prisma.faqItem.upsert({
       where: { id: f.id },
@@ -336,7 +370,7 @@ async function main() {
       });
     }
     // The plain test coach, mentor and evaluator also staff the open program, so test applications reach them (P-37, P-39).
-    const upcomingRole = ({ '09000000011': 'coach', '09000000012': 'mentor', '09000000013': 'evaluator' } as const)[u.mobile as '09000000011'];
+    const upcomingRole = ({ '09000000011': 'coach', '09000000012': 'mentor', '09000000013': 'evaluator', '09000000014': 'council', '09000000015': 'council' } as const)[u.mobile as '09000000011'];
     if (upcomingRole) {
       await prisma.programStaff.upsert({
         where: { programId_userId_staffRole: { programId: UPCOMING_PROGRAM_ID, userId: user.id, staffRole: upcomingRole } },

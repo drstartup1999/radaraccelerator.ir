@@ -30,6 +30,8 @@ import { CoachWorkspaceService } from './coach-workspace.service.js';
 import { CompanyDocumentsService } from './company-documents.service.js';
 import { CompanyApplicationService } from './company-application.service.js';
 import { CompanyWorkspaceService } from './company-workspace.service.js';
+import { CouncilAdmissionController, CouncilDashboardController } from './council-workspace.controller.js';
+import { CouncilWorkspaceService } from './council-workspace.service.js';
 import { MentorEvaluationsService } from './mentor-evaluations.service.js';
 import { MentorDashboardController, MentorEvaluationsController } from './mentor-workspace.controller.js';
 
@@ -181,10 +183,10 @@ export class CompanyDocumentsController {
   }
 }
 
-/** Company, coach and mentor/evaluator workspaces over companies (coach views reuse the company services). Separate from CompaniesModule (which identity imports) so it can use identity, programs and admission without a cycle. */
+/** Company, coach, mentor/evaluator and council workspaces over companies (coach views reuse the company services). Separate from CompaniesModule (which identity imports) so it can use identity, programs and admission without a cycle. */
 @Module({
   imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule, FilesModule],
-  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyFilesController, CompanyDocumentsController, CoachDashboardController, CoachCompaniesController, CoachAdmissionController, MentorDashboardController, MentorEvaluationsController],
-  providers: [CompanyWorkspaceService, CompanyApplicationService, CompanyDocumentsService, CoachWorkspaceService, CoachAdmissionService, MentorEvaluationsService],
+  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyFilesController, CompanyDocumentsController, CoachDashboardController, CoachCompaniesController, CoachAdmissionController, MentorDashboardController, MentorEvaluationsController, CouncilDashboardController, CouncilAdmissionController],
+  providers: [CompanyWorkspaceService, CompanyApplicationService, CompanyDocumentsService, CoachWorkspaceService, CoachAdmissionService, MentorEvaluationsService, CouncilWorkspaceService],
 })
 export class CompanyWorkspaceModule {}

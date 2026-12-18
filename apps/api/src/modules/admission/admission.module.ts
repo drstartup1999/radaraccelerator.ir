@@ -8,13 +8,14 @@ import { AdmissionAdminController } from './admission-admin.controller.js';
 import { AdmissionAdminService } from './admission-admin.service.js';
 import { AdmissionService } from './admission.service.js';
 import { ApplicationsService } from './applications.service.js';
+import { CouncilService } from './council.service.js';
 import { EvaluationsService } from './evaluations.service.js';
 
-/** Admission: stage configuration (3.4), applications (4.2), staff evaluations and follow-up requests (5.2); decisions later in phase 5. */
+/** Admission: stage configuration (3.4), applications (4.2), staff evaluations and follow-up requests (5.2), council evaluations and result (5.4); decisions in 5.5. */
 @Module({
   imports: [AccessModule, ProgramsModule, FormsModule, FilesModule, IdentityModule],
   controllers: [AdmissionAdminController],
-  providers: [AdmissionAdminService, AdmissionService, ApplicationsService, EvaluationsService],
-  exports: [AdmissionService, ApplicationsService, EvaluationsService],
+  providers: [AdmissionAdminService, AdmissionService, ApplicationsService, EvaluationsService, CouncilService],
+  exports: [AdmissionService, ApplicationsService, EvaluationsService, CouncilService],
 })
 export class AdmissionModule {}
