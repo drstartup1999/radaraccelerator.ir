@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۶ — شتاب‌دهی |
-| نقطه‌ی بازبینی فعلی | ۶.۴ب — فهرست شرکا (P-50)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/6.4b-partners` |
-| نقطه‌ی قبلی | ۶.۴الف ادغام شد ([PR #32](https://github.com/drstartup1999/radaraccelerator.ir/pull/32)، 0372ef1) |
-| نقطه‌ی بعدی | ۶.۴ج — بقیه‌ی «ارتباطات و منتورینگ» شرکت (Company §13.5 A کوچ‌های تیم و راه تماس، B درخواست جلسه/پشتیبانی از کوچ، F صورت‌جلسه‌ها و اقدام‌های توافق‌شده، G پیام‌ها و اطلاعیه‌ها) و ثبت صورت‌جلسه برای کوچ؛ سپس ۶.۵ |
+| نقطه‌ی بازبینی فعلی | ۶.۴ج — اطلاعات کوچ و گفت‌وگوی شرکت با کوچ (P-51)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/6.4c-communication` |
+| نقطه‌ی قبلی | ۶.۴ب ادغام شد ([PR #33](https://github.com/drstartup1999/radaraccelerator.ir/pull/33)، 27eea44) |
+| نقطه‌ی بعدی | ۶.۴د — صورت‌جلسه‌ی جلسه‌های کوچینگ و اقدام‌های توافق‌شده (Company §13.5 F، Coach §3.5 C)؛ سپس ۶.۵ ارزیابی پروژه، عملکرد و فارغ‌التحصیلی |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۶.۴ج ساخته شد
+
+- قراردادها (`mentorship.ts`): `CONVERSATION_LIMITS`، `conversationStartSchema`، `conversationMessageSchema`، `conversationStatusSchema`، وضعیت باز/حل شد، نماهای `ConversationRow`، `ConversationMessage`، `ConversationView`، `CoachCard`، `CompanyCoachView`.
+- داده (`mentorship.prisma`): `coach_conversations` و `coach_messages` (فقط افزودنی). Migration `20261219100000_coach_conversations`.
+- API: `ConversationsService` در `MentorshipModule`؛ از companies: `taggedCoaches`. مسیرها: `/workspace/company/coach` (GET، POST `conversations`، GET `conversations/:id`، POST `conversations/:id/messages`) و `/coach/conversations` (GET با `filter` و `company`، `awaiting`، GET/PUT `profile`، POST، GET `:id`، POST `:id/messages`، POST `:id/status`). Audit: `conversation.started/message/resolved/reopened`.
+- وب: `components/mentorship/conversation.tsx` (کلاینت) و `conversation-pages.tsx`؛ مسیرها: شرکت `/workspace/communication/coach` (+ `<id>`)؛ کوچ `/coach/meetings/messages` (+ `<id>`، `new`) و `/coach/meetings/profile`. مسیرها در `paths.ts` است (ثابت صادرشده از ماژول کلاینت در سرور undefined می‌شود).
+- تست: سناریوی P-51 در تست‌های API، پروژه‌ی Playwright `conversations`، اسکرین‌شات‌ها در `docs/reviews/6.4c/`. پاک‌سازی محلی: `delete from coach_messages; delete from coach_conversations;`.
 
 ## آن‌چه در ۶.۴ب ساخته شد
 
@@ -272,7 +280,7 @@
 
 ## قدم بعدی دقیقاً چیست
 
-1. ۶.۴ را روی شاخه‌ی `checkpoint/6.4-mentoring` بساز: «ارتباطات و منتورینگ» شرکت (اطلاعات کوچ، دایرکتوری منتورها، درخواست منتورینگ با وضعیت، جلسه‌ها و سوابق جلسه)، «شرکت‌ها و تخصیص‌ها» و «منتورینگ و جلسات» منتور (پذیرش/رد درخواست، زمان‌بندی جلسه از راه `CalendarService`، گزارش جلسه). مشخصات: Company §13.5، Mentor §3.2–3.3، Coach §3.5. احتمالاً در دو بخش (۶.۴الف منتورینگ، ۶.۴ب شرکا).
+1. ۶.۴د را روی شاخه‌ی `checkpoint/6.4d-meeting-records` بساز: صورت‌جلسه‌ی جلسه‌های کوچینگ (از رویدادهای تقویم کوچ) و اقدام‌های توافق‌شده با مسئول و مهلت، دیدن آن‌ها در «ارتباطات و منتورینگ» شرکت (Company §13.5 F، Coach §3.5 C). بعد ۶.۵.
 2. اگر hamed پروژه‌ی گردو را ساخت: طبق `docs/deployment/gerdoo.md` محیط Staging را راه بینداز و لینک بده.
 3. اگر لوگوی SVG رسید، فایل‌ها با بخش فایل‌ها بارگذاری و در «هویت بصری» نشان داده می‌شوند.
 

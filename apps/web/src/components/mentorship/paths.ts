@@ -8,3 +8,5 @@ export const MENTORS_HREF = { company: '/workspace/communication/mentors', coach
 export const MENTOR_COMPANIES_HREF = '/mentor/companies';
 export const MENTOR_PROFILE_HREF = '/mentor/profile';
 export const NEW_RECOMMENDATION_HREF = '/coach/meetings/mentorship/new';
+export const CONVERSATION_HOME = { company: '/workspace/communication/coach', coach: '/coach/meetings/messages' } as const;
+export const COACH_PROFILE_HREF = '/coach/meetings/profile';

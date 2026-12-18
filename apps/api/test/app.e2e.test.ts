@@ -2017,6 +2017,45 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['mentorship.requested', 'mentorship.approved', 'mentorship_report.created', 'mentorship_report.updated']));
     });
 
+    it('coach information and conversations (P-51): company asks, coach answers and resolves, history stays', async () => {
+      const coach = await signIn('09000000011');
+      const mentor = await signIn('09000000012');
+      const { cookie: company, companyId } = await accepted();
+      const applicant = await appliedCompany();
+
+      // Coach profile reuses the professional profile; the company sees its coaches with it.
+      await http().put('/coach/conversations/profile').set('Cookie', coach).send({ headline: 'کوچ صادرات و توسعه‌ی بازار', expertise: ['برنامه‌ریزی صادرات'] }).expect(200);
+      const view = (await http().get('/workspace/company/coach').set('Cookie', company).expect(200)).body;
+      expect(view.canWrite).toBe(true);
+      expect(view.coaches).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'کوچ آزمایشی', profile: expect.objectContaining({ headline: 'کوچ صادرات و توسعه‌ی بازار' }) })]));
+      expect((await http().get('/workspace/company/coach').set('Cookie', applicant.cookie).expect(200)).body.canWrite).toBe(false);
+      await http().post('/workspace/company/coach/conversations').set('Cookie', applicant.cookie).send({ subject: 'سؤال', body: 'سؤالی دارم.' }).expect(403);
+
+      // Company starts; the coach team sees it waiting; mentors have no access.
+      const c = (await http().post('/workspace/company/coach/conversations').set('Cookie', company).send({ subject: 'مدارک گواهی مبدأ', body: 'برای گواهی مبدأ چه مدارکی لازم است؟' }).expect(201)).body;
+      expect(c).toMatchObject({ status: 'open', awaitingCoach: true, canPost: true, canResolve: false, thread: [expect.objectContaining({ side: 'company' })] });
+      const waiting = (await http().get('/coach/conversations?filter=awaiting').set('Cookie', coach).expect(200)).body;
+      expect(waiting.map((r: { id: string }) => r.id)).toContain(c.id);
+      expect((await http().get('/coach/conversations/awaiting').set('Cookie', coach).expect(200)).body.count).toBeGreaterThanOrEqual(1);
+      await http().get(`/coach/conversations/${c.id}`).set('Cookie', mentor).expect(403);
+
+      // Coach answers and resolves; a new company message reopens it.
+      const answered = (await http().post(`/coach/conversations/${c.id}/messages`).set('Cookie', coach).send({ body: 'فاکتور، پروانه‌ی بهره‌برداری و کارت بازرگانی.' }).expect(200)).body;
+      expect(answered).toMatchObject({ awaitingCoach: false, canResolve: true });
+      const resolved = (await http().post(`/coach/conversations/${c.id}/status`).set('Cookie', coach).send({ resolved: true }).expect(200)).body;
+      expect(resolved.status).toBe('resolved');
+      await http().post(`/coach/conversations/${c.id}/status`).set('Cookie', coach).send({ resolved: true }).expect(409);
+      const reopened = (await http().post(`/workspace/company/coach/conversations/${c.id}/messages`).set('Cookie', company).send({ body: 'کارت بازرگانی هنوز صادر نشده؛ چه کنیم؟' }).expect(200)).body;
+      expect(reopened).toMatchObject({ status: 'open', awaitingCoach: true, messages: 3 });
+
+      // Coach starts a conversation with one participant; other companies cannot read it.
+      const fromCoach = (await http().post('/coach/conversations').set('Cookie', coach).send({ companyId, subject: 'گزارش ماهانه', body: 'لطفاً گزارش این ماه را تا پنج‌شنبه بفرستید.' }).expect(201)).body;
+      expect(fromCoach).toMatchObject({ startedBy: 'coach', awaitingCoach: false });
+      await http().get(`/workspace/company/coach/conversations/${fromCoach.id}`).set('Cookie', applicant.cookie).expect(404);
+      await http().post('/coach/conversations').set('Cookie', coach).send({ companyId: '00000000-0000-4000-8000-000000000099', subject: 'متقاضی', body: 'این نباید ساخته شود.' }).expect(404);
+      expect(await prisma.client.auditLog.count({ where: { entityType: 'coach_conversation', entityId: c.id } })).toBe(4);
+    });
+
     it('partner directory (P-50): categories, published partners per program, logos and introduction requests', async () => {
       const admin = await signIn('09000000021');
       const finance = await signIn('09000000022');

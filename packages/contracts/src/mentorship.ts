@@ -230,3 +230,67 @@ export interface CompanyMentorshipView {
   mentors: MentorCard[];
   requests: MentorshipRequestRow[];
 }
+
+// ─── Coach information and conversations (6.4c, P-51; Company §13.5 A–B, Coach §3.5 D) ─────────
+
+export const CONVERSATION_LIMITS = { subjectMax: 160, bodyMax: 3000 } as const;
+
+export const conversationStartSchema = z.object({
+  /** Coaches start a conversation with one company of their programs; companies leave it out. */
+  companyId: z.uuid().optional(),
+  subject: text('موضوع', 3, CONVERSATION_LIMITS.subjectMax),
+  body: text('پیام', 2, CONVERSATION_LIMITS.bodyMax),
+});
+
+export const conversationMessageSchema = z.object({
+  body: text('پیام', 2, CONVERSATION_LIMITS.bodyMax),
+});
+
+export const conversationStatusSchema = z.object({ resolved: z.boolean() });
+
+export const CONVERSATION_STATUSES = ['open', 'resolved'] as const;
+export type ConversationStatus = (typeof CONVERSATION_STATUSES)[number];
+export const CONVERSATION_STATUS_LABELS: Record<ConversationStatus, string> = { open: 'باز', resolved: 'حل شد' };
+
+export interface ConversationRow {
+  id: string;
+  subject: string;
+  status: ConversationStatus;
+  company: { id: string; name: string };
+  program: { id: string; name: string };
+  startedBy: 'company' | 'coach';
+  messages: number;
+  lastMessageAt: string;
+  /** Last word is the company's: a coach should answer. */
+  awaitingCoach: boolean;
+}
+
+export interface ConversationMessage {
+  id: string;
+  side: 'company' | 'coach';
+  author: string;
+  body: string;
+  at: string;
+}
+
+export interface ConversationView extends ConversationRow {
+  thread: ConversationMessage[];
+  canPost: boolean;
+  canResolve: boolean;
+}
+
+export interface CoachCard {
+  id: string;
+  name: string;
+  /** Tagged to this company's team by the admin (D-05); otherwise one of the program's coaches. */
+  assigned: boolean;
+  profile: MentorProfileView | null;
+}
+
+export interface CompanyCoachView {
+  /** Participant: may start and answer conversations; applicant/graduate: history only. */
+  canWrite: boolean;
+  program: { id: string; name: string } | null;
+  coaches: CoachCard[];
+  conversations: ConversationRow[];
+}
