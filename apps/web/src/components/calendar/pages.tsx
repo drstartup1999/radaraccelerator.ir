@@ -8,11 +8,12 @@ import { AdminProgramsTabs } from '@/components/learning/bits';
 import { CoachMeetingsTabs, CommunicationTabs, MentorSessionsTabs } from '@/components/mentorship/tabs';
 import { GatePage } from '@/components/workspace/gate-page';
 import { companyNextStep, requireModule } from '@/components/workspace/workspace-route';
-import { getCalendar, getCalendarEvent, getCalendarOptions } from '@/lib/server-api';
+import { getCalendar, getCalendarEvent, getCalendarOptions, getMeetingRecord } from '@/lib/server-api';
 import { CalendarBoard } from './board';
 import { calendarOf, isYmd, rangeFor, today, VIEWS, type CalendarMode } from './dates';
 import { EventDetail } from './event-detail';
 import { EventForm } from './event-form';
+import { MeetingRecordCard } from './meeting-record';
 import { CALENDAR_API, CALENDAR_HOME, EVENT_TYPES_HREF, eventHref, newEventHref, type CalendarKind } from './paths';
 
 /** Server pages of the calendar, shared by every workspace (6.3, P-47, P-48). */
@@ -127,8 +128,9 @@ export async function EventPage({ kind, eventId }: { kind: CalendarKind; eventId
   const { me } = await gate(kind);
   if (!UUID.test(eventId)) notFound();
   let event;
+  let record = null;
   try {
-    event = await getCalendarEvent(CALENDAR_API[kind], eventId);
+    [event, record] = await Promise.all([getCalendarEvent(CALENDAR_API[kind], eventId), getMeetingRecord(CALENDAR_API[kind], eventId).catch(() => null)]);
   } catch {
     return (
       <div className="space-y-6">
@@ -142,6 +144,7 @@ export async function EventPage({ kind, eventId }: { kind: CalendarKind; eventId
     <div className="space-y-6">
       <BackLink href={CALENDAR_HOME[kind]}>تقویم</BackLink>
       <EventDetail kind={kind} event={event} cal={calOf(me)} />
+      {record ? <MeetingRecordCard kind={kind} eventId={event.id} initial={record} /> : null}
     </div>
   );
 }

@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۶ — شتاب‌دهی |
-| نقطه‌ی بازبینی فعلی | ۶.۴ج — اطلاعات کوچ و گفت‌وگوی شرکت با کوچ (P-51)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/6.4c-communication` |
-| نقطه‌ی قبلی | ۶.۴ب ادغام شد ([PR #33](https://github.com/drstartup1999/radaraccelerator.ir/pull/33)، 27eea44) |
-| نقطه‌ی بعدی | ۶.۴د — صورت‌جلسه‌ی جلسه‌های کوچینگ و اقدام‌های توافق‌شده (Company §13.5 F، Coach §3.5 C)؛ سپس ۶.۵ ارزیابی پروژه، عملکرد و فارغ‌التحصیلی |
+| نقطه‌ی بازبینی فعلی | ۶.۴د — صورت‌جلسه و اقدام‌های توافق‌شده (P-52)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/6.4d-meeting-records` |
+| نقطه‌ی قبلی | ۶.۴ج ادغام شد ([PR #34](https://github.com/drstartup1999/radaraccelerator.ir/pull/34)، 4f0c110) |
+| نقطه‌ی بعدی | ۶.۵ — ارزیابی پروژه، عملکرد و فارغ‌التحصیلی (Company §13.6 «عملکرد و سوابق»، Coach §3.4، Council) |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۶.۴د ساخته شد
+
+- قراردادها (`meeting-records.ts`): `MEETING_RECORD_LIMITS`، مسئول اقدام (شرکت/تیم)، وضعیت اقدام (باز/انجام شد/لغو شد)، `meetingRecordSaveSchema` (با `share` و `version`)، `meetingActionStatusSchema`، نماهای `MeetingRecordState`، `MeetingRecordView`، `MeetingAction`، `MeetingRecordsView`.
+- داده (`calendar.prisma`): `meeting_records` (یکی برای هر رویداد) و `meeting_actions`. Migration `20261219120000_meeting_records`.
+- API: `MeetingRecordsService` در ماژول تقویم (`visible` و `names` در `CalendarService` عمومی شدند). روی همه‌ی کنترلرهای تقویم: `GET records`، `GET/PUT events/:id/record`، `POST events/:id/record/actions/:actionId`. Audit: `meeting_record.created/updated/shared`، `meeting_action.done/reopened`.
+- وب: `components/calendar/meeting-record.tsx` (کارت صورت‌جلسه، ویرایشگر، فهرست اقدام‌ها) و `records-pages.tsx`. کارت صورت‌جلسه زیر جزئیات هر جلسه در همه‌ی فضاها؛ ویرایشگر در `/coach/meetings/<id>/record` و `/admin/programs/calendar/<id>/record`؛ فهرست‌ها `/coach/meetings/records` و `/workspace/communication/records`.
+- تست: سناریوی P-52 در تست‌های API، پروژه‌ی Playwright `meeting-records`، اسکرین‌شات‌ها در `docs/reviews/6.4d/`. پاک‌سازی محلی پیش از تصویر: `delete from meeting_actions; delete from meeting_records;` و سپس رویدادهای `[آزمایشی]`.
 
 ## آن‌چه در ۶.۴ج ساخته شد
 
@@ -280,7 +288,7 @@
 
 ## قدم بعدی دقیقاً چیست
 
-1. ۶.۴د را روی شاخه‌ی `checkpoint/6.4d-meeting-records` بساز: صورت‌جلسه‌ی جلسه‌های کوچینگ (از رویدادهای تقویم کوچ) و اقدام‌های توافق‌شده با مسئول و مهلت، دیدن آن‌ها در «ارتباطات و منتورینگ» شرکت (Company §13.5 F، Coach §3.5 C). بعد ۶.۵.
+1. ۶.۵ را روی شاخه‌ی `checkpoint/6.5-evaluation` شروع کن: اول مشخصات «عملکرد و سوابق» شرکت (Company §13.6)، ارزیابی پروژه و عملکرد کوچ و شورا و فارغ‌التحصیلی را بخوان و اگر بزرگ است به ۶.۵الف/ب تقسیم کن.
 2. اگر hamed پروژه‌ی گردو را ساخت: طبق `docs/deployment/gerdoo.md` محیط Staging را راه بینداز و لینک بده.
 3. اگر لوگوی SVG رسید، فایل‌ها با بخش فایل‌ها بارگذاری و در «هویت بصری» نشان داده می‌شوند.
 

@@ -2017,6 +2017,65 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['mentorship.requested', 'mentorship.approved', 'mentorship_report.created', 'mentorship_report.updated']));
     });
 
+    it('meeting records (P-52): coach writes and shares minutes, company sees them without internal notes and closes its actions', async () => {
+      const admin = await signIn('09000000021');
+      const coach = await signIn('09000000011');
+      const mentor = await signIn('09000000012');
+      const { cookie: company, companyId } = await accepted();
+      const other = await accepted();
+      const types = (await http().get('/admin/calendar/types').set('Cookie', admin).expect(200)).body;
+      const coaching = types.find((t: { key: string }) => t.key === 'coaching');
+      const opts = (await http().get('/coach/calendar/options').set('Cookie', coach).expect(200)).body;
+      const memberId = opts.people.find((p: { companyId: string | null }) => p.companyId === companyId).id;
+      const coachId = (await prisma.client.user.findUniqueOrThrow({ where: { mobile: '09000000011' } })).id;
+      const at = (day: string, hm: string) => zonedInstant(day, hm, 'Asia/Tehran').toISOString();
+      const day = tehranYmd(new Date(Date.now() + 5 * 86_400_000));
+      const ev = (await http().post('/coach/calendar/events').set('Cookie', coach).send({ title: 'جلسه‌ی کوچینگ صورت‌جلسه', typeId: coaching.id, startsAt: at(day, '09:00'), endsAt: at(day, '10:00'), programId: OPEN_PROGRAM, companyId, participantIds: [memberId] }).expect(201)).body;
+      const body = { summary: 'بازار امارات بررسی شد و برنامه‌ی نمایشگاه مرور شد.', decisions: 'شرکت در نمایشگاه دبی.', internalNotes: 'تیم مالی شرکت ضعیف است.', actions: [{ title: 'ارسال کاتالوگ انگلیسی', owner: 'company', ownerUserId: memberId, dueOn: tehranYmd(new Date(Date.now() - 86_400_000)) }, { title: 'معرفی کارگزار گمرکی', owner: 'team', ownerUserId: coachId }], share: false, version: null };
+
+      // Not before the meeting starts.
+      expect((await http().get(`/coach/calendar/events/${ev.id}/record`).set('Cookie', coach).expect(200)).body).toMatchObject({ record: null, canRecord: false });
+      await http().put(`/coach/calendar/events/${ev.id}/record`).set('Cookie', coach).send(body).expect(400);
+      await prisma.client.calendarEvent.update({ where: { id: ev.id }, data: { startsAt: new Date(Date.now() - 2 * 3_600_000), endsAt: new Date(Date.now() - 3_600_000) } });
+      const ready = (await http().get(`/coach/calendar/events/${ev.id}/record`).set('Cookie', coach).expect(200)).body;
+      expect(ready.canRecord).toBe(true);
+      expect(ready.owners.company.map((p: { id: string }) => p.id)).toContain(memberId);
+      expect((await http().get('/coach/calendar/records').set('Cookie', coach).expect(200)).body.pending.map((p: { id: string }) => p.id)).toContain(ev.id);
+
+      // Draft: staff only; mentors and other companies cannot write or read it.
+      await http().put(`/coach/calendar/events/${ev.id}/record`).set('Cookie', coach).send({ ...body, actions: [{ ...body.actions[0], ownerUserId: coachId, owner: 'company' }] }).expect(400);
+      await http().put(`/mentor/calendar/events/${ev.id}/record`).set('Cookie', mentor).send(body).expect(404);
+      await http().put(`/workspace/company/calendar/events/${ev.id}/record`).set('Cookie', company).send(body).expect(403);
+      const draft = (await http().put(`/coach/calendar/events/${ev.id}/record`).set('Cookie', coach).send(body).expect(200)).body.record;
+      expect(draft).toMatchObject({ shared: false, version: 1, internalNotes: 'تیم مالی شرکت ضعیف است.' });
+      expect((await http().get(`/workspace/company/calendar/events/${ev.id}/record`).set('Cookie', company).expect(200)).body.record).toBeNull();
+      await http().put(`/coach/calendar/events/${ev.id}/record`).set('Cookie', coach).send({ ...body, version: 7 }).expect(409);
+
+      // Shared: the company sees summary, decisions and actions, never internal notes or staff names.
+      const shared = (await http().put(`/coach/calendar/events/${ev.id}/record`).set('Cookie', coach).send({ ...body, version: 1, share: true, actions: draft.actions.map((a: { id: string; title: string; owner: string; ownerUser: { id: string } | null; dueOn: string | null }) => ({ id: a.id, title: a.title, owner: a.owner, ownerUserId: a.ownerUser?.id ?? null, dueOn: a.dueOn })) }).expect(200)).body.record;
+      expect(shared).toMatchObject({ shared: true, version: 2 });
+      const seen = (await http().get(`/workspace/company/calendar/events/${ev.id}/record`).set('Cookie', company).expect(200)).body;
+      expect(seen.record).toMatchObject({ summary: body.summary, decisions: body.decisions, internalNotes: '', author: 'تیم شتاب‌دهنده' });
+      const mine = seen.record.actions.find((a: { owner: string }) => a.owner === 'company');
+      const theirs = seen.record.actions.find((a: { owner: string }) => a.owner === 'team');
+      expect(mine).toMatchObject({ overdue: true, canToggle: true });
+      expect(theirs.canToggle).toBe(false);
+      expect((await http().get(`/workspace/company/calendar/events/${ev.id}/record`).set('Cookie', other.cookie).expect(404)));
+      const list = (await http().get('/workspace/company/calendar/records').set('Cookie', company).expect(200)).body;
+      expect(list.records.map((r: { event: { id: string } }) => r.event.id)).toContain(ev.id);
+      expect(list.pending).toEqual([]);
+
+      // The company closes its own action, not the team's; removing a shared action keeps it as cancelled.
+      await http().post(`/workspace/company/calendar/events/${ev.id}/record/actions/${theirs.id}`).set('Cookie', company).send({ done: true }).expect(403);
+      const done = (await http().post(`/workspace/company/calendar/events/${ev.id}/record/actions/${mine.id}`).set('Cookie', company).send({ done: true }).expect(200)).body.record.actions.find((a: { id: string }) => a.id === mine.id);
+      expect(done).toMatchObject({ status: 'done', overdue: false, doneBy: expect.any(String) });
+      const trimmed = (await http().put(`/coach/calendar/events/${ev.id}/record`).set('Cookie', coach).send({ ...body, version: 2, actions: [{ id: mine.id, title: mine.title, owner: 'company', ownerUserId: memberId, dueOn: mine.dueOn }] }).expect(200)).body.record;
+      expect(trimmed.actions.find((a: { id: string }) => a.id === theirs.id)?.status).toBe('cancelled');
+      expect((await http().get(`/workspace/company/calendar/events/${ev.id}/record`).set('Cookie', company).expect(200)).body.record.actions).toHaveLength(1);
+      expect(await prisma.client.meetingAction.count({ where: { id: theirs.id } })).toBe(1);
+      expect(await prisma.client.auditLog.count({ where: { entityType: 'meeting_record' } })).toBeGreaterThanOrEqual(3);
+    });
+
     it('coach information and conversations (P-51): company asks, coach answers and resolves, history stays', async () => {
       const coach = await signIn('09000000011');
       const mentor = await signIn('09000000012');

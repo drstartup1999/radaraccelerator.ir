@@ -10,6 +10,10 @@ import {
   type CalendarView,
   type EventFormOptions,
   type EventTypeView,
+  meetingActionStatusSchema,
+  meetingRecordSaveSchema,
+  type MeetingRecordState,
+  type MeetingRecordsView,
 } from '@radar/contracts';
 import type { z } from 'zod';
 import { clientIp, CurrentUser, type RadarRequest, type SessionUser } from '../../core/http.js';
@@ -18,6 +22,7 @@ import { RequireCapability } from '../access/capability.guard.js';
 import { CompaniesService } from '../companies/companies.service.js';
 import { ProgramsService } from '../programs/programs.module.js';
 import { CalendarService, type CalendarScope } from './calendar.service.js';
+import { MeetingRecordsService } from './meeting-records.service.js';
 
 const actor = (user: SessionUser, req: RadarRequest) => ({ id: user.id, ip: clientIp(req) });
 
@@ -64,6 +69,7 @@ export class AdminCalendarController {
     private readonly calendar: CalendarService,
     private readonly scopes: CalendarScopes,
     private readonly access: AccessService,
+    private readonly records_: MeetingRecordsService,
   ) {}
 
   @Get()
@@ -119,6 +125,29 @@ export class AdminCalendarController {
   async complete(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: eventCompleteSchema }) body: z.output<typeof eventCompleteSchema>): Promise<CalendarEventDetail> {
     return this.calendar.complete(await this.scopes.admin(user.id), actor(user, req), id, body);
   }
+
+  // Meeting records (6.4d, P-52): who may write is decided by MeetingRecordsService from the scope.
+  @Get('records')
+  async records(@CurrentUser() user: SessionUser): Promise<MeetingRecordsView> {
+    return this.records_.list(await this.scopes.admin(user.id));
+  }
+
+  @Get('events/:id/record')
+  async record(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string): Promise<MeetingRecordState> {
+    return this.records_.state(await this.scopes.admin(user.id), id);
+  }
+
+  @Put('events/:id/record')
+  async saveRecord(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: meetingRecordSaveSchema }) body: z.output<typeof meetingRecordSaveSchema>): Promise<MeetingRecordState> {
+    return this.records_.save(await this.scopes.admin(user.id), actor(user, req), id, body);
+  }
+
+  @Post('events/:id/record/actions/:actionId')
+  @HttpCode(200)
+  async action(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Param('actionId', ParseUUIDPipe) actionId: string, @Body({ schema: meetingActionStatusSchema }) body: z.output<typeof meetingActionStatusSchema>): Promise<MeetingRecordState> {
+    return this.records_.setActionDone(await this.scopes.admin(user.id), actor(user, req), id, actionId, body.done);
+  }
+
 }
 
 /**
@@ -130,6 +159,7 @@ abstract class WorkspaceCalendar {
   constructor(
     protected readonly calendar: CalendarService,
     protected readonly scopes: CalendarScopes,
+    protected readonly records_: MeetingRecordsService,
   ) {}
 
   protected abstract scope(userId: string): Promise<CalendarScope>;
@@ -175,6 +205,29 @@ abstract class WorkspaceCalendar {
   async complete(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: eventCompleteSchema }) body: z.output<typeof eventCompleteSchema>): Promise<CalendarEventDetail> {
     return this.calendar.complete(await this.scope(user.id), actor(user, req), id, body);
   }
+
+  // Meeting records (6.4d, P-52): who may write is decided by MeetingRecordsService from the scope.
+  @Get('records')
+  async records(@CurrentUser() user: SessionUser): Promise<MeetingRecordsView> {
+    return this.records_.list(await this.scope(user.id));
+  }
+
+  @Get('events/:id/record')
+  async record(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string): Promise<MeetingRecordState> {
+    return this.records_.state(await this.scope(user.id), id);
+  }
+
+  @Put('events/:id/record')
+  async saveRecord(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: meetingRecordSaveSchema }) body: z.output<typeof meetingRecordSaveSchema>): Promise<MeetingRecordState> {
+    return this.records_.save(await this.scope(user.id), actor(user, req), id, body);
+  }
+
+  @Post('events/:id/record/actions/:actionId')
+  @HttpCode(200)
+  async action(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Param('actionId', ParseUUIDPipe) actionId: string, @Body({ schema: meetingActionStatusSchema }) body: z.output<typeof meetingActionStatusSchema>): Promise<MeetingRecordState> {
+    return this.records_.setActionDone(await this.scope(user.id), actor(user, req), id, actionId, body.done);
+  }
+
 }
 
 /** Coach › Meetings & coordination › Calendar (Coach §3.5 A; calendar spec §7.2). */

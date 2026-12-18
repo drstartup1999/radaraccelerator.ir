@@ -27,3 +27,4 @@ export * from './learning.js';
 export * from './calendar.js';
 export * from './mentorship.js';
 export * from './partners.js';
+export * from './meeting-records.js';
