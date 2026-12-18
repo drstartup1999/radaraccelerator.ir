@@ -350,7 +350,7 @@ const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
 
 /** 24-hour time as two selects (hour, minute in 5-minute steps) with Persian digits, the same on every browser. */
-function TimeField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
+export function TimeField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
   const [h, m] = value.split(':') as [string, string];
   const minutes = MINUTES.includes(m) ? MINUTES : [...MINUTES, m].sort();
   return (
@@ -367,7 +367,7 @@ function TimeField({ id, label, value, onChange }: { id: string; label: string; 
 }
 
 /** Jalali selects or a native Gregorian date input, by the user's calendar; the value is always Gregorian. */
-function DateInput({ id, value, cal, label, onChange }: { id: string; value: string; cal: CalendarSystem; label: string; onChange: (v: string) => void }) {
+export function DateInput({ id, value, cal, label, onChange }: { id: string; value: string; cal: CalendarSystem; label: string; onChange: (v: string) => void }) {
   if (cal === 'jalali') return <JalaliDateField id={id} value={value} onChange={onChange} label={label} />;
   return <Input id={id} type="date" dir="ltr" value={value} onChange={(e) => onChange(e.target.value)} className="text-start" />;
 }

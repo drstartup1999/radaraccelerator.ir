@@ -12,7 +12,7 @@ const PROGRAMS_SHOWN = 5;
 const day = (iso: string) => formatJalaliDate(new Date(iso), { day: 'numeric', month: 'long' });
 
 /** Mentor & evaluator dashboard (Mentor spec §3.1): evaluations waiting on the user first, then their recent results. */
-export function MentorDashboardView({ d, upcoming }: { d: MentorDashboard; upcoming?: ReactNode }) {
+export function MentorDashboardView({ d, upcoming, mentorship }: { d: MentorDashboard; upcoming?: ReactNode; mentorship?: ReactNode }) {
   const tiles = [
     { label: 'منتظر ارزیابی شما', value: d.counts.todo, href: MENTOR_EVALUATIONS },
     { label: 'پیش‌نویس‌های شما', value: d.counts.drafts, href: MENTOR_EVALUATIONS },
@@ -71,6 +71,7 @@ export function MentorDashboardView({ d, upcoming }: { d: MentorDashboard; upcom
         </Card>
 
         <div className="min-w-0 space-y-6">
+          {mentorship}
           {upcoming}
           <Card>
             <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">

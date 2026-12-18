@@ -1932,6 +1932,90 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       expect(aview).toMatchObject({ events: [], canCreate: false });
       await http().post('/workspace/company/calendar/events').set('Cookie', applicant.cookie).send(team).expect(403);
     });
+
+    it('mentorship (P-49): profile, company request, coach recommendation, decisions, sessions in the calendar and reports', async () => {
+      const coach = await signIn('09000000011');
+      const mentor = await signIn('09000000012');
+      const evaluator = await signIn('09000000013');
+      const mentorId = (await prisma.client.user.findUniqueOrThrow({ where: { mobile: '09000000012' } })).id;
+      const { cookie: company, companyId } = await accepted();
+      const applicant = await appliedCompany();
+
+      // The mentor's professional profile feeds the directory; evaluators have no mentorship module.
+      await http().put('/mentor/mentorship/profile').set('Cookie', mentor).send({ headline: 'مشاور صادرات', expertise: [] }).expect(400);
+      const profile = (await http().put('/mentor/mentorship/profile').set('Cookie', mentor).send({ headline: 'مشاور صادرات به کشورهای حاشیه‌ی خلیج فارس', expertise: ['بازار امارات', 'قیمت‌گذاری صادراتی'], languages: ['فارسی', 'انگلیسی'], experienceYears: 12 }).expect(200)).body;
+      expect(profile).toMatchObject({ available: true, expertise: ['بازار امارات', 'قیمت‌گذاری صادراتی'] });
+      await http().get('/mentor/mentorship/profile').set('Cookie', evaluator).expect(403);
+
+      // Company: directory of its program's mentors; applicants read only.
+      let view = (await http().get('/workspace/company/mentorship').set('Cookie', company).expect(200)).body;
+      expect(view.canRequest).toBe(true);
+      expect(view.mentors.find((m: { id: string }) => m.id === mentorId)).toMatchObject({ profile: { headline: profile.headline } });
+      const aview = (await http().get('/workspace/company/mentorship').set('Cookie', applicant.cookie).expect(200)).body;
+      expect(aview).toMatchObject({ canRequest: false, mentors: [] });
+      await http().post('/workspace/company/mentorship/requests').set('Cookie', applicant.cookie).send({ mentorId, topic: 'ورود به بازار', need: 'برای ورود به بازار امارات راهنمایی می‌خواهیم.' }).expect(403);
+
+      const asked = (await http().post('/workspace/company/mentorship/requests').set('Cookie', company).send({ mentorId, topic: 'ورود به بازار امارات', need: 'برای قیمت‌گذاری و انتخاب توزیع‌کننده در امارات راهنمایی می‌خواهیم.' }).expect(201)).body;
+      expect(asked).toMatchObject({ status: 'pending', source: 'company', mentor: { id: mentorId }, canDecide: false });
+      await http().post('/workspace/company/mentorship/requests').set('Cookie', company).send({ mentorId, topic: 'تکراری', need: 'درخواست تکراری از همان منتور.' }).expect(400);
+      const open = (await http().post('/workspace/company/mentorship/requests').set('Cookie', company).send({ topic: 'بسته‌بندی صادراتی', need: 'منتوری برای طراحی بسته‌بندی صادراتی پیشنهاد دهید.' }).expect(201)).body;
+      expect(open).toMatchObject({ mentor: null, status: 'pending' });
+
+      // Mentor sees the request with the company's context; rejection needs a reason the company sees.
+      const mine = (await http().get('/mentor/mentorship/requests?status=pending').set('Cookie', mentor).expect(200)).body;
+      expect(mine.map((r: { id: string }) => r.id)).toContain(asked.id);
+      expect(mine.map((r: { id: string }) => r.id)).not.toContain(open.id);
+      const seen = (await http().get(`/mentor/mentorship/requests/${asked.id}`).set('Cookie', mentor).expect(200)).body;
+      expect(seen).toMatchObject({ canDecide: true, context: { team: [expect.objectContaining({ name: expect.any(String) })] } });
+      await http().post(`/mentor/mentorship/requests/${open.id}/decision`).set('Cookie', mentor).send({ decision: 'approve', version: 1 }).expect(404);
+      await http().post(`/mentor/mentorship/requests/${asked.id}/decision`).set('Cookie', mentor).send({ decision: 'reject', reason: '', version: 1 }).expect(400);
+      const approved = (await http().post(`/mentor/mentorship/requests/${asked.id}/decision`).set('Cookie', mentor).send({ decision: 'approve', version: 1 }).expect(200)).body;
+      expect(approved).toMatchObject({ status: 'approved', decidedBy: { role: 'منتور' }, canSchedule: true, canReport: true });
+      await http().post(`/mentor/mentorship/requests/${asked.id}/decision`).set('Cookie', mentor).send({ decision: 'reject', reason: 'دیر شد.', version: 2 }).expect(400);
+
+      // Coach recommends for the open request, then rejects it with a reason; approving without a mentor is refused.
+      await http().post(`/coach/mentorship/requests/${open.id}/decision`).set('Cookie', coach).send({ decision: 'approve', version: 1 }).expect(400);
+      const rec = (await http().post(`/coach/mentorship/requests/${open.id}/recommend`).set('Cookie', coach).send({ mentorId, note: 'تجربه‌ی بسته‌بندی دارد.', version: 1 }).expect(200)).body;
+      expect(rec).toMatchObject({ mentor: { id: mentorId }, recommendedBy: { name: 'کوچ آزمایشی' }, canRecommend: false, canDecide: true });
+      const rejected = (await http().post(`/coach/mentorship/requests/${open.id}/decision`).set('Cookie', coach).send({ decision: 'reject', reason: 'فعلاً منتور بسته‌بندی در برنامه نداریم.', version: 2 }).expect(200)).body;
+      expect(rejected).toMatchObject({ status: 'rejected', decidedBy: { role: 'کوچ' } });
+      const cview = (await http().get(`/workspace/company/mentorship/requests/${open.id}`).set('Cookie', company).expect(200)).body;
+      expect(cview).toMatchObject({ status: 'rejected', rejectReason: 'فعلاً منتور بسته‌بندی در برنامه نداریم.', canDecide: false });
+
+      // Sessions go into the unified calendar; reports follow a started session.
+      const at = (d: string, hm: string) => zonedInstant(d, hm, 'Asia/Tehran').toISOString();
+      const future = tehranYmd(new Date(Date.now() + 12 * 86_400_000));
+      const sess = (await http().post(`/mentor/mentorship/requests/${asked.id}/sessions`).set('Cookie', mentor).send({ title: 'جلسه‌ی اول منتورینگ', startsAt: at(future, '10:00'), endsAt: at(future, '11:00'), withCoach: true, acknowledgeConflicts: true }).expect(201)).body;
+      expect(sess.sessionsList).toHaveLength(1);
+      const ev = sess.sessionsList[0].event;
+      expect(ev).toMatchObject({ type: { label: expect.any(String) }, company: { id: companyId } });
+      const cal = (await http().get(`/workspace/company/calendar?from=${future}&to=${future}`).set('Cookie', company).expect(200)).body;
+      expect(cal.events.map((e: { id: string }) => e.id)).toContain(ev.id);
+      const coachCal = (await http().get(`/coach/calendar/events/${ev.id}`).set('Cookie', coach).expect(200)).body;
+      expect(coachCal.participants.people.map((p: { name: string }) => p.name)).toEqual(expect.arrayContaining(['منتور آزمایشی', 'کوچ آزمایشی']));
+      const report = { issues: 'قیمت تمام‌شده', recommendations: 'محاسبه‌ی قیمت FOB', nextSteps: 'تهیه‌ی جدول قیمت', followUp: 'ارسال جدول به منتور' };
+      await http().put(`/mentor/mentorship/requests/${asked.id}/sessions/${ev.id}/report`).set('Cookie', mentor).send(report).expect(400);
+      const past = await prisma.client.calendarEvent.update({ where: { id: ev.id }, data: { startsAt: new Date(Date.now() - 2 * 3_600_000), endsAt: new Date(Date.now() - 3_600_000) } });
+      expect(past.id).toBe(ev.id);
+      await http().put(`/coach/mentorship/requests/${asked.id}/sessions/${ev.id}/report`).set('Cookie', coach).send(report).expect(404);
+      const written = (await http().put(`/mentor/mentorship/requests/${asked.id}/sessions/${ev.id}/report`).set('Cookie', mentor).send(report).expect(200)).body;
+      expect(written.sessionsList[0].report).toMatchObject({ followUpDone: false, version: 1, author: { id: mentorId } });
+      await http().put(`/mentor/mentorship/requests/${asked.id}/sessions/${ev.id}/report`).set('Cookie', mentor).send({ ...report, followUpDone: true, version: 9 }).expect(409);
+      await http().put(`/mentor/mentorship/requests/${asked.id}/sessions/${ev.id}/report`).set('Cookie', mentor).send({ ...report, followUpDone: true, version: 1 }).expect(200);
+      const companySees = (await http().get(`/workspace/company/mentorship/requests/${asked.id}`).set('Cookie', company).expect(200)).body;
+      expect(companySees.sessionsList[0].report).toMatchObject({ recommendations: 'محاسبه‌ی قیمت FOB', followUpDone: true });
+      expect(companySees.mentorProfile).toMatchObject({ headline: profile.headline });
+      const sum = (await http().get('/mentor/mentorship/summary').set('Cookie', mentor).expect(200)).body;
+      expect(sum.active).toBeGreaterThanOrEqual(1);
+      const companies = (await http().get('/mentor/mentorship/companies').set('Cookie', mentor).expect(200)).body;
+      expect(companies.map((r: { id: string }) => r.id)).toContain(asked.id);
+
+      // Coach starts a recommendation for a company directly.
+      const direct = (await http().post('/coach/mentorship/recommendations').set('Cookie', coach).send({ companyId, mentorId, topic: 'مذاکره با خریدار', need: 'آمادگی برای جلسه با خریدار اماراتی.', note: '' }).expect(201)).body;
+      expect(direct).toMatchObject({ source: 'coach', status: 'pending', mentor: { id: mentorId } });
+      const audit = await prisma.client.auditLog.findMany({ where: { entityId: asked.id }, select: { action: true } });
+      expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['mentorship.requested', 'mentorship.approved', 'mentorship_report.created', 'mentorship_report.updated']));
+    });
   });
 
   describe('admission decisions (P-41)', () => {
