@@ -4,6 +4,7 @@ import { ArrowLeft, BookOpen, CheckCircle2, Circle, ClipboardCheck, Clock, FileT
 import Link from 'next/link';
 import { formatJalaliDate } from '@/lib/format';
 import { LessonMeter, minutesText, n, ProgressBadge } from './bits';
+import { COMPANY_FINANCE } from '@/components/finance/paths';
 import { companyCourseHref, companyLessonHref } from './paths';
 
 const day = (iso: string) => formatJalaliDate(new Date(iso), { day: 'numeric', month: 'long', year: 'numeric' });
@@ -46,6 +47,24 @@ export function LearningCenter({ v }: { v: CompanyLearningView }) {
           />
         </Card>
       )}
+      {v.purchased.length ? (
+        <div className="space-y-3 pt-2">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h3 className="text-lg font-semibold">دوره‌های خریداری‌شده</h3>
+              <p className="mt-0.5 text-sm text-muted">دوره‌هایی که شرکت شما خریده است؛ در هر مرحله‌ای که باشید باز است.</p>
+            </div>
+            <Link href={COMPANY_FINANCE} className="text-sm font-medium text-link hover:underline">خرید و پرداخت</Link>
+          </div>
+          <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {v.purchased.map((c) => (
+              <li key={c.id} className="min-w-0">
+                <CourseTile c={c} preview={false} archived={false} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -81,3 +81,112 @@ model DiscountCode {
 
   @@map("discount_codes")
 }
+
+/// A company's order for one offering (7.1b, P-57). Prices, discount, charges and the buyer are snapshots taken
+/// when the order is created; nothing here changes when prices or settings change later.
+model Order {
+  id             String    @id @default(uuid()) @db.Uuid
+  /// Shown as RD-000123 (order) and PF-000123 (its proforma invoice).
+  seq            Int       @unique @default(autoincrement())
+  companyId      String    @db.Uuid
+  createdById    String    @db.Uuid
+  offeringId     String    @db.Uuid
+  kind           String    @default("course")
+  courseId       String?   @db.Uuid
+  title          String
+  /// BuyerSnapshot
+  buyer          Json
+  currency       String    @default("IRR")
+  baseIrr        BigInt
+  discountCodeId String?   @db.Uuid
+  discountCode   String?
+  discountIrr    BigInt    @default(0)
+  /// PriceLine[] at the time of ordering
+  charges        Json      @default("[]")
+  chargesIrr     BigInt    @default(0)
+  totalIrr       BigInt
+  /// awaiting_payment | paid | cancelled | expired | partially_refunded | refunded
+  status         String    @default("awaiting_payment")
+  expiresAt      DateTime
+  paidAt         DateTime?
+  cancelledAt    DateTime?
+  cancelledById  String?   @db.Uuid
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  payments PaymentTransaction[]
+  invoice  Invoice?
+
+  @@index([companyId, createdAt])
+  @@index([status])
+  @@index([discountCodeId])
+  @@map("orders")
+}
+
+/// The final invoice of a paid order (separate from the payment receipt). Numbered INV-000123.
+model Invoice {
+  id       String   @id @default(uuid()) @db.Uuid
+  seq      Int      @unique @default(autoincrement())
+  orderId  String   @unique @db.Uuid
+  issuedAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@map("invoices")
+}
+
+/// One online payment attempt. Never deleted or overwritten once verified; no card data is ever stored.
+model PaymentTransaction {
+  id             String    @id @default(uuid()) @db.Uuid
+  orderId        String    @db.Uuid
+  provider       String
+  amountIrr      BigInt
+  /// pending | succeeded | failed | cancelled | unknown
+  status         String    @default("pending")
+  /// The gateway's token for this attempt.
+  authority      String?   @unique
+  /// Bank reference number of a verified payment.
+  referenceId    String?
+  message        String?
+  /// Sent by the client for each attempt so a double click never starts two payments.
+  idempotencyKey String    @unique
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  verifiedAt     DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+  @@index([status])
+  @@map("payment_transactions")
+}
+
+/// What a company has paid for and may use (a course today). Revoked, never deleted, by a refund (7.1c).
+model Entitlement {
+  id         String    @id @default(uuid()) @db.Uuid
+  companyId  String    @db.Uuid
+  offeringId String    @db.Uuid
+  courseId   String?   @db.Uuid
+  orderId    String    @unique @db.Uuid
+  grantedAt  DateTime  @default(now())
+  revokedAt  DateTime?
+
+  @@index([companyId])
+  @@map("entitlements")
+}
+
+/// The bank side of the test gateway (no real money): what the simulated bank says about each payment, so
+/// verification is a separate server-to-"bank" check and not the browser's word.
+model TestGatewayPayment {
+  authority String    @id
+  amountIrr BigInt
+  /// pending | paid | cancelled
+  status    String    @default("pending")
+  referenceId String?
+  createdAt DateTime  @default(now())
+  settledAt DateTime?
+
+  @@map("test_gateway_payments")
+}

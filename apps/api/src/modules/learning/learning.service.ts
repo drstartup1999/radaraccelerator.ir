@@ -34,10 +34,13 @@ import { UserDirectoryService } from '../identity/user-directory.service.js';
 
 /** Who is learning: one company enrollment in one program, at a lifecycle position (P-45). */
 export interface Learner {
+  /** Whose progress: the enrollment for program courses, the company for courses it bought (P-57). */
   enrollmentId: string;
   programId: string;
   programTitle: string | null;
   state: LearningState;
+  /** Courses the learner may open besides the program's (bought outside the program). */
+  courseIds?: string[];
 }
 
 type Info = z.output<typeof courseInfoSchema>;
@@ -292,6 +295,19 @@ export class LearningService {
     });
   }
 
+  /** Published courses of a program (included in it, so its participants never pay for them; P-57). */
+  async programCourseIds(programId: string): Promise<string[]> {
+    const rows = await this.prisma.client.courseProgram.findMany({ where: { programId, course: { status: 'published' } }, select: { courseId: true } });
+    return rows.map((r) => r.courseId);
+  }
+
+  /** Shop cards: title, summary, lesson count and minutes of the given courses. */
+  async courseCards(ids: readonly string[]): Promise<{ id: string; title: string; summary: string; status: CourseStatus; lessons: number; minutes: number }[]> {
+    if (!ids.length) return [];
+    const rows = await this.prisma.client.course.findMany({ where: { id: { in: [...ids] } }, include: { lessons: { where: { archivedAt: null }, select: { minutes: true } } }, orderBy: { createdAt: 'asc' } });
+    return rows.map((c) => ({ id: c.id, title: c.title, summary: c.summary, status: c.status, lessons: c.lessons.length, minutes: c.lessons.reduce((s, l) => s + (l.minutes ?? 0), 0) }));
+  }
+
   async courseStatusOf(id: string): Promise<{ title: string; status: CourseStatus } | null> {
     return this.prisma.client.course.findUnique({ where: { id }, select: { title: true, status: true } });
   }
@@ -306,7 +322,7 @@ export class LearningService {
     const learned = l.state === 'archived' ? await this.prisma.client.lessonCompletion.findMany({ where: { enrollmentId: l.enrollmentId }, select: { lesson: { select: { courseId: true } } } }) : [];
     const learnedIds = [...new Set(learned.map((x) => x.lesson.courseId))];
     return this.prisma.client.course.findMany({
-      where: { OR: [{ status: 'published', programs: { some: { programId: l.programId } } }, ...(learnedIds.length ? [{ id: { in: learnedIds } }] : [])] },
+      where: { OR: [{ status: 'published', programs: { some: { programId: l.programId } } }, ...(learnedIds.length ? [{ id: { in: learnedIds } }] : []), ...(l.courseIds?.length ? [{ id: { in: l.courseIds } }] : [])] },
       orderBy: [{ createdAt: 'asc' }],
       include: { lessons: { where: { archivedAt: null }, orderBy: { position: 'asc' }, include: { _count: { select: { resources: true } } } } },
     });
@@ -345,6 +361,7 @@ export class LearningService {
       courses: cards,
       totals: { courses: cards.length, completed: cards.filter((c) => c.status === 'completed').length, lessons: cards.reduce((s, c) => s + c.lessons, 0), done: cards.reduce((s, c) => s + c.done, 0) },
       resources,
+      purchased: [],
     };
   }
 

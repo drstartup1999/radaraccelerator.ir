@@ -21,7 +21,7 @@ const SECTIONS: { title: string; description: string; icon: LucideIcon; href?: s
   { title: 'قیمت دوره‌ها', description: 'قیمت هر دوره و این‌که فروخته می‌شود یا نه؛ هر تغییر با تاریخچه.', icon: BookOpen, href: FINANCE_PRICING },
   { title: 'کدهای تخفیف', description: 'کد درصدی یا مبلغ ثابت، عمومی یا برای گروه، شرکت و دوره‌ی مشخص.', icon: TicketPercent, href: FINANCE_DISCOUNTS },
   { title: 'مالیات و درگاه پرداخت', description: 'مالیات و هزینه‌های اضافی، و درگاه پرداخت آنلاین.', icon: Landmark, href: FINANCE_SETTINGS },
-  { title: 'سفارش‌ها و پیش‌فاکتورها', description: 'سفارش دوره، پیش‌فاکتور، پرداخت آنلاین و فاکتور نهایی شرکت‌ها.', icon: ReceiptText, at: '۷.۱ب' },
+  { title: 'سفارش‌ها و فاکتورها', description: 'شرکت‌ها از «خرید و پرداخت» سفارش می‌دهند و فاکتور می‌گیرند؛ فهرست و جست‌وجوی مدیریتی سفارش‌ها در قدم بعد.', icon: ReceiptText, at: '۷.۱ج' },
   { title: 'تراکنش‌ها و استرداد', description: 'همه‌ی تلاش‌های پرداخت، تأیید سمت سرور و استرداد کامل یا جزئی.', icon: RotateCcw, at: '۷.۱ج' },
   { title: 'گزارش‌های مالی', description: 'درآمد، تخفیف‌ها، مالیات و سابقه‌ی مالی هر شرکت با فیلتر و خروجی.', icon: FileText, at: '۷.۱ج' },
 ];

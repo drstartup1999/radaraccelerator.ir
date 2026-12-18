@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { ACCOUNTS } from './helpers';
 import { ORIGIN } from './company-helpers';
 import { staff } from './admission-helpers';
+import { courses } from './finance-helpers';
 
 /** Checkpoint 7.1a: course prices, tax and charges, payment gateway and discount codes (P-56) → docs/reviews/7.1a/. */
 const OUT = path.resolve(import.meta.dirname, '../../../docs/reviews/7.1a');
@@ -11,26 +12,6 @@ const VIEWPORTS = [
   { name: 'tablet', width: 834, height: 1112 },
   { name: 'mobile', width: 390, height: 844 },
 ];
-const COURSES = [
-  { title: '[آزمایشی] مذاکره با خریدار خارجی', status: 'published' },
-  { title: '[آزمایشی] بازاریابی دیجیتال بین‌المللی', status: 'published' },
-  { title: '[آزمایشی] اسناد و تشریفات گمرکی', status: 'draft' },
-];
-
-/** Courses to price (created once through the admin learning API). */
-async function courses(admin: Page): Promise<Record<string, string>> {
-  const view = await (await admin.request.get('/api/admin/finance/pricing', { headers: ORIGIN })).json();
-  const out: Record<string, string> = {};
-  for (const c of view.courses as { courseId: string; courseTitle: string }[]) out[c.courseTitle] = c.courseId;
-  for (const c of COURSES) {
-    if (out[c.title]) continue;
-    const res = await admin.request.post('/api/admin/learning/courses', { data: { title: c.title, summary: '[آزمایشی] خلاصه‌ی دوره.', objectives: [], status: c.status, programIds: [], version: null }, headers: ORIGIN });
-    expect(res.status()).toBe(201);
-    out[c.title] = (await res.json()).id;
-  }
-  return out;
-}
-
 test.describe('finance', () => {
   test('the finance admin prices a course, sets tax and the test gateway and creates a discount code', async ({ browser }) => {
     test.setTimeout(240_000);

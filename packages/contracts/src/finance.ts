@@ -352,3 +352,131 @@ export interface FinanceOverview {
   canManage: boolean;
 }
 
+
+// ─── Orders, invoices and payments (7.1b, P-57) ───────────────────────────────
+
+export const ORDER_STATUSES = ['awaiting_payment', 'paid', 'cancelled', 'expired', 'partially_refunded', 'refunded'] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  awaiting_payment: 'در انتظار پرداخت',
+  paid: 'پرداخت‌شده',
+  cancelled: 'لغو شد',
+  expired: 'منقضی',
+  partially_refunded: 'بخشی مسترد شد',
+  refunded: 'مسترد شد',
+};
+/** Unpaid orders lapse after this long; the company can order again at the then-current price. */
+export const ORDER_TTL_HOURS = 48;
+
+export const PAYMENT_STATUSES = ['pending', 'succeeded', 'failed', 'cancelled', 'unknown'] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  pending: 'در انتظار بازگشت از درگاه',
+  succeeded: 'موفق',
+  failed: 'ناموفق',
+  cancelled: 'انصراف در درگاه',
+  unknown: 'در انتظار تأیید',
+};
+
+const codeInput = z
+  .union([z.string(), z.null()])
+  .optional()
+  .transform((v) => (v ? toAsciiDigits(v).trim().toUpperCase() : ''));
+
+export const orderQuoteSchema = z.object({ courseId: z.uuid(), code: codeInput });
+export const orderCreateSchema = orderQuoteSchema;
+export type OrderQuoteInput = z.input<typeof orderQuoteSchema>;
+export const orderPaySchema = z.object({ idempotencyKey: z.string().min(8).max(64) });
+export const orderCancelSchema = z.object({ version: z.number().int().min(1) });
+export const testGatewaySchema = z.object({ outcome: z.enum(['paid', 'cancelled']) });
+
+export interface OrderQuote {
+  courseId: string;
+  title: string;
+  breakdown: PriceBreakdown;
+  /** The applied code, or why it was not applied. */
+  discount: { code: string; applied: boolean; message: string | null } | null;
+  currency: typeof CURRENCY;
+}
+
+export type ShopCourseState = 'available' | 'included' | 'owned' | 'awaiting_payment';
+export interface ShopCourse {
+  courseId: string;
+  title: string;
+  summary: string;
+  lessons: number;
+  minutes: number;
+  priceIrr: number;
+  state: ShopCourseState;
+  /** The open order, when awaiting payment. */
+  orderId: string | null;
+}
+
+export interface OrderRow {
+  id: string;
+  number: string;
+  title: string;
+  totalIrr: number;
+  status: OrderStatus;
+  createdAt: string;
+  paidAt: string | null;
+  invoiceNumber: string | null;
+}
+
+export interface PaymentView {
+  id: string;
+  provider: GatewayProvider;
+  amountIrr: number;
+  status: PaymentStatus;
+  /** Bank reference number of a successful payment. */
+  referenceId: string | null;
+  message: string | null;
+  createdAt: string;
+  verifiedAt: string | null;
+  canVerify: boolean;
+}
+
+export interface BuyerSnapshot {
+  companyName: string;
+  nationalId: string | null;
+  registrationNo: string | null;
+  city: string | null;
+  contactPhone: string | null;
+}
+
+export interface OrderView {
+  id: string;
+  number: string;
+  proformaNumber: string;
+  invoiceNumber: string | null;
+  title: string;
+  courseId: string | null;
+  buyer: BuyerSnapshot;
+  breakdown: PriceBreakdown;
+  discountCode: string | null;
+  currency: typeof CURRENCY;
+  status: OrderStatus;
+  createdAt: string;
+  createdByName: string;
+  expiresAt: string;
+  paidAt: string | null;
+  invoiceIssuedAt: string | null;
+  payments: PaymentView[];
+  canPay: boolean;
+  canCancel: boolean;
+  /** Why online payment cannot start right now (gateway off), shown instead of the button. */
+  payBlocked: string | null;
+  version: number;
+}
+
+export interface CompanyFinanceView {
+  companyName: string;
+  courses: ShopCourse[];
+  orders: OrderRow[];
+  gatewayReady: boolean;
+}
+
+/** «RD-000123» style numbers for people; the database keeps plain sequences. */
+export const orderNumber = (seq: number) => `RD-${String(seq).padStart(6, '0')}`;
+export const proformaNumber = (seq: number) => `PF-${String(seq).padStart(6, '0')}`;
+export const invoiceNumber = (seq: number) => `INV-${String(seq).padStart(6, '0')}`;

@@ -87,6 +87,14 @@ export class CompaniesService {
     return rows.map((r) => r.coachUserId);
   }
 
+  /** Billing details for financial documents (a snapshot is kept on each order, P-57). */
+  async billing(companyId: string): Promise<{ companyName: string; nationalId: string | null; registrationNo: string | null; city: string | null; contactPhone: string | null } | null> {
+    const c = await this.prisma.client.company.findUnique({ where: { id: companyId }, select: { name: true, profile: true } });
+    if (!c) return null;
+    const p = (c.profile ?? {}) as { nationalId?: string | null; registrationNo?: string | null; city?: string | null; phone?: string | null };
+    return { companyName: c.name, nationalId: p.nationalId ?? null, registrationNo: p.registrationNo ?? null, city: p.city ?? null, contactPhone: p.phone ?? null };
+  }
+
   async briefing(companyId: string): Promise<{ name: string; sector: string | null; city: string | null; products: string | null; exportStatus: string | null; team: { userId: string; title: string | null }[] } | null> {
     const c = await this.prisma.client.company.findUnique({ where: { id: companyId }, include: { members: { where: { inviteStatus: 'active' }, select: { userId: true, title: true }, orderBy: { createdAt: 'asc' } } } });
     if (!c) return null;

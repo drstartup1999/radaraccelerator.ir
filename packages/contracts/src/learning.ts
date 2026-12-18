@@ -264,6 +264,8 @@ export interface CompanyLearningView {
   courses: CourseCard[];
   totals: { courses: number; completed: number; lessons: number; done: number };
   resources: number;
+  /** Courses the company bought outside its program (7.1b, P-57); open whatever its level. */
+  purchased: CourseCard[];
 }
 
 export interface LessonRow {
