@@ -16,9 +16,10 @@ function Tabs({ label, tabs, active }: { label: string; tabs: readonly Tab[]; ac
 }
 
 /** Company › Communication & mentoring. Mentors are for participants; applicants and graduates see meetings and requests. */
-export function CommunicationTabs({ active, mentors = true }: { active: 'calendar' | 'mentors' | 'mentorship' | 'partners'; mentors?: boolean }) {
+export function CommunicationTabs({ active, mentors = true }: { active: 'calendar' | 'coach' | 'mentors' | 'mentorship' | 'partners'; mentors?: boolean }) {
   const tabs = [
     { key: 'calendar', label: 'جلسات و تقویم', href: '/workspace/communication' },
+    { key: 'coach', label: 'کوچ و گفت‌وگو', href: '/workspace/communication/coach' },
     ...(mentors ? [{ key: 'mentors', label: 'منتورها', href: '/workspace/communication/mentors' }] : []),
     { key: 'mentorship', label: 'درخواست‌های منتورینگ', href: '/workspace/communication/mentorship' },
     // Partners are service providers, never mentors (Company §13.5); applicants and graduates see their earlier requests there.
@@ -42,12 +43,13 @@ export function MentorSessionsTabs({ active }: { active: 'calendar' | 'requests'
 }
 
 /** Coach › Meetings & coordination. */
-export function CoachMeetingsTabs({ active }: { active: 'calendar' | 'mentorship' | 'mentors' }) {
+export function CoachMeetingsTabs({ active, awaiting }: { active: 'calendar' | 'messages' | 'mentorship' | 'mentors'; awaiting?: number }) {
   return (
     <Tabs
       label="بخش‌های جلسات و هماهنگی"
       tabs={[
         { key: 'calendar', label: 'تقویم', href: '/coach/meetings' },
+        { key: 'messages', label: awaiting ? `گفت‌وگو با شرکت‌ها (${awaiting.toLocaleString('fa-IR')})` : 'گفت‌وگو با شرکت‌ها', href: '/coach/meetings/messages' },
         { key: 'mentorship', label: 'هماهنگی منتورینگ', href: '/coach/meetings/mentorship' },
         { key: 'mentors', label: 'منتورها', href: '/coach/meetings/mentors' },
       ]}

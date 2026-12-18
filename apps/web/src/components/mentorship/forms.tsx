@@ -80,7 +80,7 @@ export function RequestForm({ mentors, preset }: { mentors: MentorCard[]; preset
 }
 
 /** Mentor › professional profile (Mentor §4): expertise, background, languages; shown in the mentor directory. */
-export function ProfileForm({ initial }: { initial: MentorProfileView | null }) {
+export function ProfileForm({ initial, role = 'mentor' }: { initial: MentorProfileView | null; role?: 'mentor' | 'coach' }) {
   const router = useRouter();
   const [d, setD] = useState({
     headline: initial?.headline ?? '',
@@ -102,10 +102,10 @@ export function ProfileForm({ initial }: { initial: MentorProfileView | null }) 
     <Card className="space-y-5 p-5 md:p-6">
       {error ? <Alert tone="danger" title={error} /> : null}
       {saved ? <Alert tone="success" title="پروفایل ذخیره شد" /> : null}
-      <Field id="mp-headline" label="عنوان حرفه‌ای" required error={errors.headline} hint="یک خط، مثلاً «مشاور صادرات به کشورهای حاشیه‌ی خلیج فارس».">
+      <Field id="mp-headline" label="عنوان حرفه‌ای" required error={errors.headline} hint={role === 'mentor' ? 'یک خط، مثلاً «مشاور صادرات به کشورهای حاشیه‌ی خلیج فارس».' : 'یک خط، مثلاً «کوچ توسعه‌ی صادرات و بازار».'}>
         <Input id="mp-headline" value={d.headline} maxLength={MENTORSHIP_LIMITS.headlineMax} onChange={(e) => set({ headline: e.target.value })} />
       </Field>
-      <Field id="mp-expertise" label="حوزه‌های تخصص و مشاوره" required error={errors.expertise} hint="با ویرگول جدا کنید؛ حداکثر ۱۲ مورد.">
+      <Field id="mp-expertise" label={role === 'mentor' ? 'حوزه‌های تخصص و مشاوره' : 'حوزه‌های تخصص'} required error={errors.expertise} hint="با ویرگول جدا کنید؛ حداکثر ۱۲ مورد.">
         <Input id="mp-expertise" value={d.expertise} onChange={(e) => set({ expertise: e.target.value })} />
       </Field>
       <Field id="mp-bio" label="معرفی کوتاه" optional error={errors.bio}>
@@ -122,12 +122,12 @@ export function ProfileForm({ initial }: { initial: MentorProfileView | null }) 
           <Input id="mp-languages" value={d.languages} onChange={(e) => set({ languages: e.target.value })} />
         </Field>
       </div>
-      <Checkbox label="درخواست منتورینگ تازه می‌پذیرم (در فهرست منتورها نشان داده می‌شوم)" checked={d.available} onChange={(e) => set({ available: e.target.checked })} />
+      {role === 'mentor' ? <Checkbox label="درخواست منتورینگ تازه می‌پذیرم (در فهرست منتورها نشان داده می‌شوم)" checked={d.available} onChange={(e) => set({ available: e.target.checked })} /> : null}
       <div className="flex justify-end">
         <Button
           onClick={async () => {
             const years = d.experienceYears.replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)));
-            const r = await run(() => api<MentorProfileView>(`${MENTORSHIP_API.mentor}/profile`, { method: 'PUT', body: { headline: d.headline, bio: d.bio, expertise: list(d.expertise), background: d.background, experienceYears: years ? Number(years) : null, languages: list(d.languages), available: d.available } }));
+            const r = await run(() => api<MentorProfileView>(role === 'mentor' ? `${MENTORSHIP_API.mentor}/profile` : '/coach/conversations/profile', { method: 'PUT', body: { headline: d.headline, bio: d.bio, expertise: list(d.expertise), background: d.background, experienceYears: years ? Number(years) : null, languages: list(d.languages), available: d.available } }));
             if (r) {
               setSaved(true);
               router.refresh();

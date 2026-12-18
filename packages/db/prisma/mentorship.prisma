@@ -66,3 +66,39 @@ model MentorshipReport {
   @@index([requestId])
   @@map("mentorship_reports")
 }
+
+/// A company–coaches conversation (6.4c, P-51; Company §13.5 B, Coach §3.5 D). Messages are never edited or deleted.
+model CoachConversation {
+  id              String          @id @default(uuid()) @db.Uuid
+  enrollmentId    String          @db.Uuid
+  companyId       String          @db.Uuid
+  programId       String          @db.Uuid
+  subject         String
+  status          String          @default("open")
+  startedBy       String
+  createdById     String          @db.Uuid
+  lastMessageAt   DateTime        @default(now())
+  lastFromCompany Boolean         @default(true)
+  resolvedById    String?         @db.Uuid
+  resolvedAt      DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  messages        CoachMessage[]
+
+  @@index([companyId])
+  @@index([programId, status])
+  @@map("coach_conversations")
+}
+
+model CoachMessage {
+  id             String            @id @default(uuid()) @db.Uuid
+  conversationId String            @db.Uuid
+  conversation   CoachConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  authorId       String            @db.Uuid
+  fromCompany    Boolean
+  body           String
+  createdAt      DateTime          @default(now())
+
+  @@index([conversationId, createdAt])
+  @@map("coach_messages")
+}

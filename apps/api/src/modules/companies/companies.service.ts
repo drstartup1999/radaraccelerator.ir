@@ -76,6 +76,12 @@ export class CompaniesService {
   }
 
   /** What a mentor of an active mentorship may know of a company (Mentor §3.2): basics and team, no contact details. */
+  /** Coaches the admin currently tags to this enrollment's team (D-05, P-27). */
+  async taggedCoaches(enrollmentId: string): Promise<string[]> {
+    const rows = await this.prisma.client.coachAssignment.findMany({ where: { enrollmentId, untilAt: null }, select: { coachUserId: true }, orderBy: { fromAt: 'asc' } });
+    return rows.map((r) => r.coachUserId);
+  }
+
   async briefing(companyId: string): Promise<{ name: string; sector: string | null; city: string | null; products: string | null; exportStatus: string | null; team: { userId: string; title: string | null }[] } | null> {
     const c = await this.prisma.client.company.findUnique({ where: { id: companyId }, include: { members: { where: { inviteStatus: 'active' }, select: { userId: true, title: true }, orderBy: { createdAt: 'asc' } } } });
     if (!c) return null;

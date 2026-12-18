@@ -1,5 +1,13 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
 import {
+  CONVERSATION_STATUSES,
+  conversationMessageSchema,
+  conversationStartSchema,
+  conversationStatusSchema,
+  type CompanyCoachView,
+  type ConversationRow,
+  type ConversationStatus,
+  type ConversationView,
   MENTORSHIP_STATUSES,
   mentorProfileSchema,
   mentorshipDecisionSchema,
@@ -19,6 +27,7 @@ import type { z } from 'zod';
 import { clientIp, CurrentUser, type RadarRequest, type SessionUser } from '../../core/http.js';
 import { RequireCapability } from '../access/capability.guard.js';
 import { CompaniesService } from '../companies/companies.service.js';
+import { ConversationsService } from './conversations.service.js';
 import { MentorshipService } from './mentorship.service.js';
 
 const actor = (user: SessionUser, req: RadarRequest) => ({ id: user.id, ip: clientIp(req) });
@@ -159,5 +168,90 @@ export class CoachMentorshipController {
   @Post('requests/:id/sessions')
   async schedule(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: mentorshipSessionSchema }) body: z.output<typeof mentorshipSessionSchema>): Promise<MentorshipRequestView> {
     return this.mentorship.schedule(await this.mentorship.coachViewer(user.id), actor(user, req), id, body);
+  }
+}
+
+const filterOf = (s?: string): 'awaiting' | ConversationStatus | undefined => (s === 'awaiting' || (CONVERSATION_STATUSES as readonly string[]).includes(s ?? '') ? (s as 'awaiting' | ConversationStatus) : undefined);
+
+/** Company › Communication & mentoring › coaches and conversations (Company §13.5 A, B; P-51). */
+@Controller('workspace/company/coach')
+export class CompanyCoachController {
+  constructor(private readonly conversations: ConversationsService) {}
+
+  @RequireCapability('company.communication', 'limited')
+  @Get()
+  async view(@CurrentUser() user: SessionUser): Promise<CompanyCoachView> {
+    return this.conversations.companyCoaches(await this.conversations.companyViewer(user.id));
+  }
+
+  @RequireCapability('company.communication')
+  @Post('conversations')
+  async start(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Body({ schema: conversationStartSchema }) body: z.output<typeof conversationStartSchema>): Promise<ConversationView> {
+    return this.conversations.start(await this.conversations.companyViewer(user.id), actor(user, req), { subject: body.subject, body: body.body });
+  }
+
+  @RequireCapability('company.communication', 'limited')
+  @Get('conversations/:id')
+  async detail(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string): Promise<ConversationView> {
+    return this.conversations.detail(await this.conversations.companyViewer(user.id), id);
+  }
+
+  @RequireCapability('company.communication')
+  @Post('conversations/:id/messages')
+  @HttpCode(200)
+  async post(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: conversationMessageSchema }) body: z.output<typeof conversationMessageSchema>): Promise<ConversationView> {
+    return this.conversations.post(await this.conversations.companyViewer(user.id), actor(user, req), id, body.body);
+  }
+}
+
+/** Coach › Meetings & coordination › conversations with companies, and the coach's professional profile (Coach §3.5 D). */
+@Controller('coach/conversations')
+@RequireCapability('coach.meetings')
+export class CoachConversationsController {
+  constructor(
+    private readonly conversations: ConversationsService,
+    private readonly mentorship: MentorshipService,
+  ) {}
+
+  @Get()
+  async list(@CurrentUser() user: SessionUser, @Query('filter') filter?: string, @Query('company') company?: string): Promise<ConversationRow[]> {
+    return this.conversations.list(await this.conversations.coachViewer(user.id), filterOf(filter), company && /^[0-9a-f-]{36}$/i.test(company) ? company : undefined);
+  }
+
+  @Get('awaiting')
+  async awaiting(@CurrentUser() user: SessionUser): Promise<{ count: number }> {
+    return { count: await this.conversations.awaiting(await this.conversations.coachViewer(user.id)) };
+  }
+
+  @Get('profile')
+  profile(@CurrentUser() user: SessionUser): Promise<MentorProfileView | null> {
+    return this.mentorship.profile(user.id);
+  }
+
+  @Put('profile')
+  saveProfile(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Body({ schema: mentorProfileSchema }) body: z.output<typeof mentorProfileSchema>): Promise<MentorProfileView> {
+    return this.mentorship.saveProfile(actor(user, req), body);
+  }
+
+  @Post()
+  async start(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Body({ schema: conversationStartSchema }) body: z.output<typeof conversationStartSchema>): Promise<ConversationView> {
+    return this.conversations.start(await this.conversations.coachViewer(user.id), actor(user, req), body);
+  }
+
+  @Get(':id')
+  async detail(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string): Promise<ConversationView> {
+    return this.conversations.detail(await this.conversations.coachViewer(user.id), id);
+  }
+
+  @Post(':id/messages')
+  @HttpCode(200)
+  async post(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: conversationMessageSchema }) body: z.output<typeof conversationMessageSchema>): Promise<ConversationView> {
+    return this.conversations.post(await this.conversations.coachViewer(user.id), actor(user, req), id, body.body);
+  }
+
+  @Post(':id/status')
+  @HttpCode(200)
+  async status(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: conversationStatusSchema }) body: z.output<typeof conversationStatusSchema>): Promise<ConversationView> {
+    return this.conversations.setResolved(await this.conversations.coachViewer(user.id), actor(user, req), id, body.resolved);
   }
 }
