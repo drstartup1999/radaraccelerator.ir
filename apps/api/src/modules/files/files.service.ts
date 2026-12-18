@@ -9,9 +9,12 @@ import { PrismaService } from '../../core/prisma.service.js';
 import { createStorage, type ByteRange, type FileStorage } from './storage.js';
 
 /** Company files belong to one company; library files to the shared educational library (6.2a, P-45). */
-export type FileOwner = { type: 'company'; id: string } | { type: 'library'; id: typeof LIBRARY_OWNER_ID };
+export type FileOwner = { type: 'company'; id: string } | { type: 'library'; id: typeof LIBRARY_OWNER_ID } | { type: 'partners'; id: typeof PARTNERS_OWNER_ID };
 export const LIBRARY_OWNER_ID = '00000000-0000-4000-8000-00000000000a';
 export const LIBRARY_OWNER = { type: 'library', id: LIBRARY_OWNER_ID } as const;
+/** Partner logos (6.4b, P-50). */
+export const PARTNERS_OWNER_ID = '00000000-0000-4000-8000-00000000000b';
+export const PARTNERS_OWNER = { type: 'partners', id: PARTNERS_OWNER_ID } as const;
 
 /** Parses a single "bytes=a-b" Range header against a file size; null when absent or unusable (send the whole file). */
 export function parseRange(header: string | undefined, size: number): ByteRange | null {

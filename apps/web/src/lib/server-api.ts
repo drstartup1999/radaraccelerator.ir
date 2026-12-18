@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView, ProgramTasksView, StaffTasksView, StaffTaskDetail, CompanyTasksView, CompanyTaskDetail, ProgramReportsView, StaffReportsView, StaffReportDetail, CompanyReportsView, CompanyReportDetail, LibraryView, AdminCoursesView, AdminCourseView, CompanyLearningView, CompanyResourcesView, CompanyCourseView, CompanyLessonView, StaffLearningView, CalendarView, CalendarEventDetail, CalendarEventItem, EventFormOptions, EventTypeView, CompanyMentorshipView, MentorshipRequestView, MentorshipRequestRow, MentorProfileView, MentorshipSummary, MentorCard } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView, ProgramTasksView, StaffTasksView, StaffTaskDetail, CompanyTasksView, CompanyTaskDetail, ProgramReportsView, StaffReportsView, StaffReportDetail, CompanyReportsView, CompanyReportDetail, LibraryView, AdminCoursesView, AdminCourseView, CompanyLearningView, CompanyResourcesView, CompanyCourseView, CompanyLessonView, StaffLearningView, CalendarView, CalendarEventDetail, CalendarEventItem, EventFormOptions, EventTypeView, CompanyMentorshipView, MentorshipRequestView, MentorshipRequestRow, MentorProfileView, MentorshipSummary, MentorCard, CompanyPartnersView, PartnerView, PartnerRequestRow, PartnerRequestView, AdminPartnersView, AdminPartnerView } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -529,4 +529,32 @@ export function getCoachMentors(): Promise<MentorCard[]> {
 
 export function getCoachMentorshipCompanies(): Promise<{ id: string; name: string; programId: string }[]> {
   return apiGet<{ id: string; name: string; programId: string }[]>('/coach/mentorship/companies');
+}
+
+// ─── Partners (6.4b, P-50) ────────────────────────────────────────────────────
+
+export function getCompanyPartners(q: { q?: string; category?: string; country?: string }): Promise<CompanyPartnersView> {
+  const qs = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1]));
+  return apiGet<CompanyPartnersView>(`/workspace/company/partners${qs.size ? `?${qs}` : ''}`);
+}
+
+export function getCompanyPartner(id: string): Promise<(PartnerView & { requests: PartnerRequestRow[] }) | null> {
+  return orNullOn404(apiGet<PartnerView & { requests: PartnerRequestRow[] }>(`/workspace/company/partners/${encodeURIComponent(id)}`));
+}
+
+/** `base` is `/workspace/company/partners` or `/admin/partners`. */
+export function getPartnerRequest(base: string, id: string): Promise<PartnerRequestView | null> {
+  return orNullOn404(apiGet<PartnerRequestView>(`${base}/requests/${encodeURIComponent(id)}`));
+}
+
+export function getAdminPartners(): Promise<AdminPartnersView> {
+  return apiGet<AdminPartnersView>('/admin/partners');
+}
+
+export function getAdminPartner(id: string): Promise<AdminPartnerView | null> {
+  return orNullOn404(apiGet<AdminPartnerView>(`/admin/partners/${encodeURIComponent(id)}`));
+}
+
+export function getAdminPartnerRequests(status?: string): Promise<PartnerRequestRow[]> {
+  return apiGet<PartnerRequestRow[]>(`/admin/partners/requests${status ? `?status=${encodeURIComponent(status)}` : ''}`);
 }

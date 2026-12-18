@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۶ — شتاب‌دهی |
-| نقطه‌ی بازبینی فعلی | ۶.۴الف — منتورینگ (P-49)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/6.4-mentoring` |
-| نقطه‌ی قبلی | ۶.۳ب ادغام شد ([PR #31](https://github.com/drstartup1999/radaraccelerator.ir/pull/31)، 16bded3) |
-| نقطه‌ی بعدی | ۶.۴ب — فهرست شرکا (Company §13.5 «Partner Directory»: مدیر شرکا را ثبت می‌کند، شرکت می‌بیند و درخواست معرفی می‌فرستد)؛ بعد ۶.۴ج ارتباطات و صورت‌جلسه‌ها، سپس ۶.۵ |
+| نقطه‌ی بازبینی فعلی | ۶.۴ب — فهرست شرکا (P-50)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/6.4b-partners` |
+| نقطه‌ی قبلی | ۶.۴الف ادغام شد ([PR #32](https://github.com/drstartup1999/radaraccelerator.ir/pull/32)، 0372ef1) |
+| نقطه‌ی بعدی | ۶.۴ج — بقیه‌ی «ارتباطات و منتورینگ» شرکت (Company §13.5 A کوچ‌های تیم و راه تماس، B درخواست جلسه/پشتیبانی از کوچ، F صورت‌جلسه‌ها و اقدام‌های توافق‌شده، G پیام‌ها و اطلاعیه‌ها) و ثبت صورت‌جلسه برای کوچ؛ سپس ۶.۵ |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۶.۴ب ساخته شد
+
+- قراردادها (`partners.ts`): `PARTNER_LIMITS`، `DEFAULT_PARTNER_CATEGORIES`، `partnerCategorySchema`، `partnerSchema` (وضعیت پیش‌نویس/منتشرشده/بایگانی، برنامه‌ها)، `partnerRequestSchema` (معرفی/هماهنگی تماس)، `partnerRequestUpdateSchema` (پیام برای شرکت، یادداشت داخلی)، نماهای `PartnerCard`، `PartnerView`، `AdminPartnersView`، `AdminPartnerView`، `PartnerRequestView`، `CompanyPartnersView`.
+- داده (`partners.prisma`): `partner_categories`، `partners` (با `version`)، `partner_requests`، `partner_request_entries`. Migration `20261219080000_partners`. لوگو در ماژول فایل‌ها با مالک `partners`.
+- API: `PartnersModule` (`PartnersService`). `/admin/partners` (GET، POST، `categories`، `requests`، `requests/:id`، `:id`، `:id/logo`، `:id/logo/remove`) و `/workspace/company/partners` (GET با `q`، `category`، `country`؛ `:id`؛ `:id/logo`؛ POST `requests`؛ `requests/:id`).
+- وب: `components/partners/` (`paths.ts`، `bits.tsx`، `forms.tsx`، `pages.tsx`). مسیرها: شرکت `/workspace/communication/partners` (+ `<id>`، `requests/<id>`)؛ مدیر `/admin/companies/partners` (+ `new`، `<id>`، `requests`، `requests/<id>`). زبانه‌ی «شرکا و خدمات» در ارتباطات شرکت و زبانه‌های «شرکت‌ها / شرکا / درخواست‌های معرفی» در مدیر.
+- تست: سناریوی P-50 در تست‌های API (۱۳۰/۱۳۰)، پروژه‌ی Playwright `partners` (لوگوی جای‌گذار `e2e/fixtures/partner-logo.png`)، اسکرین‌شات‌ها در `docs/reviews/6.4b/`. پاک‌سازی محلی: `delete from partner_request_entries; delete from partner_requests; delete from partners where name like '[آزمایشی]%';`.
 
 ## آن‌چه در ۶.۴الف ساخته شد
 

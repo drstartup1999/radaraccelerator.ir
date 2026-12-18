@@ -26,3 +26,4 @@ export * from './reports.js';
 export * from './learning.js';
 export * from './calendar.js';
 export * from './mentorship.js';
+export * from './partners.js';
