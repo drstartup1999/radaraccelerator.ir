@@ -16,11 +16,13 @@ function Tabs({ label, tabs, active }: { label: string; tabs: readonly Tab[]; ac
 }
 
 /** Company › Communication & mentoring. Mentors are for participants; applicants and graduates see meetings and requests. */
-export function CommunicationTabs({ active, mentors = true }: { active: 'calendar' | 'mentors' | 'mentorship'; mentors?: boolean }) {
+export function CommunicationTabs({ active, mentors = true }: { active: 'calendar' | 'mentors' | 'mentorship' | 'partners'; mentors?: boolean }) {
   const tabs = [
     { key: 'calendar', label: 'جلسات و تقویم', href: '/workspace/communication' },
     ...(mentors ? [{ key: 'mentors', label: 'منتورها', href: '/workspace/communication/mentors' }] : []),
     { key: 'mentorship', label: 'درخواست‌های منتورینگ', href: '/workspace/communication/mentorship' },
+    // Partners are service providers, never mentors (Company §13.5); applicants and graduates see their earlier requests there.
+    { key: 'partners', label: 'شرکا و خدمات', href: '/workspace/communication/partners' },
   ];
   return <Tabs label="بخش‌های ارتباطات و منتورینگ" tabs={tabs} active={active} />;
 }

@@ -1,0 +1,79 @@
+/// Partner directory (6.4b, P-50; Company §13.5 «Partner Directory & Service Providers»). Admin-managed; not a marketplace.
+
+/// Service category; configurable by admins, archived instead of deleted.
+model PartnerCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  sortOrder Int      @default(0)
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("partner_categories")
+}
+
+/// An approved service provider. Only published partners are visible to companies; never deleted (archived).
+model Partner {
+  id            String   @id @default(uuid()) @db.Uuid
+  name          String
+  summary       String
+  services      String
+  categoryIds   String[] @db.Uuid
+  countries     String[]
+  contactPerson String   @default("")
+  phone         String   @default("")
+  email         String   @default("")
+  website       String   @default("")
+  channels      String   @default("")
+  benefits      String   @default("")
+  /// Empty = every program.
+  programIds    String[] @db.Uuid
+  /// Stored file (files module, owner «partners»).
+  logoFileId    String?  @db.Uuid
+  status        String   @default("draft")
+  version       Int      @default(1)
+  createdById   String   @db.Uuid
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  requests      PartnerRequest[]
+
+  @@index([status])
+  @@map("partners")
+}
+
+/// A company's contact or introduction request to a partner, handled by the accelerator team.
+model PartnerRequest {
+  id            String                 @id @default(uuid()) @db.Uuid
+  partnerId     String                 @db.Uuid
+  partner       Partner                @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  enrollmentId  String                 @db.Uuid
+  companyId     String                 @db.Uuid
+  programId     String                 @db.Uuid
+  kind          String
+  need          String
+  status        String                 @default("submitted")
+  requestedById String                 @db.Uuid
+  version       Int                    @default(1)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  entries       PartnerRequestEntry[]
+
+  @@index([companyId])
+  @@index([status])
+  @@map("partner_requests")
+}
+
+/// History of a request: every status change with the message the company sees and the team's internal note.
+model PartnerRequestEntry {
+  id        String         @id @default(uuid()) @db.Uuid
+  requestId String         @db.Uuid
+  request   PartnerRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  status    String
+  message   String         @default("")
+  note      String         @default("")
+  actorId   String         @db.Uuid
+  createdAt DateTime       @default(now())
+
+  @@index([requestId])
+  @@map("partner_request_entries")
+}

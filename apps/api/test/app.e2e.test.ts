@@ -2016,6 +2016,75 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       const audit = await prisma.client.auditLog.findMany({ where: { entityId: asked.id }, select: { action: true } });
       expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['mentorship.requested', 'mentorship.approved', 'mentorship_report.created', 'mentorship_report.updated']));
     });
+
+    it('partner directory (P-50): categories, published partners per program, logos and introduction requests', async () => {
+      const admin = await signIn('09000000021');
+      const finance = await signIn('09000000022');
+      const { cookie: company } = await accepted();
+      const applicant = await appliedCompany();
+      const programId = (await prisma.client.enrollment.findFirstOrThrow({ where: { level: 'accepted', subStatus: 'active' }, orderBy: { updatedAt: 'desc' } })).programId;
+
+      // Categories start from the spec list and are configurable; names stay unique.
+      let view = (await http().get('/admin/partners').set('Cookie', admin).expect(200)).body;
+      expect(view.categories.length).toBeGreaterThanOrEqual(10);
+      await http().get('/admin/partners').set('Cookie', finance).expect(403);
+      const cats = (await http().post('/admin/partners/categories').set('Cookie', admin).send({ name: `گواهی حلال ${Date.now()}` }).expect(201)).body;
+      const halal = cats[cats.length - 1];
+      await http().post('/admin/partners/categories').set('Cookie', admin).send({ name: halal.name }).expect(409);
+      const logistics = view.categories[2].id;
+
+      // A partner needs a contact way to be published; drafts and other programs' partners stay hidden.
+      const base = { name: `[آزمایشی] شرکت حمل نمونه ${Date.now()}`, summary: 'حمل دریایی و هوایی محموله‌های صادراتی به خلیج فارس.', categoryIds: [logistics, halal.id], services: 'حمل دریایی FCL و LCL، حمل هوایی، بیمه‌ی باربری و ترخیص در مقصد.', countries: ['امارات', 'عمان'], status: 'published' };
+      await http().post('/admin/partners').set('Cookie', admin).send(base).expect(400);
+      const created = (await http().post('/admin/partners').set('Cookie', admin).send({ ...base, phone: '031-12345678', website: 'https://example.com', benefits: 'ده درصد تخفیف حمل برای شرکت‌های رادار.', programIds: [programId] }).expect(201)).body;
+      expect(created).toMatchObject({ status: 'published', version: 1, canManage: true });
+      const draft = (await http().post('/admin/partners').set('Cookie', admin).send({ ...base, name: `[آزمایشی] بانک پیش‌نویس ${Date.now()}`, status: 'draft' }).expect(201)).body;
+      await http().put(`/admin/partners/${created.id}`).set('Cookie', admin).send({ ...base, phone: '031-12345678', programIds: [programId], version: 9 }).expect(409);
+
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+      await http().post(`/admin/partners/${created.id}/logo?name=logo.pdf`).set('Cookie', admin).set('Content-Type', 'application/octet-stream').send(Buffer.from('%PDF-1.4\n%%EOF\n')).expect(400);
+      const withLogo = (await http().post(`/admin/partners/${created.id}/logo?name=logo.png`).set('Cookie', admin).set('Content-Type', 'application/octet-stream').send(png).expect(200)).body;
+      expect(withLogo.hasLogo).toBe(true);
+
+      const dir = (await http().get('/workspace/company/partners').set('Cookie', company).expect(200)).body;
+      expect(dir.canBrowse).toBe(true);
+      expect(dir.partners.map((p: { id: string }) => p.id)).toContain(created.id);
+      expect(dir.partners.map((p: { id: string }) => p.id)).not.toContain(draft.id);
+      const byCountry = (await http().get(`/workspace/company/partners?country=${encodeURIComponent('عمان')}&q=${encodeURIComponent('هوایی')}`).set('Cookie', company).expect(200)).body;
+      expect(byCountry.partners.map((p: { id: string }) => p.id)).toContain(created.id);
+      const none = (await http().get(`/workspace/company/partners?category=${logistics}&q=zzzz`).set('Cookie', company).expect(200)).body;
+      expect(none.partners).toHaveLength(0);
+      await http().get(`/workspace/company/partners/${draft.id}`).set('Cookie', company).expect(404);
+      await http().get(`/workspace/company/partners/${created.id}/logo`).set('Cookie', company).expect(200);
+      const shown = (await http().get(`/workspace/company/partners/${created.id}`).set('Cookie', company).expect(200)).body;
+      expect(shown).toMatchObject({ phone: '031-12345678', benefitsText: 'ده درصد تخفیف حمل برای شرکت‌های رادار.' });
+
+      // Applicants have no directory and cannot request.
+      expect((await http().get('/workspace/company/partners').set('Cookie', applicant.cookie).expect(200)).body).toMatchObject({ canBrowse: false, partners: [] });
+      await http().post('/workspace/company/partners/requests').set('Cookie', applicant.cookie).send({ partnerId: created.id, kind: 'introduction', need: 'برای حمل محموله‌ی زعفران به دبی معرفی می‌خواهیم.' }).expect(403);
+
+      // Request → team coordinates (internal note hidden from the company) → introduced; one open request per partner.
+      const req = (await http().post('/workspace/company/partners/requests').set('Cookie', company).send({ partnerId: created.id, kind: 'introduction', need: 'برای حمل محموله‌ی زعفران به دبی معرفی می‌خواهیم.' }).expect(201)).body;
+      expect(req).toMatchObject({ status: 'submitted', canUpdate: false, history: [expect.objectContaining({ status: 'submitted' })] });
+      await http().post('/workspace/company/partners/requests').set('Cookie', company).send({ partnerId: created.id, kind: 'contact', need: 'درخواست دوم برای همان شریک.' }).expect(409);
+      await http().post(`/workspace/company/partners/requests/${req.id}`).set('Cookie', company).send({ status: 'closed', version: 1 }).expect(404);
+      const open = (await http().get('/admin/partners/requests?status=open').set('Cookie', admin).expect(200)).body;
+      expect(open.map((r: { id: string }) => r.id)).toContain(req.id);
+      await http().post(`/admin/partners/requests/${req.id}`).set('Cookie', admin).send({ status: 'introduced', message: '', version: 1 }).expect(400);
+      const moving = (await http().post(`/admin/partners/requests/${req.id}`).set('Cookie', admin).send({ status: 'in_progress', message: 'با شریک تماس گرفتیم.', note: 'رابط شریک تا پنج‌شنبه مرخصی است.', version: 1 }).expect(200)).body;
+      expect(moving.history.at(-1)).toMatchObject({ status: 'in_progress', note: 'رابط شریک تا پنج‌شنبه مرخصی است.' });
+      await http().post(`/admin/partners/requests/${req.id}`).set('Cookie', admin).send({ status: 'introduced', message: 'ایمیل معرفی برای هر دو طرف فرستاده شد.', version: 2 }).expect(200);
+      const seen = (await http().get(`/workspace/company/partners/requests/${req.id}`).set('Cookie', company).expect(200)).body;
+      expect(seen.status).toBe('introduced');
+      expect(JSON.stringify(seen)).not.toContain('مرخصی');
+      expect(seen.history.at(-1)).toMatchObject({ by: 'تیم شتاب‌دهنده', message: 'ایمیل معرفی برای هر دو طرف فرستاده شد.' });
+      await http().post(`/admin/partners/requests/${req.id}`).set('Cookie', admin).send({ status: 'closed', message: 'بستن.', version: 3 }).expect(409);
+
+      // Archived partners leave the directory; nothing is deleted.
+      await http().put(`/admin/partners/${created.id}`).set('Cookie', admin).send({ ...base, phone: '031-12345678', programIds: [programId], status: 'archived', version: withLogo.version }).expect(200);
+      await http().get(`/workspace/company/partners/${created.id}`).set('Cookie', company).expect(404);
+      expect(await prisma.client.auditLog.count({ where: { entityType: 'partner', entityId: created.id } })).toBeGreaterThanOrEqual(3);
+    });
   });
 
   describe('admission decisions (P-41)', () => {

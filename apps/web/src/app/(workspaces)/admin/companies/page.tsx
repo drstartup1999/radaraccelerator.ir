@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { COMPANIES_BASE } from '@/components/admin/companies/bits';
 import { CompanyFilters } from '@/components/admin/companies/company-filters';
 import { CompanyList } from '@/components/admin/companies/company-list';
+import { AdminCompaniesTabs } from '@/components/partners/bits';
 import { requireModule } from '@/components/workspace/workspace-route';
 import { formatNumber } from '@/lib/format';
 import { getAdminCompanies } from '@/lib/server-api';
@@ -28,6 +29,7 @@ export default async function AdminCompaniesPage({ searchParams }: { searchParam
           {data ? `${formatNumber(data.total)} شرکت. ` : ''}وضعیت هر شرکت در برنامه‌ها و کوچ‌هایی که به تیمش تگ شده‌اند.
         </p>
       </div>
+      <AdminCompaniesTabs active="companies" />
       <Card className="min-w-0 overflow-hidden p-0">
         <CompanyFilters programs={data?.programs ?? []} />
         <div className="border-t border-border">
