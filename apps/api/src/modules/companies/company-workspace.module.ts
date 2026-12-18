@@ -49,6 +49,8 @@ import { CouncilAdmissionController, CouncilDashboardController } from './counci
 import { CouncilWorkspaceService } from './council-workspace.service.js';
 import { MentorEvaluationsService } from './mentor-evaluations.service.js';
 import { MentorDashboardController, MentorEvaluationsController } from './mentor-workspace.controller.js';
+import { FinanceEntitlementsModule } from '../finance/entitlements.js';
+import { CompaniesModule } from './companies.service.js';
 
 const actor = (user: SessionUser, req: RadarRequest) => ({ id: user.id, ip: clientIp(req) });
 
@@ -227,7 +229,7 @@ export class CompanyDocumentsController {
 
 /** Company, coach, mentor/evaluator and council workspaces over companies (coach views reuse the company services). Separate from CompaniesModule (which identity imports) so it can use identity, programs and admission without a cycle. */
 @Module({
-  imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule, FilesModule, AccelerationModule, LearningModule],
+  imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule, FilesModule, AccelerationModule, LearningModule, CompaniesModule, FinanceEntitlementsModule],
   controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyConditionsController, CompanyFilesController, CompanyDocumentsController, CoachDashboardController, CoachCompaniesController, CoachAdmissionController, MentorDashboardController, MentorEvaluationsController, CouncilDashboardController, CouncilAdmissionController, CoachMonitoringController, CompanyProgramController, CoachTasksController, CompanyTasksController, CoachReportsController, CompanyReportsController, CompanyLearningController, CoachLearningController, CoachProjectEvaluationsController, CouncilProjectsController, ProgramProjectEvaluationsController, CoachIssuesController],
   providers: [CompanyWorkspaceService, CompanyApplicationService, CompanyDocumentsService, CoachWorkspaceService, CoachAdmissionService, MentorEvaluationsService, CouncilWorkspaceService, CompanyRoadmapsService, CompanyTasksService, CompanyReportsService, CompanyLearningService, ProjectEvaluationsWorkspaceService, CompanyIssuesService],
 })

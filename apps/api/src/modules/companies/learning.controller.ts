@@ -28,25 +28,28 @@ export class CompanyLearningController {
   }
 
   /** Library file of a course the company sees; videos answer byte ranges so the player can seek. */
-  @RequireCapability('company.learning', 'archived')
+  // A course bought outside the program opens at any level (P-57); the service decides per course.
+  @RequireCapability('company.learning', 'preview')
   @Get('resources/:id/file')
   async file(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string, @Headers('range') range: string | undefined, @Res({ passthrough: true }) res: Response): Promise<StreamableFile> {
     return sendStored(res, await this.learning.file(user.id, id, range));
   }
 
-  @RequireCapability('company.learning', 'archived')
+  // A course bought outside the program opens at any level (P-57); the service decides per course.
+  @RequireCapability('company.learning', 'preview')
   @Get('courses/:courseId')
   course(@CurrentUser() user: SessionUser, @Param('courseId', ParseUUIDPipe) courseId: string): Promise<CompanyCourseView> {
     return this.learning.course(user.id, courseId);
   }
 
-  @RequireCapability('company.learning', 'archived')
+  // A course bought outside the program opens at any level (P-57); the service decides per course.
+  @RequireCapability('company.learning', 'preview')
   @Get('courses/:courseId/lessons/:lessonId')
   lesson(@CurrentUser() user: SessionUser, @Param('courseId', ParseUUIDPipe) courseId: string, @Param('lessonId', ParseUUIDPipe) lessonId: string): Promise<CompanyLessonView> {
     return this.learning.lesson(user.id, courseId, lessonId);
   }
 
-  @RequireCapability('company.learning', 'active')
+  @RequireCapability('company.learning', 'preview')
   @Post('courses/:courseId/lessons/:lessonId/complete')
   @HttpCode(200)
   complete(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('courseId', ParseUUIDPipe) courseId: string, @Param('lessonId', ParseUUIDPipe) lessonId: string): Promise<CompanyLessonView> {
@@ -54,7 +57,7 @@ export class CompanyLearningController {
   }
 
   /** End-of-lesson quiz attempt (P-46); passing marks the lesson done. */
-  @RequireCapability('company.learning', 'active')
+  @RequireCapability('company.learning', 'preview')
   @Post('courses/:courseId/lessons/:lessonId/quiz')
   @HttpCode(200)
   quiz(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('courseId', ParseUUIDPipe) courseId: string, @Param('lessonId', ParseUUIDPipe) lessonId: string, @Body({ schema: quizAnswerSchema }) body: z.output<typeof quizAnswerSchema>): Promise<CompanyLessonView> {

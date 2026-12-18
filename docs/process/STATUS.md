@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۷ — ابزارها (مالی، تیکت، گزارش‌ها) |
-| نقطه‌ی بازبینی فعلی | ۷.۱الف — هسته‌ی مالی مدیر: قیمت دوره‌ها، مالیات، درگاه پرداخت و کدهای تخفیف (P-56)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/7.1-finance` / PR #39 |
-| نقطه‌ی قبلی | ۶.۵ج ادغام شد ([PR #38](https://github.com/drstartup1999/radaraccelerator.ir/pull/38)، 14b991d)؛ فاز ۶ تمام شد |
-| نقطه‌ی بعدی | ۷.۱ب — سفارش دوره، پیش‌فاکتور، پرداخت آنلاین (درگاه آزمایشی) با تأیید سرور، فاکتور و رسید در فضای شرکت، روی شاخه‌ی `checkpoint/7.1b-orders` |
+| نقطه‌ی بازبینی فعلی | ۷.۱ب — «خرید و پرداخت» شرکت: سفارش دوره، پیش‌فاکتور، پرداخت آنلاین (درگاه آزمایشی) با تأیید سرور، فاکتور و دوره‌ی خریداری‌شده (P-57)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/7.1b-orders` / PR #40 |
+| نقطه‌ی قبلی | ۷.۱الف ادغام شد ([PR #39](https://github.com/drstartup1999/radaraccelerator.ir/pull/39)، 5b50ab3) |
+| نقطه‌ی بعدی | ۷.۱ج — سفارش‌ها و تراکنش‌ها برای مدیر مالی، استرداد کامل یا جزئی (مجوز حساس تازه)، گزارش‌ها و خروجی، سابقه‌ی مالی هر شرکت؛ شاخه‌ی `checkpoint/7.1c-refunds` |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۷.۱ب ساخته شد
+
+- قراردادها (`finance.ts`): وضعیت سفارش و پرداخت، `ORDER_TTL_HOURS`، `orderQuoteSchema`/`orderCreateSchema`/`orderPaySchema`/`orderCancelSchema`/`testGatewaySchema`، نماهای `OrderQuote`، `ShopCourse`، `OrderRow`، `PaymentView`، `OrderView`، `CompanyFinanceView`، شماره‌ها (`orderNumber`، `proformaNumber`، `invoiceNumber`). `CompanyLearningView.purchased`.
+- داده (`finance.prisma`): `orders`، `invoices`، `payment_transactions`، `entitlements`، `test_gateway_payments`. Migration `20261219220000_orders_payments`.
+- API: `OrdersService`، `PaymentGateway` + `TestGateway` (`gateway.ts`)، `EntitlementsService` (ماژول جدای `FinanceEntitlementsModule` برای جلوگیری از وابستگی چرخه‌ای). مسیرها زیر `/workspace/company/finance`: GET، GET `quote/:courseId`، POST `quote`، POST `orders`، GET `orders/:id`، POST `orders/:id/cancel|pay`، POST `orders/:id/payments/:paymentId/verify`؛ عمومی: GET `/payments/callback/test`، GET/POST `/payments/test-gateway/:authority`. مرکز آموزش شرکت دوره‌های خریداری‌شده را با «یادگیرنده‌ی شرکت» (بدون ثبت‌نام برنامه) باز می‌کند؛ مسیرهای دوره و درس حالا از سطح پیش‌نمایش باز هستند و سرویس برای هر دوره تصمیم می‌گیرد. سرویس‌های عمومی تازه: `CompaniesService.billing`، `LearningService.programCourseIds/courseCards`.
+- وب: `components/finance/company-forms.tsx` و `company-pages.tsx`؛ مسیرهای `/workspace/company/finance` (+ `courses/<id>`، `orders/<id>`، `orders/<id>/proforma`، `orders/<id>/invoice`) و صفحه‌ی عمومی `/pay/test/<authority>`. زبانه‌ی «خرید و پرداخت» در پروفایل شرکت؛ پوسته‌ی فضای کاری هنگام چاپ پنهان می‌شود.
+- تست: سناریوی P-57 در تست‌های API (۱۳۷/۱۳۷)، `e2e/orders.spec.ts` (در پروژه‌ی Playwright `finance`)، اسکرین‌شات‌ها در `docs/reviews/7.1b/`. پاک‌سازی محلی پیش از تصویر: `delete from entitlements; delete from invoices; delete from payment_transactions; delete from test_gateway_payments; delete from orders;`.
 
 ## آن‌چه در ۷.۱الف ساخته شد
 

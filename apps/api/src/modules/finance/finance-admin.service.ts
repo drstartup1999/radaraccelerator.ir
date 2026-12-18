@@ -71,15 +71,16 @@ export class FinanceAdminService {
   async overview(flags: { canManage: boolean; canConfigure: boolean }): Promise<FinanceOverview> {
     const [offerings, codes, charges, gateway] = await Promise.all([
       this.prisma.client.offering.findMany({ where: { kind: 'course' }, select: { status: true, priceIrr: true } }),
-      this.prisma.client.discountCode.findMany({ where: { active: true }, select: { active: true, validFrom: true, validTo: true, maxUses: true } }),
+      this.prisma.client.discountCode.findMany({ where: { active: true }, select: { id: true, active: true, validFrom: true, validTo: true, maxUses: true } }),
       this.charges(),
       this.gateway(),
     ]);
     const today = tehranYmd(new Date());
+    const used = await this.usage(codes.map((c) => c.id));
     return {
       coursesOnSale: offerings.filter((o) => o.status === 'on_sale').length,
       coursesPriced: offerings.filter((o) => o.priceIrr !== null).length,
-      activeCodes: codes.filter((c) => discountState({ active: c.active, validFrom: ymd(c.validFrom), validTo: ymd(c.validTo), maxUses: c.maxUses, used: 0 }, today) === 'active').length,
+      activeCodes: codes.filter((c) => discountState({ active: c.active, validFrom: ymd(c.validFrom), validTo: ymd(c.validTo), maxUses: c.maxUses, used: used.get(c.id) ?? 0 }, today) === 'active').length,
       gateway: { ...gateway.value, testAllowed: this.config.payments.testGatewayAllowed },
       chargesEnabled: charges.value.filter((c) => c.enabled && c.percentBp > 0).length,
       ...flags,
@@ -215,16 +216,24 @@ export class FinanceAdminService {
     const titles = new Map((await this.learning.courseRefs(courseIds)).map((c) => [c.id, c.title]));
     const companyNames = new Map(companies.map((c) => [c.id, c.name]));
     const today = tehranYmd(new Date());
+    const used = await this.usage(codes.map((c) => c.id));
     return {
       canManage,
-      codes: codes.map((c) => this.row(c, titles, companyNames, today)),
+      codes: codes.map((c) => this.row(c, titles, companyNames, today, used.get(c.id) ?? 0)),
       courses: offerings.map((o) => ({ courseId: o.courseId!, title: titles.get(o.courseId!) ?? 'دوره' })),
       companies,
     };
   }
 
-  private row(c: DiscountCode, titles: Map<string, string>, companies: Map<string, string>, today: string): DiscountCodeRow {
-    const base = { active: c.active, validFrom: ymd(c.validFrom), validTo: ymd(c.validTo), maxUses: c.maxUses, used: 0 };
+  /** Paid orders per code (usage, Finance §6). */
+  private async usage(ids: string[]): Promise<Map<string, number>> {
+    if (!ids.length) return new Map();
+    const rows = await this.prisma.client.order.groupBy({ by: ['discountCodeId'], where: { discountCodeId: { in: ids }, status: { in: ['paid', 'partially_refunded', 'refunded'] } }, _count: { _all: true } });
+    return new Map(rows.map((r) => [r.discountCodeId!, r._count._all]));
+  }
+
+  private row(c: DiscountCode, titles: Map<string, string>, companies: Map<string, string>, today: string, used = 0): DiscountCodeRow {
+    const base = { active: c.active, validFrom: ymd(c.validFrom), validTo: ymd(c.validTo), maxUses: c.maxUses, used };
     return {
       id: c.id,
       code: c.code,
@@ -304,7 +313,7 @@ export class FinanceAdminService {
     if (!c) throw new NotFoundException({ message: 'کد تخفیف پیدا نشد.' });
     const titles = new Map((await this.learning.courseRefs(c.courseIds)).map((x) => [x.id, x.title]));
     const companies = c.companyId ? await this.companies.names([c.companyId]) : new Map<string, string>();
-    return this.row(c, titles, companies, tehranYmd(new Date()));
+    return this.row(c, titles, companies, tehranYmd(new Date()), (await this.usage([c.id])).get(c.id) ?? 0);
   }
 }
 

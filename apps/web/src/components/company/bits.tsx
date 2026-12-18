@@ -9,6 +9,7 @@ const TABS = [
   { key: 'team', label: 'اعضای تیم', href: `${COMPANY_BASE}/team` },
   { key: 'application', label: 'درخواست پذیرش', href: `${COMPANY_BASE}/application` },
   { key: 'documents', label: 'مدارک', href: `${COMPANY_BASE}/documents` },
+  { key: 'finance', label: 'خرید و پرداخت', href: `${COMPANY_BASE}/finance` },
 ] as const;
 export type CompanyTab = (typeof TABS)[number]['key'];
 

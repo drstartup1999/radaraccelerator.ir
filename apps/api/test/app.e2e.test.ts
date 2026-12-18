@@ -2596,3 +2596,124 @@ describe('finance core: prices, charges, gateway and discount codes (P-56)', () 
     void admin;
   });
 });
+
+describe('company orders, invoices and online payments (P-57)', () => {
+  const FINANCE = '09000000022';
+  const uniq = () => `09${String(Date.now()).slice(-6)}${Math.floor(Math.random() * 900 + 100)}`;
+  async function registered(name: string) {
+    const mobile = uniq();
+    await clearOtp(mobile);
+    await http().post('/auth/otp/request').send({ mobile, purpose: 'register' }).expect(200);
+    const res = await http().post('/auth/register').send({ fullName: 'خریدار آزمایشی', companyName: name, mobile, code: '11111' }).expect(200);
+    return ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('radar_session='))!.split(';')[0]!;
+  }
+
+  it('orders a course with a server-checked discount, pays through the verified test gateway, gets an invoice and the course', async () => {
+    const fin = await signIn(FINANCE);
+    const course = await prisma.client.course.create({ data: { title: '[آزمایشی] دوره‌ی فروشی', summary: 'خلاصه', status: 'published', lessons: { create: { position: 1, title: 'درس اول', body: 'متن', minutes: 5 } } }, include: { lessons: true } });
+    const second = await prisma.client.course.create({ data: { title: '[آزمایشی] دوره‌ی دوم', summary: 'خلاصه', status: 'published' } });
+    const price = async (id: string, toman: string) => {
+      const v = (await http().get('/admin/finance/pricing').set('Cookie', fin).expect(200)).body.courses.find((c: { courseId: string }) => c.courseId === id).version;
+      await http().put(`/admin/finance/pricing/${id}`).set('Cookie', fin).send({ priceToman: toman, status: 'on_sale', version: v }).expect(200);
+    };
+    await price(course.id, '1000000');
+    await price(second.id, '500000');
+    let s = (await http().get('/admin/finance/settings').set('Cookie', fin).expect(200)).body;
+    s = (await http().put('/admin/finance/settings/charges').set('Cookie', fin).send({ charges: [{ label: 'مالیات بر ارزش افزوده', percent: '10', base: 'after_discount', enabled: true }], version: s.charges.version }).expect(200)).body;
+    // Gateway off: the order and proforma still work, payment is blocked.
+    await http().put('/admin/finance/settings/gateway').set('Cookie', fin).send({ enabled: false, provider: 'test', version: s.gateway.version }).expect(200);
+    const code = `BUY${Date.now().toString(36).toUpperCase()}`;
+    const base = { description: '', amountToman: '', maxDiscountToman: '', validFrom: '', validTo: '', maxUses: '', companyId: '', active: true };
+    await http().post('/admin/finance/discounts').set('Cookie', fin).send({ ...base, code, kind: 'percent', percent: '20', oncePerCompany: true, audience: 'registered', offeringIds: [course.id] }).expect(201);
+    await http().post('/admin/finance/discounts').set('Cookie', fin).send({ ...base, code: `${code}-G`, kind: 'percent', percent: '20', oncePerCompany: true, audience: 'graduated', offeringIds: [] }).expect(201);
+
+    const buyer = await registered('[آزمایشی] شرکت خریدار');
+    const shop = (await http().get('/workspace/company/finance').set('Cookie', buyer).expect(200)).body;
+    expect(shop.courses.find((c: { courseId: string }) => c.courseId === course.id)).toMatchObject({ state: 'available', priceIrr: 10_000_000 });
+    expect(shop.gatewayReady).toBe(false);
+
+    // Quotes: a code for another group is refused with a reason; the right one applies server-side.
+    const wrong = (await http().post('/workspace/company/finance/quote').set('Cookie', buyer).send({ courseId: course.id, code: `${code}-G` }).expect(200)).body;
+    expect(wrong.discount).toMatchObject({ applied: false, message: 'این کد تخفیف برای گروه دیگری از شرکت‌هاست.' });
+    expect(wrong.breakdown.totalIrr).toBe(11_000_000);
+    const q = (await http().post('/workspace/company/finance/quote').set('Cookie', buyer).send({ courseId: course.id, code: code.toLowerCase() }).expect(200)).body;
+    expect(q.breakdown).toEqual({ baseIrr: 10_000_000, discountIrr: 2_000_000, charges: [{ label: 'مالیات بر ارزش افزوده', percentBp: 1000, base: 'after_discount', amountIrr: 800_000 }], totalIrr: 8_800_000 });
+    await http().post('/workspace/company/finance/orders').set('Cookie', buyer).send({ courseId: course.id, code: 'NOPE-1' }).expect(400);
+
+    // The order freezes the price; ordering again returns the same open order.
+    const order = (await http().post('/workspace/company/finance/orders').set('Cookie', buyer).send({ courseId: course.id, code }).expect(201)).body;
+    expect(order).toMatchObject({ status: 'awaiting_payment', discountCode: code, invoiceNumber: null, canPay: false, canCancel: true, buyer: { companyName: '[آزمایشی] شرکت خریدار' } });
+    expect(order.number).toMatch(/^RD-\d{6}$/);
+    expect(order.proformaNumber).toMatch(/^PF-\d{6}$/);
+    expect(order.breakdown.totalIrr).toBe(8_800_000);
+    expect((await http().post('/workspace/company/finance/orders').set('Cookie', buyer).send({ courseId: course.id, code: '' }).expect(201)).body.id).toBe(order.id);
+    await price(course.id, '2000000');
+    expect((await http().get(`/workspace/company/finance/orders/${order.id}`).set('Cookie', buyer).expect(200)).body.breakdown.totalIrr).toBe(8_800_000);
+    await http().post(`/workspace/company/finance/orders/${order.id}/pay`).set('Cookie', buyer).send({ idempotencyKey: 'k-blocked-0001' }).expect(400);
+
+    // Another company never sees it.
+    const other = await registered('[آزمایشی] شرکت دیگر');
+    await http().get(`/workspace/company/finance/orders/${order.id}`).set('Cookie', other).expect(404);
+
+    // Pay: one attempt per idempotency key; the browser coming back proves nothing until the bank is asked.
+    s = (await http().get('/admin/finance/settings').set('Cookie', fin).expect(200)).body;
+    await http().put('/admin/finance/settings/gateway').set('Cookie', fin).send({ enabled: true, provider: 'test', version: s.gateway.version }).expect(200);
+    const key = `k-${Date.now()}`;
+    const pay = (await http().post(`/workspace/company/finance/orders/${order.id}/pay`).set('Cookie', buyer).send({ idempotencyKey: key }).expect(200)).body;
+    expect(pay.redirectUrl).toMatch(/^\/pay\/test\/T[0-9a-f]{24}$/);
+    expect((await http().post(`/workspace/company/finance/orders/${order.id}/pay`).set('Cookie', buyer).send({ idempotencyKey: key }).expect(200)).body).toEqual(pay);
+    const authority = pay.redirectUrl.split('/').pop();
+    const bank = (await http().get(`/payments/test-gateway/${authority}`).expect(200)).body;
+    expect(bank).toMatchObject({ amountIrr: 8_800_000, status: 'pending' });
+    const early = await http().get('/payments/callback/test').query({ authority }).expect(302);
+    expect(early.headers.location).toContain(`/workspace/company/finance/orders/${order.id}?payment=${pay.paymentId}`);
+    let v = (await http().get(`/workspace/company/finance/orders/${order.id}`).set('Cookie', buyer).expect(200)).body;
+    expect(v.status).toBe('awaiting_payment');
+    expect(v.payments[0]).toMatchObject({ status: 'unknown', canVerify: true });
+    expect(v.canCancel).toBe(false);
+    await http().post(`/payments/test-gateway/${authority}`).send({ outcome: 'paid' }).expect(200);
+    await http().get('/payments/callback/test').query({ authority }).expect(302);
+    await http().get('/payments/callback/test').query({ authority }).expect(302);
+    v = (await http().get(`/workspace/company/finance/orders/${order.id}`).set('Cookie', buyer).expect(200)).body;
+    expect(v).toMatchObject({ status: 'paid', canPay: false, canCancel: false });
+    expect(v.invoiceNumber).toMatch(/^INV-\d{6}$/);
+    expect(v.payments[0]).toMatchObject({ status: 'succeeded', referenceId: expect.stringMatching(/^\d{9}$/), canVerify: false });
+    expect(await prisma.client.invoice.count({ where: { orderId: order.id } })).toBe(1);
+    expect(await prisma.client.entitlement.count({ where: { orderId: order.id } })).toBe(1);
+
+    // The course opens for the (registered) buyer in the learning center; buying again is refused.
+    const learning = (await http().get('/workspace/company/learning').set('Cookie', buyer).expect(200)).body;
+    expect(learning.purchased.map((c: { id: string }) => c.id)).toEqual([course.id]);
+    await http().get(`/workspace/company/learning/courses/${course.id}`).set('Cookie', buyer).expect(200);
+    const done = (await http().post(`/workspace/company/learning/courses/${course.id}/lessons/${course.lessons[0]!.id}/complete`).set('Cookie', buyer).expect(200)).body;
+    expect(done.done).toMatchObject({ by: 'خریدار آزمایشی' });
+    await http().get(`/workspace/company/learning/courses/${second.id}`).set('Cookie', buyer).expect(403);
+    await http().post('/workspace/company/finance/orders').set('Cookie', buyer).send({ courseId: course.id }).expect(409);
+    expect((await http().get('/workspace/company/finance').set('Cookie', buyer).expect(200)).body.courses.find((c: { courseId: string }) => c.courseId === course.id).state).toBe('owned');
+
+    // Cancel an unpaid order; a cancelled bank attempt leaves the order payable.
+    const o2 = (await http().post('/workspace/company/finance/orders').set('Cookie', buyer).send({ courseId: second.id }).expect(201)).body;
+    const p2 = (await http().post(`/workspace/company/finance/orders/${o2.id}/pay`).set('Cookie', buyer).send({ idempotencyKey: `k2-${Date.now()}` }).expect(200)).body;
+    const a2 = p2.redirectUrl.split('/').pop();
+    await http().post(`/payments/test-gateway/${a2}`).send({ outcome: 'cancelled' }).expect(200);
+    await http().get('/payments/callback/test').query({ authority: a2 }).expect(302);
+    let v2 = (await http().get(`/workspace/company/finance/orders/${o2.id}`).set('Cookie', buyer).expect(200)).body;
+    expect(v2).toMatchObject({ status: 'awaiting_payment', canPay: true, canCancel: true, payments: [{ status: 'cancelled' }] });
+    await http().post(`/workspace/company/finance/orders/${o2.id}/cancel`).set('Cookie', buyer).send({ version: v2.version + 1 }).expect(409);
+    v2 = (await http().post(`/workspace/company/finance/orders/${o2.id}/cancel`).set('Cookie', buyer).send({ version: v2.version }).expect(200)).body;
+    expect(v2.status).toBe('cancelled');
+
+    // A participant does not pay for a course its program includes.
+    const participant = await signIn('09000000003');
+    const enrollment = await prisma.client.enrollment.findFirstOrThrow({ where: { company: { members: { some: { user: { mobile: '09000000003' } } } }, level: 'accepted', subStatus: 'active' } });
+    await prisma.client.courseProgram.create({ data: { courseId: second.id, programId: enrollment.programId } });
+    expect((await http().get('/workspace/company/finance').set('Cookie', participant).expect(200)).body.courses.find((c: { courseId: string }) => c.courseId === second.id).state).toBe('included');
+    await http().post('/workspace/company/finance/quote').set('Cookie', participant).send({ courseId: second.id }).expect(409);
+
+    // Admin: the code was used once; the audit trail has the whole story.
+    const codes = (await http().get('/admin/finance/discounts').set('Cookie', fin).expect(200)).body.codes;
+    expect(codes.find((c: { code: string }) => c.code === code).used).toBe(1);
+    const actions = (await prisma.client.auditLog.findMany({ where: { entityId: order.id } })).map((a) => a.action);
+    expect(actions).toEqual(expect.arrayContaining(['order.created', 'payment.started', 'payment.verified', 'order.paid']));
+  });
+});

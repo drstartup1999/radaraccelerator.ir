@@ -51,10 +51,10 @@ export function WorkspaceShell({ me, nav, brand, today, children }: Props) {
       </a>
 
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 start-0 z-30 hidden w-[var(--sidebar-w)] border-e border-border bg-surface lg:block">{sidebar}</aside>
+      <aside className="fixed inset-y-0 start-0 z-30 hidden w-[var(--sidebar-w)] print:!hidden border-e border-border bg-surface lg:block">{sidebar}</aside>
 
       {/* Mobile drawer */}
-      <div className={cn('fixed inset-0 z-40 lg:hidden', drawer ? 'visible' : 'invisible')} aria-hidden={!drawer}>
+      <div className={cn('fixed inset-0 z-40 lg:hidden print:hidden', drawer ? 'visible' : 'invisible')} aria-hidden={!drawer}>
         <div className={cn('absolute inset-0 bg-black/40 transition-opacity duration-200', drawer ? 'opacity-100' : 'opacity-0')} onClick={() => setDrawer(false)} />
         <aside
           role="dialog"
@@ -69,8 +69,8 @@ export function WorkspaceShell({ me, nav, brand, today, children }: Props) {
         </aside>
       </div>
 
-      <div className="lg:ps-[var(--sidebar-w)]">
-        <header className="sticky top-0 z-20 flex h-[var(--header-h)] items-center gap-3 border-b border-border bg-[color-mix(in_oklab,var(--color-bg)_85%,transparent)] px-4 backdrop-blur md:px-8">
+      <div className="lg:ps-[var(--sidebar-w)] print:!ps-0">
+        <header className="sticky top-0 z-20 flex print:hidden h-[var(--header-h)] items-center gap-3 border-b border-border bg-[color-mix(in_oklab,var(--color-bg)_85%,transparent)] px-4 backdrop-blur md:px-8">
           <button type="button" className="grid size-10 place-items-center rounded-control hover:bg-surface-2 lg:hidden" onClick={() => setDrawer(true)} aria-label="باز کردن منو" aria-expanded={drawer}>
             <Menu className="size-5" aria-hidden />
           </button>
@@ -88,7 +88,7 @@ export function WorkspaceShell({ me, nav, brand, today, children }: Props) {
             <UserMenu me={me} current={nav.workspace} />
           </div>
         </header>
-        <main id="main" className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8 md:py-10">
+        <main id="main" className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8 md:py-10 print:max-w-none print:p-0">
           {children}
         </main>
       </div>
