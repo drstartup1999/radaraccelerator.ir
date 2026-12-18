@@ -1,3 +1,4 @@
+import type { DecisionView } from './decisions.js';
 import { z } from 'zod';
 import { ADMISSION_STAGE_LABELS, UNSCORED_STAGES, type AdmissionStageKind, type StageEvaluatorRole } from './admission.js';
 import type { PersonRef } from './admin-programs.js';
@@ -199,6 +200,8 @@ export interface CoachAdmissionView {
   requests: InfoRequest[];
   /** Staff may send follow-up requests now (active applicant in the coach's program). */
   canRequest: boolean;
+  /** The announced admission decision; a coach verifies the conditions of a conditional admission (P-41). */
+  decision: DecisionView | null;
 }
 
 /** One evaluation opened in the evaluator's editor. */

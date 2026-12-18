@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, Module, Param, ParseUUIDPipe, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import {
+  conditionSubmitSchema,
   addMemberSchema,
   replyInfoRequestSchema,
   saveApplicationSchema,
@@ -157,6 +158,27 @@ export class CompanyFilesController {
 }
 
 /** Company workspace › Company documents (§13.2 E, P-36). */
+/** Company workspace › Admission conditions (§13.2 D, P-41): evidence for each condition of a conditional admission. */
+@Controller('workspace/company/conditions')
+export class CompanyConditionsController {
+  constructor(private readonly application: CompanyApplicationService) {}
+
+  /** Raw file body (application/octet-stream); the file name comes in the query string. */
+  @RequireCapability('company.profile', 'limited')
+  @Post(':id/files')
+  upload(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Query('name') name: string): Promise<FileMeta> {
+    const body = (req as unknown as { body: unknown }).body;
+    if (!Buffer.isBuffer(body)) throw new BadRequestException({ message: 'فایل دریافت نشد.', code: 'empty' });
+    return this.application.uploadConditionFile(actor(user, req), id, { name: String(name ?? 'file'), body });
+  }
+
+  @RequireCapability('company.profile', 'limited')
+  @Post(':id')
+  submit(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: conditionSubmitSchema }) body: z.output<typeof conditionSubmitSchema>): Promise<ApplicationPage> {
+    return this.application.submitCondition(actor(user, req), id, body);
+  }
+}
+
 @Controller('workspace/company/documents')
 export class CompanyDocumentsController {
   constructor(private readonly documents: CompanyDocumentsService) {}
@@ -186,7 +208,7 @@ export class CompanyDocumentsController {
 /** Company, coach, mentor/evaluator and council workspaces over companies (coach views reuse the company services). Separate from CompaniesModule (which identity imports) so it can use identity, programs and admission without a cycle. */
 @Module({
   imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule, FilesModule],
-  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyFilesController, CompanyDocumentsController, CoachDashboardController, CoachCompaniesController, CoachAdmissionController, MentorDashboardController, MentorEvaluationsController, CouncilDashboardController, CouncilAdmissionController],
+  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyConditionsController, CompanyFilesController, CompanyDocumentsController, CoachDashboardController, CoachCompaniesController, CoachAdmissionController, MentorDashboardController, MentorEvaluationsController, CouncilDashboardController, CouncilAdmissionController],
   providers: [CompanyWorkspaceService, CompanyApplicationService, CompanyDocumentsService, CoachWorkspaceService, CoachAdmissionService, MentorEvaluationsService, CouncilWorkspaceService],
 })
 export class CompanyWorkspaceModule {}

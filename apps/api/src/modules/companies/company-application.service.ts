@@ -1,5 +1,9 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import {
+  COMPANY_DOC_KINDS,
+  COMPANY_DOC_MAX_MB,
+  DECISION_REASON_LABELS,
+  type ConditionSubmitInput,
   answerFileIds,
   applicantForm,
   DEFAULT_UPLOAD_MB,
@@ -22,6 +26,7 @@ import { PrismaService } from '../../core/prisma.service.js';
 import { AccessService } from '../access/access.service.js';
 import { AdmissionService } from '../admission/admission.service.js';
 import { ApplicationsService, type ApplicationRow } from '../admission/applications.service.js';
+import { DecisionsService } from '../admission/decisions.service.js';
 import { EvaluationsService } from '../admission/evaluations.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { FilesService } from '../files/files.service.js';
@@ -51,6 +56,7 @@ export class CompanyApplicationService {
     private readonly audit: AuditService,
     private readonly files: FilesService,
     private readonly evaluations: EvaluationsService,
+    private readonly decisions: DecisionsService,
   ) {}
 
   /** Registered companies whose profile module is fully active may start, edit and submit (P-33). */
@@ -110,7 +116,7 @@ export class CompanyApplicationService {
 
   private async detail(row: ApplicationRow, live: Snapshot): Promise<ApplicationDetail> {
     const submitted = row.status === 'submitted';
-    const [window, form, stages, people, enrollment, requests] = await Promise.all([
+    const [window, form, stages, people, enrollment, requests, decision] = await Promise.all([
       this.programs.applicationWindow(row.programId),
       // A draft follows the program's current form; a submitted application keeps the version it was sent with.
       submitted ? this.applications.formVersion(row.formVersionId) : this.applications.programForm(row.programId),
@@ -118,6 +124,7 @@ export class CompanyApplicationService {
       this.users.basics([row.updatedById, row.submittedById].filter((x): x is string => !!x)),
       row.enrollmentId ? this.prisma.client.enrollment.findUnique({ where: { id: row.enrollmentId }, include: { history: { orderBy: { at: 'desc' }, take: 12 } } }) : null,
       submitted ? this.programs.titles([row.programId]).then((t) => this.evaluations.requests({ applicationId: row.id }, t)) : [],
+      submitted ? this.decisions.decisionOf(row.id) : null,
     ]);
     const snap = submitted ? (this.snapshotOf(row.profileSnapshot) ?? live) : live;
     const person = (id: string | null) => (id && people.get(id) ? { id, fullName: people.get(id)!.fullName } : null);
@@ -126,9 +133,9 @@ export class CompanyApplicationService {
     if (row.submittedAt) history.push({ at: row.submittedAt.toISOString(), label: 'درخواست ارسال شد و شرکت متقاضی شد' });
     for (const h of enrollment?.history ?? []) {
       // The applicant transition is the submission itself; later steps (admission results) are listed as they come.
-      if (!row.submittedAt || h.at.getTime() <= row.submittedAt.getTime() + 1000) continue;
+      if (!row.submittedAt || h.reason === 'application.submitted' || h.at.getTime() < row.submittedAt.getTime()) continue;
       const [level, sub] = h.toState.split(':') as [LifecycleLevel, LifecycleSubStatus];
-      history.push({ at: h.at.toISOString(), label: enrollmentStateLabel(level, sub ?? 'active') });
+      history.push({ at: h.at.toISOString(), label: (h.reason && DECISION_REASON_LABELS[h.reason]) || enrollmentStateLabel(level, sub ?? 'active') });
     }
     history.sort((a, b) => b.at.localeCompare(a.at));
 
@@ -154,6 +161,7 @@ export class CompanyApplicationService {
       stages,
       history,
       requests,
+      decision: decision ? await this.decisions.companyView(decision, window?.title ?? '—') : null,
     };
   }
 
@@ -291,5 +299,19 @@ export class CompanyApplicationService {
     await this.audit.record({ actorId: actor.id, action: 'application.discarded', entityType: 'company', entityId: m.companyId, ip: actor.ip, data: { applicationId: row.id, programId: row.programId } });
     return this.page(actor.id);
   }
-}
 
+  // ── conditions of a conditional admission (Company spec §13.2 D) ────────────
+
+  /** Members of a company with a conditional admission attach a file to a condition (PDF, image, Office). */
+  async uploadConditionFile(actor: Actor, conditionId: string, input: { name: string; body: Buffer }): Promise<FileMeta> {
+    const m = await this.company.membership(actor.id);
+    return this.decisions.storeConditionFile(m.companyId, conditionId, { ...input, actorId: actor.id, kinds: COMPANY_DOC_KINDS, maxMb: COMPANY_DOC_MAX_MB });
+  }
+
+  async submitCondition(actor: Actor, conditionId: string, input: ConditionSubmitInput): Promise<ApplicationPage> {
+    const m = await this.company.membership(actor.id);
+    const { applicationId } = await this.decisions.submitCondition(m.companyId, conditionId, { ...input, actorId: actor.id });
+    await this.audit.record({ actorId: actor.id, action: 'admission.condition_submitted', entityType: 'application', entityId: applicationId, ip: actor.ip, data: { conditionId, files: input.fileIds.length } });
+    return this.page(actor.id);
+  }
+}

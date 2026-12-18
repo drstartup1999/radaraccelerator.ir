@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, CompanyProfileView, TeamView, ApplicationPage } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -336,4 +336,13 @@ export function getCouncilApplicant(id: string): Promise<CouncilApplicantDetail>
 
 export function getCouncilEvaluation(id: string): Promise<EvaluationDetail> {
   return apiGet<EvaluationDetail>(`/council/admission/evaluations/${encodeURIComponent(id)}`);
+}
+
+export function getProgramApplicants(programId: string, q: { filter?: string; q?: string }): Promise<AdminApplicantsPage> {
+  const sp = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => !!e[1]));
+  return apiGet<AdminApplicantsPage>(`/admin/programs/${encodeURIComponent(programId)}/applicants${sp.size ? `?${sp}` : ''}`);
+}
+
+export function getProgramApplicant(programId: string, applicationId: string): Promise<AdminApplicantDetail> {
+  return apiGet<AdminApplicantDetail>(`/admin/programs/${encodeURIComponent(programId)}/applicants/${encodeURIComponent(applicationId)}`);
 }

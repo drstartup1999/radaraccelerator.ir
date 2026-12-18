@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  type ConditionReviewInput,
   ADMISSION_STAGE_LABELS,
   isEvaluatedStage,
   type Answers,
@@ -14,6 +15,8 @@ import {
 import { PrismaService } from '../../core/prisma.service.js';
 import { ApplicationsService } from '../admission/applications.service.js';
 import { CouncilService } from '../admission/council.service.js';
+import { DecisionsService } from '../admission/decisions.service.js';
+import { AuditService } from '../audit/audit.service.js';
 import { EvaluationsService, type StaffViewer } from '../admission/evaluations.service.js';
 import { UserDirectoryService } from '../identity/user-directory.service.js';
 import { ProgramsService } from '../programs/programs.module.js';
@@ -36,6 +39,8 @@ export class CoachAdmissionService {
     private readonly evaluations: EvaluationsService,
     private readonly users: UserDirectoryService,
     private readonly council: CouncilService,
+    private readonly decisions: DecisionsService,
+    private readonly audit: AuditService,
   ) {}
 
   private viewer(userId: string): StaffViewer {
@@ -147,7 +152,7 @@ export class CoachAdmissionService {
     const app = apps[apps.length - 1];
     if (!app) return null;
     const active = app.enrollmentId ? (await this.activeApplicants([app.enrollmentId])).has(app.enrollmentId) : false;
-    const [stages, requests, council] = await Promise.all([this.evaluations.progress(app, this.viewer(userId)), this.evaluations.requests({ applicationId: app.id }, titles), this.council.state(app)]);
+    const [stages, requests, council, decision] = await Promise.all([this.evaluations.progress(app, this.viewer(userId)), this.evaluations.requests({ applicationId: app.id }, titles), this.council.state(app), this.decisions.decisionOf(app.id)]);
     // The coach joins the final interview and follows up conditions (Council spec §3.2), so sees the council's progress and result.
     for (const s of stages) {
       if (s.kind !== 'council') continue;
@@ -166,6 +171,7 @@ export class CoachAdmissionService {
       stages,
       requests,
       canRequest: active,
+      decision: decision ? await this.decisions.view(decision) : null,
     };
   }
 
@@ -218,6 +224,29 @@ export class CoachAdmissionService {
   async closeRequest(actor: Actor, applicationId: string, requestId: string): Promise<CoachAdmissionView | null> {
     const { app } = await this.application(actor.id, applicationId, { active: false });
     await this.evaluations.closeRequest(actor, app.id, requestId);
+    return this.view(actor.id, app.companyId);
+  }
+
+  // ── conditions of a conditional admission (Council spec §3.2, Company spec §16) ─
+
+  /**
+   * A coach of the program verifies one submitted condition, or asks for a correction. When the last condition is
+   * met, the company becomes an accepted participant in the same transaction (no second council review).
+   */
+  async reviewCondition(actor: Actor, applicationId: string, conditionId: string, input: ConditionReviewInput): Promise<CoachAdmissionView | null> {
+    const { app } = await this.application(actor.id, applicationId, { active: true });
+    let met = false;
+    await this.prisma.client.$transaction(async (tx) => {
+      const r = await this.decisions.reviewCondition(tx, app.id, conditionId, { ...input, actorId: actor.id });
+      if (!r.allMet) return;
+      met = true;
+      const e = await tx.enrollment.findUnique({ where: { id: app.enrollmentId! } });
+      if (!e || e.level !== 'applicant' || e.subStatus !== 'active') throw new BadRequestException('این شرکت دیگر متقاضی فعال این برنامه نیست.');
+      await tx.enrollment.update({ where: { id: e.id }, data: { level: 'accepted', subStatus: 'active' } });
+      await tx.lifecycleHistory.create({ data: { enrollmentId: e.id, fromState: 'applicant:active', toState: 'accepted:active', actorId: actor.id, reason: 'admission.conditions_met' } });
+      await this.decisions.markMet(tx, r.decisionId);
+    });
+    await this.audit.record({ actorId: actor.id, action: 'admission.condition_reviewed', entityType: 'application', entityId: app.id, ip: actor.ip, data: { conditionId, verdict: input.verdict, allMet: met } });
     return this.view(actor.id, app.companyId);
   }
 }

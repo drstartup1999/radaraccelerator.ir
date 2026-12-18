@@ -1,3 +1,4 @@
+import type { CompanyDecision } from './decisions.js';
 import { z } from 'zod';
 import type { LifecyclePosition } from './access.js';
 import { mobileSchema, toAsciiDigits } from './auth.js';
@@ -217,6 +218,8 @@ export interface CompanyDashboard {
   stages: { kind: string; label: string; state: 'done' | 'current' | 'upcoming' }[];
   /** Follow-up requests from staff still waiting for the company's answer. */
   openRequests: number;
+  /** The announced admission decision of the program (P-41). */
+  decision: CompanyDecision | null;
   coaches: { id: string; fullName: string }[];
   /** Programs open for applications (shown at level 1). */
   openPrograms: { id: string; title: string; slug: string; applyUntil: string | null }[];

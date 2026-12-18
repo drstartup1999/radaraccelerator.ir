@@ -1,3 +1,4 @@
+import type { CompanyDecision } from './decisions.js';
 import { z } from 'zod';
 import type { LifecyclePosition } from './access.js';
 import type { AdmissionStageKind } from './admission.js';
@@ -98,6 +99,8 @@ export interface ApplicationDetail {
   history: { at: string; label: string }[];
   /** Follow-up requests from the program's staff for missing documents or information. */
   requests: InfoRequest[];
+  /** The announced admission decision (P-41); null until announced. */
+  decision: CompanyDecision | null;
 }
 
 export interface ApplicationPage {

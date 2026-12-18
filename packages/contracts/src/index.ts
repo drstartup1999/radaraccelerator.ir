@@ -19,3 +19,4 @@ export * from './files.js';
 export * from './coach.js';
 export * from './evaluations.js';
 export * from './council.js';
+export * from './decisions.js';

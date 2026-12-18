@@ -86,11 +86,17 @@ export class EvaluationsService {
     return this.prisma.client.evaluation.findMany({ where: { applicationId: { in: applicationIds } }, orderBy: { createdAt: 'asc' } });
   }
 
-  /** Applications whose council result exists (the council stage is then done, P-40). */
+  /**
+   * What moves stages along besides a passing evaluation: a council result (the council stage is done, P-40) and
+   * the admin letting a held application continue (`<applicationId>:<stage>`, P-41).
+   */
   private async decided(applicationIds: string[]): Promise<Set<string>> {
     if (!applicationIds.length) return new Set();
-    const rows = await this.prisma.client.councilResult.findMany({ where: { applicationId: { in: applicationIds } }, select: { applicationId: true } });
-    return new Set(rows.map((r) => r.applicationId));
+    const [results, advanced] = await Promise.all([
+      this.prisma.client.councilResult.findMany({ where: { applicationId: { in: applicationIds } }, select: { applicationId: true } }),
+      this.prisma.client.heldStageDecision.findMany({ where: { applicationId: { in: applicationIds }, action: 'advance' }, select: { applicationId: true, stage: true } }),
+    ]);
+    return new Set([...results.map((r) => r.applicationId), ...advanced.map((r) => `${r.applicationId}:${r.stage}`)]);
   }
 
   private async scales(versionIds: string[]): Promise<Map<string, { min: number; max: number }>> {
@@ -124,7 +130,7 @@ export class EvaluationsService {
       stages.map((s) => {
         if (s.kind === 'council') return { kind: s.kind, submitted: decided.has(app.id) ? { passed: true } : null };
         const e = evals.find((x) => x.applicationId === app.id && x.stage === s.kind && x.status === 'submitted');
-        return { kind: s.kind, submitted: e ? { passed: e.passed } : null };
+        return { kind: s.kind, submitted: e ? { passed: e.passed === false && decided.has(`${app.id}:${s.kind}`) ? true : e.passed } : null };
       }),
       app.status === 'submitted',
     );
@@ -146,11 +152,17 @@ export class EvaluationsService {
     return out;
   }
 
-  /** Company view: stage names and where the application is; "held" shows as current and nothing else leaks (P-38). */
+  /**
+   * Company view: stage names and where the application is; "held" shows as current and nothing else leaks (P-38).
+   * The council result stays internal until the decision is announced (P-41); after that the last stage reached is done.
+   */
   async companyStages(app: ApplicationRow): Promise<{ kind: AdmissionStageKind; label: string; state: 'done' | 'current' | 'upcoming' }[]> {
-    const pos = (await this.positions([app])).get(app.id)!;
-    // The council result stays internal until the admission decision is announced (5.5), so the council stage stays "current".
-    return pos.stages.map((s) => ({ kind: s.kind, label: ADMISSION_STAGE_LABELS[s.kind].label, state: s.state === 'held' || (s.kind === 'council' && s.state === 'done') ? 'current' : s.state }));
+    const [pos, decision] = await Promise.all([this.positions([app]), this.prisma.client.admissionDecision.findUnique({ where: { applicationId: app.id }, select: { id: true } })]);
+    return pos.get(app.id)!.stages.map((s) => ({
+      kind: s.kind,
+      label: ADMISSION_STAGE_LABELS[s.kind].label,
+      state: s.state === 'held' || (s.kind === 'council' && s.state === 'done') ? (decision ? 'done' : 'current') : s.state,
+    }));
   }
 
   /** Every stage of one application as staff see it (§3.3 A and C). */

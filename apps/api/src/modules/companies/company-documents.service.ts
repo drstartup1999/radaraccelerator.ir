@@ -75,6 +75,9 @@ export class CompanyDocumentsService {
       const base = { id: f.id, name: f.name, kind: f.kind, size: f.size, createdAt: f.createdAt, uploadedBy: uploaders.get(f.uploadedById)?.fullName ?? null };
       if (f.purpose === 'company') {
         documents.push({ ...base, source: 'company', record: null, canDelete: canUpload && !f.linked && (f.uploadedById === userId || opts.isOwner) });
+      } else if (f.purpose === 'condition') {
+        // Evidence sent for a condition of a conditional admission; unsent uploads are not shown.
+        if (f.linked?.type === 'admission_condition') documents.push({ ...base, source: 'condition', record: { label: 'شرط پذیرش مشروط', href: `${APPLICATION_HREF}#decision` }, canDelete: false });
       } else if (f.purpose === 'application') {
         const app = f.linked?.type === 'application' ? appById.get(f.linked.id) : undefined;
         if (app) documents.push({ ...base, source: 'application', record: { label: label(app.programId), href: APPLICATION_HREF }, canDelete: false });

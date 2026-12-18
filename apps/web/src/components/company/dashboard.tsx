@@ -3,6 +3,7 @@ import { Avatar, Badge, buttonVariants, Card, ChevronField, ChevronSteps, Progre
 import { ArrowLeft, Building2, CalendarRange, Check, CircleDashed, GraduationCap, History, Users } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { DecisionCard } from './decision';
 import { StageSteps } from './stage-steps';
 import { COMPANY_BASE } from './bits';
 import { formatJalaliDate, toPersianDigits } from '@/lib/format';
@@ -206,6 +207,7 @@ function Registered({ d }: { d: CompanyDashboard }) {
   return (
     <>
       <StepsHero d={d} />
+      {d.decision ? <DecisionCard d={d.decision} compact href="/workspace/company/application#decision" /> : null}
       <div className="grid gap-4 sm:grid-cols-3">
         <StatTile label="تکمیل پروفایل" value={`${n(d.completion.percent)}٪`} hint={d.completion.percent === 100 ? 'کامل است' : `${n(d.completion.sections.filter((s) => !s.done).length)} بخش مانده`} />
         <TeamCard d={d} />
@@ -226,6 +228,7 @@ function Applicant({ d }: { d: CompanyDashboard }) {
   return (
     <>
       <StepsHero d={d} />
+      {d.decision ? <DecisionCard d={d.decision} compact href="/workspace/company/application#decision" /> : null}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
         <Card className="min-w-0">
           <div className="border-b border-border px-5 py-4">
@@ -269,6 +272,7 @@ function Participant({ d, now }: { d: CompanyDashboard; now: Date }) {
           <p className="mt-4 text-sm text-white/75">زمان‌بندی برنامه به‌زودی اعلام می‌شود.</p>
         )}
       </Hero>
+      {d.decision ? <DecisionCard d={d.decision} compact href="/workspace/company/application#decision" /> : null}
       <div className="grid gap-4 sm:grid-cols-3">
         <StatTile label="روزهای باقی‌مانده" value={total !== null && passed !== null ? `${n(Math.max(0, total - passed))} روز` : '—'} hint={p?.endsOn ? `پایان: ${day(p.endsOn)}` : 'تاریخ پایان اعلام نشده'} />
         <TeamCard d={d} />

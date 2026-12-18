@@ -77,7 +77,7 @@ export function CoachCompanyOverview({ c }: { c: CoachCompanyDetail }) {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="min-w-0 space-y-6">
-          {c.admission ? <AdmissionPanel initial={c.admission} /> : null}
+          {c.admission ? <AdmissionPanel initial={c.admission} companyId={c.id} /> : null}
           {c.application?.form ? (
             <AnswerList
               form={c.application.form.definition}

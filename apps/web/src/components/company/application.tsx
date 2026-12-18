@@ -24,6 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { FormRenderer, type FileSupport } from '@/components/forms/form-renderer';
 import { api, apiUpload, type ClientApiError } from '@/lib/client-api';
 import { formatBytes, formatJalaliDate, formatJalaliDateTime, formatNumber, formatSince, toPersianDigits } from '@/lib/format';
+import { DecisionCard } from './decision';
 import { InfoRequests } from './info-requests';
 import { StageSteps } from './stage-steps';
 import { COMPANY_BASE } from './bits';
@@ -40,6 +41,7 @@ export function ApplicationScreen({ page }: { page: ApplicationPage }) {
   return (
     <div className="space-y-6">
       {c?.status === 'submitted' ? <Submitted detail={c} /> : page.canApply ? <ChooseProgram page={page} /> : <NoApplication page={page} />}
+      {c?.status === 'submitted' && c.decision?.outcome === 'rejected' && page.canApply ? <ChooseProgram page={page} /> : null}
       <Past page={page} />
     </div>
   );
@@ -550,7 +552,8 @@ function Review({
 function Submitted({ detail }: { detail: ApplicationDetail }) {
   return (
     <div className="space-y-6">
-      <Card className="relative overflow-hidden p-6 md:p-7">
+      {detail.decision ? <DecisionCard d={detail.decision} /> : null}
+      <Card className={cn('relative overflow-hidden p-6 md:p-7', detail.decision && 'hidden')}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-success-soft text-success"><CircleCheck className="size-6" aria-hidden /></span>
           <div className="min-w-0 flex-1">

@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import {
   coachAdmissionQuerySchema,
+  conditionReviewSchema,
   coachCompanyQuerySchema,
   createInfoRequestSchema,
   discardEvaluationSchema,
@@ -117,6 +118,12 @@ export class CoachAdmissionController {
   }
 
   @RequireCapability('coach.admission')
+  @Post('applications/:id/conditions/:conditionId/review')
+  @HttpCode(200)
+  reviewCondition(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Param('conditionId', ParseUUIDPipe) conditionId: string, @Body({ schema: conditionReviewSchema }) body: z.output<typeof conditionReviewSchema>): Promise<CoachAdmissionView | null> {
+    return this.admission.reviewCondition(actor(user, req), id, conditionId, body);
+  }
+
   @Post('applications/:id/requests')
   request(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: createInfoRequestSchema }) body: z.output<typeof createInfoRequestSchema>): Promise<CoachAdmissionView | null> {
     return this.admission.request(actor(user, req), id, body.body);

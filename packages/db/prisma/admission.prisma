@@ -67,6 +67,8 @@ model Application {
   infoRequests    InfoRequest[]
   councilEvaluations CouncilEvaluation[]
   councilResult   CouncilResult?
+  heldDecisions   HeldStageDecision[]
+  decision        AdmissionDecision?
 
   @@unique([companyId, programId])
   @@index([programId, status])
@@ -195,4 +197,91 @@ model CouncilResult {
 
   @@index([programId, outcome])
   @@map("council_results")
+}
+
+enum HeldStageAction {
+  advance
+  reject
+}
+
+/// The admin's call on an application held below a stage's cut-off (P-38, P-41): let it continue to the next
+/// stage, or reject it. One per application and stage; the evaluation itself stays as submitted.
+model HeldStageDecision {
+  id            String             @id @default(uuid()) @db.Uuid
+  applicationId String             @db.Uuid
+  programId     String             @db.Uuid
+  stage         AdmissionStageKind
+  action        HeldStageAction
+  /// Internal note; never shown to the company.
+  note          String
+  decidedById   String             @db.Uuid
+  decidedAt     DateTime           @default(now())
+  application   Application        @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+
+  @@unique([applicationId, stage])
+  @@map("held_stage_decisions")
+}
+
+enum DecisionBasis {
+  council
+  held_stage
+}
+
+/// The announced admission outcome of one application (P-41). Written once when the admin announces it; the
+/// enrollment changes level in the same transaction (companies module). The message is what the company reads.
+model AdmissionDecision {
+  id             String              @id @default(uuid()) @db.Uuid
+  applicationId  String              @unique @db.Uuid
+  programId      String              @db.Uuid
+  companyId      String              @db.Uuid
+  outcome        CouncilOutcome
+  basis          DecisionBasis
+  /// The stage the application was rejected at (basis held_stage).
+  stage          AdmissionStageKind?
+  /// Council score at announcement (basis council).
+  score          Decimal?            @db.Decimal(6, 2)
+  message        String
+  announcedById  String              @db.Uuid
+  announcedAt    DateTime            @default(now())
+  /// Conditional admission: when every condition was verified and the company became a participant.
+  conditionsMetAt DateTime?
+  application    Application         @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  conditions     AdmissionCondition[]
+
+  @@index([programId, outcome])
+  @@map("admission_decisions")
+}
+
+enum ConditionStatus {
+  pending
+  submitted
+  needs_changes
+  met
+}
+
+/// One requirement of a conditional admission (Company spec §13.2 D). The company submits evidence; a coach of the
+/// program verifies it (5.6). Feedback is shown to the company; the review note is internal.
+model AdmissionCondition {
+  id           String            @id @default(uuid()) @db.Uuid
+  decisionId   String            @db.Uuid
+  position     Int
+  title        String
+  description  String
+  evidence     String?
+  status       ConditionStatus   @default(pending)
+  response     String?
+  /// File ids (files module) the company attached.
+  fileIds      Json              @default("[]")
+  submittedById String?          @db.Uuid
+  submittedAt  DateTime?
+  feedback     String?
+  reviewNote   String?
+  reviewedById String?           @db.Uuid
+  reviewedAt   DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  decision     AdmissionDecision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+
+  @@index([decisionId, position])
+  @@map("admission_conditions")
 }

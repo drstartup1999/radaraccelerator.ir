@@ -18,7 +18,7 @@ import { api, apiUpload, type ClientApiError } from '@/lib/client-api';
 import { formatBytes, formatJalaliDate, toPersianDigits } from '@/lib/format';
 
 const ICONS = { pdf: FileText, image: ImageIcon, word: FileText, excel: FileSpreadsheet, powerpoint: Presentation } as const;
-const TONE: Record<CompanyDocumentSource, 'neutral' | 'primary' | 'warning'> = { company: 'neutral', application: 'primary', draft: 'warning' };
+const TONE: Record<CompanyDocumentSource, 'neutral' | 'primary' | 'warning' | 'success'> = { company: 'neutral', application: 'primary', draft: 'warning', condition: 'success' };
 const FILTERS: { key: 'all' | CompanyDocumentSource; label: string }[] = [
   { key: 'all', label: 'همه' },
   { key: 'company', label: 'مدارک شرکت' },
@@ -81,8 +81,8 @@ export function DocumentsScreen({ initial }: { initial: CompanyDocumentsView }) 
     }
   };
 
-  const shown = view.documents.filter((d) => filter === 'all' || d.source === filter || (filter === 'application' && d.source === 'draft'));
-  const count = (k: (typeof FILTERS)[number]['key']) => view.documents.filter((d) => k === 'all' || d.source === k || (k === 'application' && d.source === 'draft')).length;
+  const shown = view.documents.filter((d) => filter === 'all' || d.source === filter || (filter === 'application' && (d.source === 'draft' || d.source === 'condition')));
+  const count = (k: (typeof FILTERS)[number]['key']) => view.documents.filter((d) => k === 'all' || d.source === k || (k === 'application' && (d.source === 'draft' || d.source === 'condition'))).length;
   const rules = `${COMPANY_DOC_KINDS.map((k) => FILE_KIND_LABELS[k].split(' ')[0]).join('، ')} · هر فایل تا ${toPersianDigits(String(COMPANY_DOC_MAX_MB))} مگابایت`;
 
   return (
