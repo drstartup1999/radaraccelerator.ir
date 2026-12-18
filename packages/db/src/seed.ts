@@ -70,6 +70,42 @@ const TEST_INTERVIEW_FORM: FormDefinition = {
   ],
 };
 
+/** Test forms for the mentor's and the evaluator's stages of the open test call (5.3). Real criteria come from hamed. */
+const LANGUAGE_TEMPLATE_ID = '00000000-0000-4000-8200-000000000031';
+const LANGUAGE_VERSION_ID = '00000000-0000-4000-8200-000000000032';
+const BUSINESS_TEMPLATE_ID = '00000000-0000-4000-8200-000000000041';
+const BUSINESS_VERSION_ID = '00000000-0000-4000-8200-000000000042';
+const TEST_LANGUAGE_FORM: FormDefinition = {
+  scoring: { min: 1, max: 5 },
+  sections: [
+    {
+      id: 'lgcrit',
+      title: '[آزمایشی] معیارهای ارزیابی زبان',
+      description: '[جای‌گذار] معیارهای واقعی را مدیر در فرم‌ساز تعریف می‌کند.',
+      fields: [
+        { id: 'lgspeak', type: 'score', label: '[آزمایشی] مکالمه‌ی تجاری', required: true, weight: 2 },
+        { id: 'lgwrite', type: 'score', label: '[آزمایشی] مکاتبه‌ی تجاری', required: true, weight: 1 },
+        { id: 'lglang', type: 'short_text', label: '[آزمایشی] زبان ارزیابی‌شده', required: false, maxLength: 100 },
+      ],
+    },
+  ],
+};
+const TEST_BUSINESS_FORM: FormDefinition = {
+  scoring: { min: 1, max: 5 },
+  sections: [
+    {
+      id: 'bkcrit',
+      title: '[آزمایشی] معیارهای دانش کسب‌وکار',
+      description: '[جای‌گذار] معیارهای واقعی را مدیر در فرم‌ساز تعریف می‌کند.',
+      fields: [
+        { id: 'bkmarket', type: 'score', label: '[آزمایشی] شناخت بازار هدف', required: true, weight: 2 },
+        { id: 'bkmodel', type: 'score', label: '[آزمایشی] مدل کسب‌وکار و قیمت‌گذاری', required: true, weight: 2 },
+        { id: 'bkrules', type: 'score', label: '[آزمایشی] آشنایی با مقررات صادرات', required: true, weight: 1 },
+      ],
+    },
+  ],
+};
+
 /** Test application form for the open test call, so the application flow (4.2) can be tried end to end. Real forms come from hamed. */
 const APPLICATION_TEMPLATE_ID = '00000000-0000-4000-8200-000000000001';
 const APPLICATION_VERSION_ID = '00000000-0000-4000-8200-000000000002';
@@ -234,6 +270,8 @@ async function main() {
   for (const t of [
     { templateId: CV_TEMPLATE_ID, versionId: CV_VERSION_ID, name: '[آزمایشی] فرم بررسی رزومه', purpose: 'cv_review' as const, definition: TEST_CV_FORM, stage: 'cv_review' as const, passScore: 3 },
     { templateId: INTERVIEW_TEMPLATE_ID, versionId: INTERVIEW_VERSION_ID, name: '[آزمایشی] فرم مصاحبه‌ی اولیه', purpose: 'interview' as const, definition: TEST_INTERVIEW_FORM, stage: 'initial_interview' as const, passScore: null },
+    { templateId: LANGUAGE_TEMPLATE_ID, versionId: LANGUAGE_VERSION_ID, name: '[آزمایشی] فرم ارزیابی زبان', purpose: 'language' as const, definition: TEST_LANGUAGE_FORM, stage: 'language' as const, passScore: 3 },
+    { templateId: BUSINESS_TEMPLATE_ID, versionId: BUSINESS_VERSION_ID, name: '[آزمایشی] فرم ارزیابی دانش کسب‌وکار', purpose: 'business_knowledge' as const, definition: TEST_BUSINESS_FORM, stage: 'business_knowledge' as const, passScore: 3 },
   ]) {
     await prisma.formTemplate.upsert({
       where: { id: t.templateId },
@@ -246,7 +284,7 @@ async function main() {
       update: {},
     });
     // Only fills a stage the admin has not configured yet.
-    await prisma.admissionStage.updateMany({ where: { programId: UPCOMING_PROGRAM_ID, kind: t.stage, formVersionId: null }, data: { formVersionId: t.versionId, passScore: t.passScore } });
+    await prisma.admissionStage.updateMany({ where: { programId: UPCOMING_PROGRAM_ID, kind: t.stage, formVersionId: null }, data: { formVersionId: t.versionId, passScore: t.passScore, enabled: true } });
   }
 
   for (const [i, f] of SEED_FAQ.entries()) {
@@ -297,11 +335,12 @@ async function main() {
         update: {},
       });
     }
-    // The plain test coach also coaches the open program, so test applications reach a coach (P-37).
-    if (u.mobile === '09000000011') {
+    // The plain test coach, mentor and evaluator also staff the open program, so test applications reach them (P-37, P-39).
+    const upcomingRole = ({ '09000000011': 'coach', '09000000012': 'mentor', '09000000013': 'evaluator' } as const)[u.mobile as '09000000011'];
+    if (upcomingRole) {
       await prisma.programStaff.upsert({
-        where: { programId_userId_staffRole: { programId: UPCOMING_PROGRAM_ID, userId: user.id, staffRole: 'coach' } },
-        create: { programId: UPCOMING_PROGRAM_ID, userId: user.id, staffRole: 'coach' },
+        where: { programId_userId_staffRole: { programId: UPCOMING_PROGRAM_ID, userId: user.id, staffRole: upcomingRole } },
+        create: { programId: UPCOMING_PROGRAM_ID, userId: user.id, staffRole: upcomingRole },
         update: {},
       });
     }

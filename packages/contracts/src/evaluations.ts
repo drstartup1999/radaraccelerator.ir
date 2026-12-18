@@ -252,3 +252,68 @@ export interface CoachAdmissionPage {
   /** The coach's own unsubmitted evaluations. */
   myDrafts: { id: string; applicationId: string; company: { id: string; name: string }; stageLabel: string; updatedAt: string }[];
 }
+
+// ── Mentor & evaluator workspace (Mentor spec §3.4, P-39) ────────────────────
+
+/** Staff roles that open the mentor-and-evaluator workspace (P-06). */
+export const MENTOR_WORKSPACE_ROLES = ['mentor', 'evaluator'] as const satisfies readonly StageEvaluatorRole[];
+export type MentorWorkspaceRole = (typeof MENTOR_WORKSPACE_ROLES)[number];
+export const MENTOR_ROLE_LABELS: Record<MentorWorkspaceRole, string> = { mentor: 'منتور', evaluator: 'ارزیاب' };
+
+/**
+ * Where one of the user's evaluation assignments stands:
+ * new = the stage is theirs and waiting; draft = their own unsubmitted evaluation; taken = a colleague started it;
+ * submitted = they submitted it (kept read-only).
+ */
+export const MENTOR_ASSIGNMENT_STATUSES = ['new', 'draft', 'taken', 'submitted'] as const;
+export type MentorAssignmentStatus = (typeof MENTOR_ASSIGNMENT_STATUSES)[number];
+
+export interface MentorAssignment {
+  applicationId: string;
+  company: { id: string; name: string };
+  programTitle: string;
+  role: MentorWorkspaceRole;
+  stage: { kind: EvaluatedStage; label: string };
+  status: MentorAssignmentStatus;
+  evaluationId: string | null;
+  takenBy: PersonRef | null;
+  /** The admin has not chosen a form for the stage yet, so it cannot be started. */
+  formMissing: boolean;
+  /** When the application reached the user (application submitted) or, for their own evaluation, when it last changed. */
+  at: string | null;
+  /** The user's own submitted result. */
+  score: number | null;
+  scale: { min: number; max: number } | null;
+  passed: boolean | null;
+}
+
+export const MENTOR_EVALUATION_FILTERS = ['todo', 'done'] as const;
+export type MentorEvaluationFilter = (typeof MENTOR_EVALUATION_FILTERS)[number];
+export const MENTOR_EVALUATION_FILTER_LABELS: Record<MentorEvaluationFilter, string> = { todo: 'در انتظار ارزیابی', done: 'ثبت‌شده‌های من' };
+export const mentorEvaluationQuerySchema = z.object({
+  filter: z.enum(MENTOR_EVALUATION_FILTERS).optional().default('todo'),
+  program: z.union([z.uuid(), z.literal('all')]).optional().default('all'),
+  q: z.string().trim().max(80).optional().default(''),
+});
+export type MentorEvaluationQuery = z.output<typeof mentorEvaluationQuerySchema>;
+
+export interface MentorProgramRef {
+  id: string;
+  title: string;
+  roles: MentorWorkspaceRole[];
+}
+
+export interface MentorEvaluationsPage {
+  rows: MentorAssignment[];
+  counts: { todo: number; done: number; drafts: number };
+  programs: MentorProgramRef[];
+}
+
+/** Mentor & evaluator dashboard (Mentor spec §3.1): pending evaluations first. Sessions and requests come with phase 6. */
+export interface MentorDashboard {
+  you: { fullName: string | null };
+  programs: MentorProgramRef[];
+  counts: { todo: number; done: number; drafts: number };
+  pending: MentorAssignment[];
+  recent: MentorAssignment[];
+}

@@ -30,6 +30,8 @@ import { CoachWorkspaceService } from './coach-workspace.service.js';
 import { CompanyDocumentsService } from './company-documents.service.js';
 import { CompanyApplicationService } from './company-application.service.js';
 import { CompanyWorkspaceService } from './company-workspace.service.js';
+import { MentorEvaluationsService } from './mentor-evaluations.service.js';
+import { MentorDashboardController, MentorEvaluationsController } from './mentor-workspace.controller.js';
 
 const actor = (user: SessionUser, req: RadarRequest) => ({ id: user.id, ip: clientIp(req) });
 
@@ -179,10 +181,10 @@ export class CompanyDocumentsController {
   }
 }
 
-/** Company and coach workspaces over companies (coach views reuse the company services). Separate from CompaniesModule (which identity imports) so it can use identity, programs and admission without a cycle. */
+/** Company, coach and mentor/evaluator workspaces over companies (coach views reuse the company services). Separate from CompaniesModule (which identity imports) so it can use identity, programs and admission without a cycle. */
 @Module({
   imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule, FilesModule],
-  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyFilesController, CompanyDocumentsController, CoachDashboardController, CoachCompaniesController, CoachAdmissionController],
-  providers: [CompanyWorkspaceService, CompanyApplicationService, CompanyDocumentsService, CoachWorkspaceService, CoachAdmissionService],
+  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyFilesController, CompanyDocumentsController, CoachDashboardController, CoachCompaniesController, CoachAdmissionController, MentorDashboardController, MentorEvaluationsController],
+  providers: [CompanyWorkspaceService, CompanyApplicationService, CompanyDocumentsService, CoachWorkspaceService, CoachAdmissionService, MentorEvaluationsService],
 })
 export class CompanyWorkspaceModule {}
