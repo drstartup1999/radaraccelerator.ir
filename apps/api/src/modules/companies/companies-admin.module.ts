@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
-import { announceSchema, applicantQuerySchema, closeCouncilSchema, coachTagsSchema, companyQuerySchema, heldDecisionSchema, type AdminApplicantDetail, type AdminApplicantsPage, type AdminCompanyDetail, type AdminCompanyPage } from '@radar/contracts';
+import { announceSchema, graduateSchema, applicantQuerySchema, closeCouncilSchema, coachTagsSchema, companyQuerySchema, heldDecisionSchema, type AdminApplicantDetail, type AdminApplicantsPage, type AdminCompanyDetail, type AdminCompanyPage } from '@radar/contracts';
 import type { z } from 'zod';
 import { clientIp, CurrentUser, type RadarRequest, type SessionUser } from '../../core/http.js';
 import { AccessModule } from '../access/access.module.js';
@@ -30,6 +30,12 @@ export class CompaniesAdminController {
   @Put('enrollments/:enrollmentId/coaches')
   coaches(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('enrollmentId', ParseUUIDPipe) id: string, @Body({ schema: coachTagsSchema }) body: z.output<typeof coachTagsSchema>) {
     return this.companies.setCoaches({ id: user.id, ip: clientIp(req) }, id, body);
+  }
+
+  @Post('enrollments/:enrollmentId/graduate')
+  @HttpCode(200)
+  graduate(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('enrollmentId', ParseUUIDPipe) id: string, @Body({ schema: graduateSchema }) body: z.output<typeof graduateSchema>) {
+    return this.companies.graduate({ id: user.id, ip: clientIp(req) }, id, body);
   }
 }
 

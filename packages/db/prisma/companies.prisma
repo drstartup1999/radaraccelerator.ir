@@ -70,6 +70,7 @@ model Enrollment {
   program     Program            @relation(fields: [programId], references: [id], onDelete: Restrict)
   history     LifecycleHistory[]
   coaches     CoachAssignment[]
+  graduation  GraduationRecord?
 
   @@unique([companyId, programId])
   @@map("enrollments")
@@ -102,4 +103,17 @@ model CoachAssignment {
   @@index([enrollmentId])
   @@index([coachUserId])
   @@map("coach_assignments")
+}
+
+/// Graduation of one enrollment (6.5a, P-53): the final summary the company sees and an internal note it never sees.
+model GraduationRecord {
+  id           String     @id @default(uuid()) @db.Uuid
+  enrollmentId String     @unique @db.Uuid
+  summary      String
+  internalNote String     @default("")
+  actorId      String     @db.Uuid
+  at           DateTime   @default(now())
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@map("graduation_records")
 }

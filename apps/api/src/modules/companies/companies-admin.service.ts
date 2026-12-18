@@ -1,5 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  GRADUATION_REASON,
+  LIFECYCLE_REASON_LABELS,
+  type GraduateInput,
   ADMIN_COMPANIES_PAGE_SIZE,
   canTagCoaches,
   enrollmentStateLabel,
@@ -66,11 +69,13 @@ export class CompaniesAdminService {
     const c = await this.prisma.client.company.findUnique({ where: { id }, include });
     if (!c) throw new NotFoundException('این شرکت پیدا نشد.');
     const enrollmentIds = c.enrollments.map((e) => e.id);
-    const [history, assignments, staff] = await Promise.all([
+    const [history, assignments, staff, graduations] = await Promise.all([
       this.prisma.client.lifecycleHistory.findMany({ where: { enrollmentId: { in: enrollmentIds } }, orderBy: { at: 'desc' } }),
       this.prisma.client.coachAssignment.findMany({ where: { enrollmentId: { in: enrollmentIds } }, orderBy: { fromAt: 'desc' } }),
       Promise.all(c.enrollments.map((e) => this.programs.adminSummary(e.programId))),
+      this.prisma.client.graduationRecord.findMany({ where: { enrollmentId: { in: enrollmentIds } } }),
     ]);
+    const graduators = await this.users.basics(graduations.map((g) => g.actorId));
     const coachIds = staff.flatMap((p) => p?.staff.filter((s) => s.role === 'coach').map((s) => s.userId) ?? []);
     const ctx = await this.context([c], [...coachIds, ...assignments.flatMap((a) => [a.coachUserId, ...(a.assignedById ? [a.assignedById] : [])])]);
     const contacts = await this.users.contacts(c.members.map((m) => m.userId));
@@ -87,10 +92,12 @@ export class CompaniesAdminService {
         return {
           ...e,
           coachCandidates: candidates.map((p) => ({ id: p.id, fullName: p.fullName })),
-          history: history.filter((h) => h.enrollmentId === e.id).map((h) => ({ toState: h.toState, label: stateLabel(h.toState), at: h.at.toISOString(), reason: h.reason })),
+          history: history.filter((h) => h.enrollmentId === e.id).map((h) => ({ toState: h.toState, label: stateLabel(h.toState), at: h.at.toISOString(), reason: h.reason ? (LIFECYCLE_REASON_LABELS[h.reason] ?? (/^[a-z_]+\.[a-z_]+$/.test(h.reason) ? null : h.reason)) : null })),
           coachHistory: assignments
             .filter((a) => a.enrollmentId === e.id)
             .map((a) => ({ coach: this.person(ctx.people, a.coachUserId), from: a.fromAt.toISOString(), until: a.untilAt?.toISOString() ?? null, by: a.assignedById ? this.person(ctx.people, a.assignedById) : null })),
+          graduation: ((g) => (g ? { summary: g.summary, internalNote: g.internalNote, at: g.at.toISOString(), by: graduators.get(g.actorId)?.fullName ?? '—' } : null))(graduations.find((g) => g.enrollmentId === e.id)),
+          canGraduate: e.level === 'accepted' && e.subStatus === 'active',
         };
       }),
     };
@@ -121,6 +128,26 @@ export class CompaniesAdminService {
       });
       await this.audit.record({ actorId: actor.id, action: 'enrollment.coaches_changed', entityType: 'company', entityId: e.companyId, ip: actor.ip, data: { enrollmentId, programId: e.programId, added, removed } });
     }
+    return this.detail(e.companyId);
+  }
+
+  /**
+   * Confirms graduation (Company §16, P-53): accepted:active → accepted:graduated, with the final summary the company
+   * sees and an internal note it never sees. Records stay; operational modules turn read-only through the lifecycle.
+   */
+  async graduate(actor: Actor, enrollmentId: string, input: GraduateInput) {
+    await this.access.require(actor.id, 'companies.manage');
+    const e = await this.prisma.client.enrollment.findUnique({ where: { id: enrollmentId } });
+    if (!e) throw new NotFoundException('این عضویت پیدا نشد.');
+    if (e.level !== 'accepted' || e.subStatus !== 'active') throw new BadRequestException({ message: e.subStatus === 'graduated' ? 'این شرکت پیش‌تر فارغ‌التحصیل شده است.' : 'فقط شرکت‌کننده‌ی فعال برنامه فارغ‌التحصیل می‌شود.', code: 'not_participant' });
+    const at = new Date();
+    await this.prisma.client.$transaction(async (tx) => {
+      const { count } = await tx.enrollment.updateMany({ where: { id: enrollmentId, updatedAt: new Date(input.expectedUpdatedAt), level: 'accepted', subStatus: 'active' }, data: { subStatus: 'graduated', graduatedAt: at } });
+      if (count === 0) throw new ConflictException({ statusCode: 409, message: STALE, code: 'stale' });
+      await tx.lifecycleHistory.create({ data: { enrollmentId, fromState: 'accepted:active', toState: 'accepted:graduated', actorId: actor.id, reason: GRADUATION_REASON, at } });
+      await tx.graduationRecord.create({ data: { enrollmentId, summary: input.summary, internalNote: input.internalNote, actorId: actor.id, at } });
+    });
+    await this.audit.record({ actorId: actor.id, action: 'enrollment.graduated', entityType: 'company', entityId: e.companyId, ip: actor.ip, data: { enrollmentId, programId: e.programId } });
     return this.detail(e.companyId);
   }
 

@@ -6,6 +6,7 @@ import { reportOwners } from './report-helpers.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   DECISION_REASON_LABELS,
+  type CompanyPerformanceView,
   ADMISSION_STAGE_LABELS,
   companyProfileSchema,
   EMPTY_PROFILE,
@@ -323,6 +324,63 @@ export class CompanyWorkspaceService {
       history,
       graduatedAt: row?.graduatedAt?.toISOString() ?? null,
       steps,
+    };
+  }
+
+  /**
+   * «عملکرد و سوابق» (Company §13.6, P-53): progress from the program's own data, results the company may see
+   * (announced admission decision, graduation summary) and the recorded path. Never internal scores or notes.
+   */
+  async performance(userId: string): Promise<CompanyPerformanceView> {
+    const m = await this.membership(userId);
+    const { ctx, enrollment } = await this.access.context(userId, 'company');
+    const position = ctx.lifecycle ?? 'registered';
+    const accepted = !!enrollment && (position === 'participant' || position === 'graduated');
+    const row = accepted ? await this.prisma.client.enrollment.findUnique({ where: { id: enrollment.enrollmentId }, include: { history: { orderBy: { at: 'desc' } }, graduation: true } }) : null;
+    if (!enrollment || !row) {
+      return { position, company: { id: m.companyId, name: m.company.name }, program: null, since: null, graduatedAt: null, roadmap: null, tasks: null, reports: null, learning: null, decision: null, graduation: null, history: [] };
+    }
+    const owner = { enrollmentId: row.id, companyId: m.companyId, programId: enrollment.programId, programTitle: enrollment.programTitle };
+    const apps = await this.applications.forCompany(m.companyId);
+    const app = apps.find((a) => a.status === 'submitted' && a.programId === enrollment.programId);
+    const [roadmap, tasks, reports, learning, decisionRow] = await Promise.all([
+      this.roadmaps.ensure(owner, position === 'participant'),
+      this.tasks.summaries([row.id]).then((x) => x.get(row.id)?.counts ?? null),
+      reportOwners(this.prisma, [{ id: row.id, companyId: m.companyId, programId: enrollment.programId, createdAt: row.createdAt }]).then((o) => this.reports.summaries(o)).then((x) => x.get(row.id)?.counts ?? null),
+      this.learning.summary({ enrollmentId: row.id, programId: enrollment.programId, programTitle: enrollment.programTitle ?? null, state: position === 'participant' ? 'active' : 'archived' }),
+      app ? this.decisions.decisionOf(app.id) : null,
+    ]);
+    const decision = decisionRow ? await this.decisions.companyView(decisionRow, enrollment.programTitle ?? '—') : null;
+    const joined = [...row.history].reverse().find((h) => h.toState === 'accepted:active');
+    return {
+      position,
+      company: { id: m.companyId, name: m.company.name },
+      program: { id: enrollment.programId, title: enrollment.programTitle ?? '—' },
+      since: joined?.at.toISOString() ?? null,
+      graduatedAt: row.graduatedAt?.toISOString() ?? null,
+      roadmap: roadmap
+        ? {
+            progress: roadmap.progress,
+            phases: roadmap.phases.map((p) => ({
+              title: p.title,
+              state: p.state,
+              startsOn: p.startsOn,
+              endsOn: p.endsOn,
+              objectives: { done: p.objectives.filter((o) => o.achievedAt).length, total: p.objectives.length },
+              milestones: { done: p.milestones.filter((x) => x.achievedAt).length, total: p.milestones.length },
+            })),
+          }
+        : null,
+      tasks,
+      reports,
+      learning,
+      decision,
+      // The company reads the summary, never the internal note or who wrote it.
+      graduation: row.graduation ? { summary: row.graduation.summary, at: row.graduation.at.toISOString() } : null,
+      history: row.history.map((h) => {
+        const [level, sub] = h.toState.split(':') as [LifecycleLevel, LifecycleSubStatus];
+        return { at: h.at.toISOString(), label: (h.reason && DECISION_REASON_LABELS[h.reason]) || enrollmentStateLabel(level, sub ?? 'active') };
+      }),
     };
   }
 }

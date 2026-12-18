@@ -72,6 +72,10 @@ export interface AdminEnrollmentDetail extends EnrollmentSummary {
   coachCandidates: PersonRef[];
   history: { toState: string; label: string; at: string; reason: string | null }[];
   coachHistory: CoachTagHistory[];
+  /** Graduation record (6.5a, P-53), with the internal note; null until graduated. */
+  graduation: import('./performance.js').GraduationView | null;
+  /** An accepted, active participant can be graduated by companies.manage. */
+  canGraduate: boolean;
 }
 
 export interface AdminCompanyDetail extends Omit<AdminCompanyRow, 'enrollments'> {

@@ -313,7 +313,7 @@ function Graduated({ d }: { d: CompanyDashboard }) {
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
         <Card className="min-w-0">
-          <StatePanel icon={<Users aria-hidden />} title="خلاصه‌ی عملکرد و بایگانی" description="خلاصه‌ی نهایی عملکرد، گزارش‌ها و مدارک برنامه در بخش «عملکرد و سوابق» نگه داشته می‌شود." />
+          <StatePanel icon={<Users aria-hidden />} title="خلاصه‌ی عملکرد و بایگانی" description="جمع‌بندی پایانی، گزارش‌ها و مدارک برنامه در بخش «عملکرد و سوابق» نگه داشته می‌شود." action={<Link href="/workspace/performance" className={buttonVariants({ variant: "secondary" })}>عملکرد و سوابق</Link>} />
         </Card>
         <div className="min-w-0 space-y-6">
           {d.learning && d.learning.courses ? <LearningCard l={d.learning} /> : null}
