@@ -3,6 +3,7 @@ import type { CompanyProgramView, MonitoringPage, MonitoringRow, RoadmapOp, Staf
 import type { Prisma } from '@radar/db';
 import { PrismaService } from '../../core/prisma.service.js';
 import { RoadmapService, type RoadmapOwner } from '../acceleration/roadmap.service.js';
+import { IssueService } from '../acceleration/issue.service.js';
 import { ReportService } from '../acceleration/report.service.js';
 import { TaskService } from '../acceleration/task.service.js';
 import { AccessService } from '../access/access.service.js';
@@ -31,6 +32,7 @@ export class CompanyRoadmapsService {
     private readonly tasks: TaskService,
     private readonly reports: ReportService,
     private readonly learning: LearningService,
+    private readonly issues: IssueService,
   ) {}
 
   private async coachPrograms(userId: string) {
@@ -51,12 +53,13 @@ export class CompanyRoadmapsService {
     for (const e of list) {
       if (e.subStatus === 'active') await this.roadmaps.ensure(this.owner(e, titles.get(e.programId) ?? ''), true);
     }
-    const [summaries, tasks, reports, reviews, learning] = await Promise.all([
+    const [summaries, tasks, reports, reviews, learning, issues] = await Promise.all([
       this.roadmaps.summaries(list.map((e) => e.id)),
       this.tasks.summaries(list.map((e) => e.id)),
       reportOwners(this.prisma, list).then((o) => this.reports.summaries(o)),
       reviewQueue(this.prisma, this.tasks, this.reports, ids, 6),
       this.learning.progressOf(list.map((e) => ({ enrollmentId: e.id, programId: e.programId }))),
+      this.issues.counts(list.map((e) => e.id)),
     ]);
     const rows: MonitoringRow[] = list.map((e) => {
       const s = summaries.get(e.id);
@@ -75,6 +78,7 @@ export class CompanyRoadmapsService {
         overdueTasks: t?.overdue ?? 0,
         overdueReports: r?.overdue ?? 0,
         learning: learning.get(e.id) ?? { done: 0, lessons: 0 },
+        openIssues: issues.get(e.id)?.open ?? 0,
       };
     });
     const names = new Set(list.map((e) => e.companyId));

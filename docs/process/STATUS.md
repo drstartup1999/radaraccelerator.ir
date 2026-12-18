@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۶ — شتاب‌دهی |
-| نقطه‌ی بازبینی فعلی | ۶.۵ب — ارزیابی پروژه و عملکرد با شورای راهبردی (P-54)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/6.5b-project-evaluation` / PR #37 |
-| نقطه‌ی قبلی | ۶.۵الف ادغام شد ([PR #36](https://github.com/drstartup1999/radaraccelerator.ir/pull/36)، b0a30a8) |
-| نقطه‌ی بعدی | ۶.۵ج — شاخص‌های عملکرد، مشکلات و اقدام‌های اصلاحی در پایش کوچ (Coach §3.4 E–F)، روی شاخه‌ی `checkpoint/6.5c-issues`؛ سپس فاز ۷ |
+| نقطه‌ی بازبینی فعلی | ۶.۵ج — شاخص‌های عملکرد، مشکلات و اقدام‌های اصلاحی در پایش کوچ (P-55)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود. آخرین نقطه‌ی فاز ۶ |
+| شاخه / PR | `checkpoint/6.5c-issues` / PR #38 |
+| نقطه‌ی قبلی | ۶.۵ب ادغام شد ([PR #37](https://github.com/drstartup1999/radaraccelerator.ir/pull/37)، d38b95e) |
+| نقطه‌ی بعدی | فاز ۷ — ۷.۱ خرید دوره، پیش‌فاکتور، پرداخت و فاکتور (بخش مالی سراسری)، روی شاخه‌ی `checkpoint/7.1-finance` |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۶.۵ج ساخته شد
+
+- قراردادها (`issues.ts`): `ISSUE_LIMITS`، نوع (اجرایی، تأخیر، مانع، ریسک)، شدت، وضعیت (باز/حل‌شده)، `issueCreateSchema`/`UpdateSchema`/`ResolveSchema`/`ReopenSchema`، `correctiveStatusSchema`، نماهای `IssueView`، `CorrectiveActionView`، `PerformanceIndicators`، `CoachIssuesView`. `MonitoringRow.openIssues`.
+- داده (`acceleration.prisma`): `company_issues` و `corrective_actions`. Migration `20261219180000_issues`.
+- API: `IssueService` (ماژول شتاب‌دهی) و `CompanyIssuesService` (ماژول شرکت‌ها: دامنه‌ی کوچ و شاخص‌ها). مسیرها زیر `/coach/monitoring/:companyId/issues`: GET، POST، PUT `:id`، POST `:id/resolve`، `:id/reopen`، `:id/actions`، `:id/actions/:actionId`.
+- وب: `components/issues/` (شاخص‌ها، تخته‌ی مشکلات، ردیف اقدام‌ها)، زبانه‌ی «عملکرد و مشکلات» در `/coach/monitoring/<id>/issues`، نشان «N مشکل باز» در فهرست پایش.
+- تست: سناریوی P-55 در تست‌های API (۱۳۵/۱۳۵)، پروژه‌ی Playwright `issues`، اسکرین‌شات‌ها در `docs/reviews/6.5c/`. پاک‌سازی محلی پیش از تصویر: `delete from corrective_actions; delete from company_issues;`.
 
 ## آن‌چه در ۶.۵ب ساخته شد
 
@@ -304,7 +312,7 @@
 
 ## قدم بعدی دقیقاً چیست
 
-1. ۶.۵ج را روی شاخه‌ی `checkpoint/6.5c-issues` بساز (Coach §3.4 E–F): شاخص‌های عملکرد هر شرکت در پایش کوچ از داده‌های موجود (بدون شاخص ساختگی)، ثبت مشکل با شدت و وضعیت، اقدام اصلاحی با مسئول و مهلت، پیگیری تا حل، و نمای آن برای مدیر. بعد از ادغام، فاز ۷ (مالی، تیکت، گزارش‌ها، ورود/خروج داده) را شروع کن.
+1. فاز ۷ را با ۷.۱ (مالی: خرید دوره، پیش‌فاکتور، پرداخت آزمایشی با آداپتور درگاه، فاکتور؛ مبلغ IRR، نمایش تومان، snapshot قیمت و مالیات) روی شاخه‌ی `checkpoint/7.1-finance` شروع کن؛ پیش از ساخت مشخصات مالی سراسری و Admin §8 و تعارض ۶ در `radar-spec-conflicts` را بخوان. بعد ۷.۲ تیکتینگ و ۷.۳ گزارش‌ساز/ورود و خروج/پشتیبان/CRM (نمای مدیر روی مشکلات شرکت‌ها، P-55).
 2. اگر hamed پروژه‌ی گردو را ساخت: طبق `docs/deployment/gerdoo.md` محیط Staging را راه بینداز و لینک بده.
 3. اگر لوگوی SVG رسید، فایل‌ها با بخش فایل‌ها بارگذاری و در «هویت بصری» نشان داده می‌شوند.
 
