@@ -400,7 +400,7 @@ describe('admin users & access (Admin spec §5)', () => {
   it('shows a user with effective permissions and activity', async () => {
     const cookie = await signIn(SUPER);
     const res = await http().get(`/admin/users/${await idOf(FINANCE)}`).set('Cookie', cookie).expect(200);
-    expect(res.body.permissions).toEqual(['finance.view', 'finance.manage', 'finance.configure', 'finance.refund', 'reports.view']);
+    expect(res.body.permissions).toEqual(['finance.view', 'finance.manage', 'finance.configure', 'finance.refund', 'finance.export', 'reports.view']);
     expect(res.body.activity.some((a: { action: string }) => a.action === 'user.signed_in')).toBe(true);
     await http().get('/admin/users/00000000-0000-0000-0000-000000000000').set('Cookie', cookie).expect(404);
   });
@@ -478,7 +478,7 @@ describe('admin users & access (Admin spec §5)', () => {
 
   it('me lists the effective admin permissions', async () => {
     const res = await http().get('/me').set('Cookie', await signIn(FINANCE)).expect(200);
-    expect(res.body.adminPermissions).toEqual(['finance.view', 'finance.manage', 'finance.configure', 'finance.refund', 'reports.view']);
+    expect(res.body.adminPermissions).toEqual(['finance.view', 'finance.manage', 'finance.configure', 'finance.refund', 'finance.export', 'reports.view']);
   });
 });
 
@@ -2811,5 +2811,107 @@ describe('finance orders, transactions and refunds (P-58)', () => {
 
     const actions = (await prisma.client.auditLog.findMany({ where: { entityId: order.id, action: { startsWith: 'refund.' } } })).map((a) => a.action);
     expect(actions).toEqual(['refund.succeeded', 'refund.succeeded', 'refund.succeeded']);
+  });
+});
+
+describe('finance reports and CSV exports (P-59)', () => {
+  const FINANCE = '09000000022';
+  const uniq = () => `09${String(Date.now()).slice(-6)}${Math.floor(Math.random() * 900 + 100)}`;
+  async function registered(name: string) {
+    const mobile = uniq();
+    await clearOtp(mobile);
+    await http().post('/auth/otp/request').send({ mobile, purpose: 'register' }).expect(200);
+    const res = await http().post('/auth/register').send({ fullName: 'خریدار گزارش', companyName: name, mobile, code: '11111' }).expect(200);
+    return ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('radar_session='))!.split(';')[0]!;
+  }
+  async function buy(buyer: string, courseId: string, code = '') {
+    const order = (await http().post('/workspace/company/finance/orders').set('Cookie', buyer).send({ courseId, code }).expect(201)).body;
+    const p = (await http().post(`/workspace/company/finance/orders/${order.id}/pay`).set('Cookie', buyer).send({ idempotencyKey: `k-${Date.now()}-${Math.random()}` }).expect(200)).body;
+    const authority = p.redirectUrl.split('/').pop();
+    await http().post(`/payments/test-gateway/${authority}`).send({ outcome: 'paid' }).expect(200);
+    await http().get('/payments/callback/test').query({ authority }).expect(302);
+    return { order, paymentId: p.paymentId as string };
+  }
+
+  it('sums revenue, discounts, tax and refunds for a range and exports orders, payments and refunds as CSV', async () => {
+    const fin = await signIn(FINANCE);
+    const a = await prisma.client.course.create({ data: { title: '[آزمایشی] دوره‌ی گزارش الف', summary: 'خلاصه', status: 'published' } });
+    const b = await prisma.client.course.create({ data: { title: '[آزمایشی] دوره‌ی گزارش ب', summary: 'خلاصه', status: 'published' } });
+    for (const [id, toman] of [[a.id, '1000000'], [b.id, '500000']] as const) {
+      const v = (await http().get('/admin/finance/pricing').set('Cookie', fin).expect(200)).body.courses.find((c: { courseId: string }) => c.courseId === id).version;
+      await http().put(`/admin/finance/pricing/${id}`).set('Cookie', fin).send({ priceToman: toman, status: 'on_sale', version: v }).expect(200);
+    }
+    let s = (await http().get('/admin/finance/settings').set('Cookie', fin).expect(200)).body;
+    s = (await http().put('/admin/finance/settings/charges').set('Cookie', fin).send({ charges: [{ label: 'مالیات بر ارزش افزوده', percent: '10', base: 'after_discount', enabled: true }], version: s.charges.version }).expect(200)).body;
+    if (!s.gateway.enabled) await http().put('/admin/finance/settings/gateway').set('Cookie', fin).send({ enabled: true, provider: 'test', version: s.gateway.version }).expect(200);
+    const code = `REP${Date.now().toString(36).toUpperCase()}`;
+    await http().post('/admin/finance/discounts').set('Cookie', fin).send({ code, description: '', kind: 'percent', percent: '20', amountToman: '', maxDiscountToman: '', validFrom: '', validTo: '', maxUses: '', oncePerCompany: true, audience: 'all', companyId: '', offeringIds: [], active: true }).expect(201);
+
+    const name = `[آزمایشی] شرکت گزارش ${Date.now()}`;
+    const buyer = await registered(name);
+    const one = await buy(buyer, a.id, code); // 1,000,000 − 20% + 10% tax = 880,000 toman
+    const two = await buy(buyer, b.id); // 500,000 + 10% = 550,000 toman
+    // A partial refund of the second order.
+    const v = (await http().get(`/admin/finance/orders/${two.order.id}`).set('Cookie', fin).expect(200)).body;
+    await http().post(`/admin/finance/orders/${two.order.id}/payments/${two.paymentId}/refund`).set('Cookie', fin).send({ full: false, amountToman: '50000', reason: 'جبران یک جلسه‌ی برگزارنشده', idempotencyKey: `r-${Date.now()}`, version: v.version }).expect(200);
+    const companyId = v.companyId as string;
+
+    // The report (default range = last 30 Tehran days), narrowed to this company.
+    const r = (await http().get('/admin/finance/reports').query({ company: companyId }).set('Cookie', fin).expect(200)).body;
+    expect(r.range).toMatchObject({ days: 30, bucket: 'day', preset: '30d' });
+    expect(r.filters.company).toEqual({ id: companyId, name });
+    expect(r.totals).toEqual({ grossIrr: 14_300_000, baseIrr: 15_000_000, discountIrr: 2_000_000, chargesIrr: 1_300_000, refundsIrr: 500_000, netIrr: 13_800_000, paidOrders: 2, averageIrr: 7_150_000 });
+    expect(r.orders.byStatus).toMatchObject({ paid: 1, partially_refunded: 1 });
+    expect(r.payments).toMatchObject({ succeeded: 2, succeededIrr: 14_300_000, duplicate: 0 });
+    expect(r.refunds).toMatchObject({ succeeded: 1, amountIrr: 500_000, duplicateIrr: 0, failed: 0 });
+    expect(r.series).toHaveLength(30);
+    expect(r.series.at(-1)).toMatchObject({ grossIrr: 14_300_000, refundsIrr: 500_000 });
+    expect(r.byCourse.map((c: { title: string; netIrr: number }) => [c.title, c.netIrr])).toEqual([[a.title, 8_800_000], [b.title, 5_000_000]]);
+    expect(r.charges).toEqual([{ label: 'مالیات بر ارزش افزوده', orders: 2, amountIrr: 1_300_000 }]);
+    expect(r.discounts).toEqual([expect.objectContaining({ code, uses: 1, discountIrr: 2_000_000 })]);
+    expect(r.companies).toEqual([{ companyId, name, orders: 2, netIrr: 13_800_000 }]);
+    expect(r.canExport).toBe(true);
+    // Course filter and a monthly range.
+    const byCourse = (await http().get('/admin/finance/reports').query({ company: companyId, course: b.id }).set('Cookie', fin).expect(200)).body;
+    expect(byCourse.totals).toMatchObject({ grossIrr: 5_500_000, refundsIrr: 500_000, paidOrders: 1 });
+    expect(byCourse.filters.course).toEqual({ id: b.id, title: b.title });
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran' }).format(new Date());
+    const year = new Date(Date.parse(`${today}T00:00:00Z`) - 200 * 86_400_000).toISOString().slice(0, 10);
+    const long = (await http().get('/admin/finance/reports').query({ company: companyId, from: year, to: today }).set('Cookie', fin).expect(200)).body;
+    expect(long.range.bucket).toBe('month');
+    expect(long.series.reduce((x: number, p: { grossIrr: number }) => x + p.grossIrr, 0)).toBe(14_300_000);
+    await http().get('/admin/finance/reports').query({ from: today, to: year }).set('Cookie', fin).expect(400);
+    await http().get('/admin/finance/reports').query({ from: '2020-01-01', to: today }).set('Cookie', fin).expect(400);
+
+    // CSV: UTF-8 with BOM, Persian header, exact rials, one row per record.
+    const orders = await http().get('/admin/finance/reports/export').query({ kind: 'orders', company: companyId }).set('Cookie', fin).buffer(true).parse((res, cb) => { let d = ''; res.setEncoding('utf8'); res.on('data', (c: string) => (d += c)); res.on('end', () => cb(null, d)); }).expect(200);
+    expect(orders.headers['content-type']).toContain('text/csv');
+    expect(orders.headers['content-disposition']).toMatch(/^attachment; filename="radar-orders-\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.csv"$/);
+    const lines = (orders.body as string).split('\r\n').filter(Boolean);
+    expect(lines[0]!.startsWith('\uFEFFشماره سفارش,')).toBe(true);
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toContain(one.order.number);
+    expect(lines[1]).toContain(',10000000,2000000,800000,8800000,0,پرداخت‌شده');
+    expect(lines[2]).toContain(',5000000,0,500000,5500000,500000,بخشی مسترد شد');
+    const refunds = await http().get('/admin/finance/reports/export').query({ kind: 'refunds', company: companyId }).set('Cookie', fin).buffer(true).parse((res, cb) => { let d = ''; res.setEncoding('utf8'); res.on('data', (c: string) => (d += c)); res.on('end', () => cb(null, d)); }).expect(200);
+    expect((refunds.body as string).split('\r\n').filter(Boolean)).toHaveLength(2);
+    expect(refunds.body).toContain('جبران یک جلسه‌ی برگزارنشده');
+    await http().get('/admin/finance/reports/export').query({ kind: 'payments', company: companyId }).set('Cookie', fin).expect(200);
+    await http().get('/admin/finance/reports/export').query({ kind: 'invoices' }).set('Cookie', fin).expect(400);
+
+    // Who may: no finance at all → 403; finance view without finance.export sees the report but cannot export.
+    const coach = await signIn('09000000011');
+    await http().get('/admin/finance/reports').set('Cookie', coach).expect(403);
+    const profile = await prisma.client.permissionProfile.findUniqueOrThrow({ where: { key: 'financial_admin' } });
+    await prisma.client.permissionProfile.update({ where: { id: profile.id }, data: { permissions: profile.permissions.filter((p) => p !== 'finance.export') } });
+    try {
+      const viewer = await signIn(FINANCE);
+      expect((await http().get('/admin/finance/reports').set('Cookie', viewer).expect(200)).body.canExport).toBe(false);
+      await http().get('/admin/finance/reports/export').query({ kind: 'orders' }).set('Cookie', viewer).expect(403);
+    } finally {
+      await prisma.client.permissionProfile.update({ where: { id: profile.id }, data: { permissions: profile.permissions } });
+    }
+    const exported = await prisma.client.auditLog.findMany({ where: { action: 'finance.exported', actorId: (await prisma.client.user.findUniqueOrThrow({ where: { mobile: FINANCE } })).id }, orderBy: { at: 'desc' }, take: 3 });
+    expect(exported.map((e) => (e.data as { kind: string }).kind).sort()).toEqual(['orders', 'payments', 'refunds']);
   });
 });

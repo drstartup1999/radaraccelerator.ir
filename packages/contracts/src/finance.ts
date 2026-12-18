@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { toAsciiDigits } from './auth.js';
-import { YMD } from './jalali.js';
+import { JALALI_MONTHS, jalaliToYmd, YMD, ymdToJalali } from './jalali.js';
 
 /**
  * Finance & online payments (Global Finance spec; Admin §8). One centralised core used by every workspace.
@@ -605,4 +605,143 @@ export interface AdminPaymentsPage {
   page: number;
   pageSize: number;
   counts: { open: number; duplicate: number };
+}
+
+
+// ─── Financial reports and CSV exports (7.1d, P-59) ───────────────────────────
+
+/** Longest range one report or export covers (two years), so a request never scans the whole history at once. */
+export const FINANCE_REPORT_MAX_DAYS = 731;
+/** Up to this many days the revenue chart has one bar per day; longer ranges get one bar per Jalali month. */
+export const FINANCE_REPORT_DAILY_MAX = 31;
+/** Rows in one CSV file; a larger range is refused with a hint to narrow it. */
+export const FINANCE_EXPORT_MAX_ROWS = 50_000;
+
+/** Whole days between two `YYYY-MM-DD` (inclusive count). */
+export function ymdSpan(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+}
+export function addDaysYmd(ymd: string, days: number): string {
+  return new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+export const FINANCE_REPORT_PRESETS = ['30d', 'month', '90d', 'year'] as const;
+export type FinanceReportPreset = (typeof FINANCE_REPORT_PRESETS)[number];
+export const FINANCE_REPORT_PRESET_LABELS: Record<FinanceReportPreset, string> = {
+  '30d': '۳۰ روز اخیر',
+  month: 'این ماه',
+  '90d': '۹۰ روز اخیر',
+  year: 'امسال',
+};
+/** The from/to of a preset, as Tehran calendar days ending today (month and year are Jalali). */
+export function financeReportPreset(preset: FinanceReportPreset, today: string): { from: string; to: string } {
+  const j = ymdToJalali(today);
+  if (preset === 'month') return { from: jalaliToYmd({ jy: j.jy, jm: j.jm, jd: 1 }), to: today };
+  if (preset === 'year') return { from: jalaliToYmd({ jy: j.jy, jm: 1, jd: 1 }), to: today };
+  return { from: addDaysYmd(today, preset === '30d' ? -29 : -89), to: today };
+}
+
+const reportYmd = z.union([z.string().regex(YMD, 'تاریخ معتبر نیست.'), z.literal('')]).optional().default('');
+const reportBase = z.object({
+  from: reportYmd,
+  to: reportYmd,
+  course: z.union([z.uuid(), z.literal('')]).optional().default(''),
+  company: z.union([z.uuid(), z.literal('')]).optional().default(''),
+});
+const rangeOk = (v: { from: string; to: string }) => !v.from || !v.to || (v.from <= v.to && ymdSpan(v.from, v.to) <= FINANCE_REPORT_MAX_DAYS);
+const rangeMessage = { message: 'بازه‌ی تاریخ معتبر نیست: «از» باید پیش از «تا» باشد و بازه حداکثر دو سال.', path: ['to'] };
+export const financeReportQuerySchema = reportBase.refine(rangeOk, rangeMessage);
+export type FinanceReportQuery = z.output<typeof financeReportQuerySchema>;
+
+export const FINANCE_EXPORT_KINDS = ['orders', 'payments', 'refunds'] as const;
+export type FinanceExportKind = (typeof FINANCE_EXPORT_KINDS)[number];
+export const FINANCE_EXPORT_KIND_LABELS: Record<FinanceExportKind, { title: string; hint: string; file: string }> = {
+  orders: { title: 'سفارش‌ها', hint: 'هر سفارش ثبت‌شده در بازه با شرکت، مبلغ‌ها، تخفیف، مالیات و وضعیت.', file: 'orders' },
+  payments: { title: 'تراکنش‌ها', hint: 'هر تلاش پرداخت با درگاه، کد پیگیری بانک و نتیجه.', file: 'payments' },
+  refunds: { title: 'استردادها', hint: 'هر استرداد با مبلغ، دلیل، ثبت‌کننده و کد پیگیری.', file: 'refunds' },
+};
+export const financeExportQuerySchema = reportBase.extend({ kind: z.enum(FINANCE_EXPORT_KINDS) }).refine(rangeOk, rangeMessage);
+export type FinanceExportQuery = z.output<typeof financeExportQuerySchema>;
+
+/** Label of a chart bucket: day of month for daily bars, Jalali month (with year when the range spans two). */
+export function financeBucketLabel(key: string, bucket: 'day' | 'month', withYear: boolean): string {
+  const fa = (n: number) => n.toLocaleString('fa-IR', { useGrouping: false });
+  if (bucket === 'day') {
+    const j = ymdToJalali(key);
+    return `${fa(j.jd)} ${JALALI_MONTHS[j.jm - 1]}`;
+  }
+  const [jy, jm] = key.split('-').map(Number) as [number, number];
+  return withYear ? `${JALALI_MONTHS[jm - 1]} ${fa(jy % 100).padStart(2, '۰')}` : JALALI_MONTHS[jm - 1]!;
+}
+
+/** Bucket keys of a range: `YYYY-MM-DD` (Gregorian day) or `jy-jm` (Jalali month), in order. */
+export function financeBuckets(from: string, to: string): { bucket: 'day' | 'month'; keys: string[] } {
+  const days = ymdSpan(from, to);
+  if (days <= FINANCE_REPORT_DAILY_MAX) return { bucket: 'day', keys: Array.from({ length: days }, (_, i) => addDaysYmd(from, i)) };
+  const a = ymdToJalali(from);
+  const b = ymdToJalali(to);
+  const keys: string[] = [];
+  for (let y = a.jy, m = a.jm; y < b.jy || (y === b.jy && m <= b.jm); m === 12 ? ((y += 1), (m = 1)) : (m += 1)) keys.push(`${y}-${m}`);
+  return { bucket: 'month', keys };
+}
+/** Which bucket a Tehran day falls in. */
+export function financeBucketOf(ymd: string, bucket: 'day' | 'month'): string {
+  if (bucket === 'day') return ymd;
+  const j = ymdToJalali(ymd);
+  return `${j.jy}-${j.jm}`;
+}
+
+export interface FinanceReportTotals {
+  /** Totals of orders paid in the range (by payment date). */
+  grossIrr: number;
+  baseIrr: number;
+  discountIrr: number;
+  chargesIrr: number;
+  /** Successful refunds in the range of the payments that paid orders (refunds of duplicate payments excluded). */
+  refundsIrr: number;
+  netIrr: number;
+  paidOrders: number;
+  averageIrr: number;
+}
+export interface FinanceReportCourseRow {
+  courseId: string | null;
+  title: string;
+  orders: number;
+  grossIrr: number;
+  discountIrr: number;
+  refundsIrr: number;
+  netIrr: number;
+}
+export interface FinanceReport {
+  range: { from: string; to: string; days: number; bucket: 'day' | 'month'; preset: FinanceReportPreset | null };
+  filters: { course: { id: string; title: string } | null; company: { id: string; name: string } | null };
+  /** Courses that have orders (for the filter). */
+  courses: { id: string; title: string }[];
+  totals: FinanceReportTotals;
+  /** Orders created in the range, by status. */
+  orders: { total: number; byStatus: Record<OrderStatus, number> };
+  /** Payment attempts created in the range. */
+  payments: { succeeded: number; succeededIrr: number; failed: number; open: number; duplicate: number; duplicateIrr: number };
+  /** All refunds created in the range (duplicate-payment refunds shown apart). */
+  refunds: { succeeded: number; amountIrr: number; duplicateIrr: number; failed: number };
+  series: { key: string; label: string; grossIrr: number; refundsIrr: number }[];
+  byCourse: FinanceReportCourseRow[];
+  /** Tax and additional charges collected, by their label at order time. */
+  charges: { label: string; orders: number; amountIrr: number }[];
+  discounts: { codeId: string | null; code: string; uses: number; discountIrr: number }[];
+  /** Companies with the highest net amount in the range (top 10). */
+  companies: { companyId: string; name: string; orders: number; netIrr: number }[];
+  canExport: boolean;
+}
+
+/** One CSV cell: quoted, and a leading = + - @ (or tab/CR) neutralised so a spreadsheet never runs it as a formula. */
+export function csvCell(v: string | number | null | undefined): string {
+  if (v === null || v === undefined) return '';
+  let s = String(v);
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\r\n']/.test(s) || s !== s.trim() ? `"${s.replace(/"/g, '""')}"` : s;
+}
+/** A CSV file Excel opens as UTF-8 (BOM) with Persian headers; lines end in CRLF. */
+export function toCsv(header: string[], rows: (string | number | null | undefined)[][]): string {
+  return '\uFEFF' + [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

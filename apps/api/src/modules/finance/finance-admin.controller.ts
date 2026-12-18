@@ -1,5 +1,8 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, Res } from '@nestjs/common';
 import {
+  financeExportQuerySchema,
+  financeReportQuerySchema,
+  type FinanceReport,
   adminOrderQuerySchema,
   adminPaymentQuerySchema,
   refundSchema,
@@ -16,12 +19,14 @@ import {
   type FinancePricingView,
   type FinanceSettingsView,
 } from '@radar/contracts';
+import type { Response } from 'express';
 import type { z } from 'zod';
 import { clientIp, CurrentUser, type RadarRequest, type SessionUser } from '../../core/http.js';
 import { AccessService } from '../access/access.service.js';
 import { RequireCapability } from '../access/capability.guard.js';
 import { FinanceAdminService, type Actor } from './finance-admin.service.js';
 import { OrdersAdminService } from './orders-admin.service.js';
+import { FinanceReportsService } from './reports.service.js';
 
 const actor = (user: SessionUser, req: RadarRequest): Actor => ({ id: user.id, ip: clientIp(req) });
 
@@ -35,6 +40,7 @@ export class FinanceAdminController {
   constructor(
     private readonly finance: FinanceAdminService,
     private readonly orders: OrdersAdminService,
+    private readonly reports: FinanceReportsService,
     private readonly access: AccessService,
   ) {}
 
@@ -127,5 +133,24 @@ export class FinanceAdminController {
   @Get('payments')
   payments(@Query({ schema: adminPaymentQuerySchema }) query: z.output<typeof adminPaymentQuerySchema>): Promise<AdminPaymentsPage> {
     return this.orders.payments(query);
+  }
+
+  // ─── Reports and exports (7.1d, P-59) ─────────────────────────────────────
+
+  @Get('reports')
+  async report(@CurrentUser() user: SessionUser, @Query({ schema: financeReportQuerySchema }) query: z.output<typeof financeReportQuerySchema>): Promise<FinanceReport> {
+    return this.reports.report(query, await this.access.can(user.id, 'finance.export'));
+  }
+
+  /** A CSV file (UTF-8 with BOM, opens in Excel) of orders, payments or refunds; needs the sensitive finance.export. */
+  @Get('reports/export')
+  async export(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Res({ passthrough: true }) res: Response, @Query({ schema: financeExportQuerySchema }) query: z.output<typeof financeExportQuerySchema>): Promise<string> {
+    await this.access.require(user.id, 'finance.export');
+    const file = await this.reports.exportCsv(actor(user, req), query);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return file.body;
   }
 }

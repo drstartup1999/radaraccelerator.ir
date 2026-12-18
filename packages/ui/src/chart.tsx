@@ -99,6 +99,9 @@ export function BarChart({ labels, series, title, unit, className }: { labels: s
   const plotH = H - PAD.top - PAD.bottom;
   const band = plotW / labels.length;
   const barW = Math.max(6, Math.min(24, (band * 0.6) / series.length));
+  // Thin the category labels when they would collide (every label stays in the tooltip and the table view).
+  const longest = Math.max(...labels.map((l) => l.length));
+  const tick = Math.max(1, Math.ceil((longest * 7 + 12) / band));
   // x for category i measured from the RIGHT edge (RTL)
   const cx = (i: number) => W - PAD.start - band * (i + 0.5);
   const y = (v: number) => PAD.top + plotH - (v / max) * plotH;
@@ -135,7 +138,7 @@ export function BarChart({ labels, series, title, unit, className }: { labels: s
                     />
                   );
                 })}
-                <text x={cx(i)} y={H - 8} fontSize="12" fill="var(--color-muted)" textAnchor="middle">{l}</text>
+                {i % tick === 0 ? <text x={cx(i)} y={H - 8} fontSize="12" fill="var(--color-muted)" textAnchor="middle">{l}</text> : null}
               </g>
             );
           })}
