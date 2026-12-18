@@ -23,3 +23,6 @@ export const newEventHref = (kind: CalendarKind, day?: string) => `${CALENDAR_HO
 /** Where a task shown in the calendar opens. */
 export const taskHref = (kind: CalendarKind, t: { id: string; company: { id: string } }) =>
   kind === 'coach' ? `/coach/monitoring/${t.company.id}/tasks/${t.id}` : kind === 'company' ? `/workspace/tasks/${t.id}` : `/admin/companies/${t.company.id}`;
+/** Meeting records (6.4d, P-52): writing happens on the meeting; the list lives beside the calendar. */
+export const recordEditHref = (kind: CalendarKind, id: string) => `${eventHref(kind, id)}/record`;
+export const RECORDS_HOME = { coach: '/coach/meetings/records', company: '/workspace/communication/records' } as const;

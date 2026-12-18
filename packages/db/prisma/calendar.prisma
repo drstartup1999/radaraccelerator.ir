@@ -50,6 +50,7 @@ model CalendarEvent {
   type         EventType          @relation(fields: [typeId], references: [id], onDelete: Restrict)
   participants EventParticipant[]
   changes      EventChange[]
+  record       MeetingRecord?
 
   @@index([startsAt, endsAt])
   @@index([programId, startsAt])
@@ -88,4 +89,49 @@ model EventChange {
 
   @@index([eventId, createdAt])
   @@map("event_changes")
+}
+
+/// Minutes of one held company meeting (6.4d, P-52; Coach §3.5 C). Written by the coaching team; the company sees it once
+/// shared, without the internal notes. Every save is in the audit log with before and after.
+model MeetingRecord {
+  id            String    @id @default(uuid()) @db.Uuid
+  eventId       String    @unique @db.Uuid
+  summary       String
+  decisions     String    @default("")
+  internalNotes String    @default("")
+  sharedAt      DateTime?
+  authorId      String    @db.Uuid
+  updatedById   String    @db.Uuid
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  event   CalendarEvent   @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  actions MeetingAction[]
+
+  @@map("meeting_records")
+}
+
+/// An agreed action item. Never deleted: an action removed after sharing is kept as cancelled.
+model MeetingAction {
+  id          String    @id @default(uuid()) @db.Uuid
+  recordId    String    @db.Uuid
+  title       String
+  /// company | team
+  owner       String
+  ownerUserId String?   @db.Uuid
+  dueOn       String?
+  /// open | done | cancelled
+  status      String    @default("open")
+  doneById    String?   @db.Uuid
+  doneAt      DateTime?
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  record MeetingRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  @@index([recordId])
+  @@index([status, dueOn])
+  @@map("meeting_actions")
 }

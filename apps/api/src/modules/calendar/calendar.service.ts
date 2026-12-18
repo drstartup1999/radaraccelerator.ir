@@ -129,7 +129,7 @@ export class CalendarService implements OnModuleInit {
 
   // ─── Visibility ────────────────────────────────────────────────────────────
 
-  private visible(scope: CalendarScope): Prisma.CalendarEventWhereInput {
+  visible(scope: CalendarScope): Prisma.CalendarEventWhereInput {
     const involved: Prisma.CalendarEventWhereInput[] = [{ organizerId: scope.userId }, { responsibleId: scope.userId }, { participants: { some: { userId: scope.userId } } }];
     switch (scope.kind) {
       case 'admin':
@@ -256,7 +256,7 @@ export class CalendarService implements OnModuleInit {
       .sort((a, b) => a.name.localeCompare(b.name, 'fa'));
   }
 
-  private async names(input: { programIds?: (string | null)[]; companyIds?: (string | null)[]; userIds?: (string | null)[] }) {
+  async names(input: { programIds?: (string | null)[]; companyIds?: (string | null)[]; userIds?: (string | null)[] }) {
     const ids = (xs?: (string | null)[]) => uniq((xs ?? []).filter((x): x is string => !!x));
     const [programs, companies, users] = await Promise.all([this.programs.titles(ids(input.programIds)), this.companies.names(ids(input.companyIds)), this.users.basics(ids(input.userIds))]);
     return { programs, companies, users: new Map([...users].map(([id, u]) => [id, u.fullName])) };
