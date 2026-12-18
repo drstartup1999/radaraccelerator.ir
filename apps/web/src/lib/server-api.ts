@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, CompanyProfileView, TeamView, ApplicationPage } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CompanyProfileView, TeamView, ApplicationPage } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -308,4 +308,16 @@ export function getCoachAdmission(query: { filter?: string; mine?: string; progr
 
 export function getCoachEvaluation(id: string): Promise<EvaluationDetail> {
   return apiGet<EvaluationDetail>(`/coach/admission/evaluations/${encodeURIComponent(id)}`);
+}
+
+export function getMentorDashboard(): Promise<MentorDashboard> {
+  return apiGet<MentorDashboard>('/mentor/dashboard');
+}
+
+export function getMentorEvaluations(query: { filter?: string; program?: string; q?: string }): Promise<MentorEvaluationsPage> {
+  return apiGet<MentorEvaluationsPage>(`/mentor/evaluations${qs(query)}`);
+}
+
+export function getMentorEvaluation(id: string): Promise<EvaluationDetail> {
+  return apiGet<EvaluationDetail>(`/mentor/evaluations/${encodeURIComponent(id)}`);
 }

@@ -1170,12 +1170,12 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
 
     const company = (await http().get(`/coach/companies/${done.company.id}`).set('Cookie', coach).expect(200)).body;
     const stages: Stage[] = company.admission.stages;
-    expect(stages.map((s) => s.state)).toEqual(['done', 'done', 'current', 'upcoming']);
+    expect(stages.map((s) => s.state)).toEqual(['done', 'done', 'current', 'upcoming', 'upcoming', 'upcoming']);
     expect(stages[1]!.evaluation).toMatchObject({ score: 4.2, passed: true });
     expect(company.activity[0].label).toContain('ارزیابی');
     // The company sees where it is, never a score or a cut-off.
     const page = (await http().get('/workspace/company/application').set('Cookie', cookie).expect(200)).body;
-    expect(page.current.stages.map((s: { state: string }) => s.state)).toEqual(['done', 'done', 'current', 'upcoming']);
+    expect(page.current.stages.map((s: { state: string }) => s.state)).toEqual(['done', 'done', 'current', 'upcoming', 'upcoming', 'upcoming']);
     const leaked = JSON.stringify(page) + JSON.stringify((await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body);
     expect(leaked).not.toMatch(/score|passed|تیم باتجربه/);
     const audit = await prisma.client.auditLog.findFirst({ where: { entityId: applicationId, action: 'evaluation.submitted' } });
@@ -1194,7 +1194,7 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
     expect(held.rows.find((r: { applicationId: string }) => r.applicationId === applicationId).current.state).toBe('held');
     await http().post(`/coach/admission/applications/${applicationId}/evaluations`).set('Cookie', coach).send({ stage: 'initial_interview' }).expect(400);
     const page = (await http().get('/workspace/company/application').set('Cookie', cookie).expect(200)).body;
-    expect(page.current.stages.map((s: { state: string }) => s.state)).toEqual(['done', 'current', 'upcoming', 'upcoming']);
+    expect(page.current.stages.map((s: { state: string }) => s.state)).toEqual(['done', 'current', 'upcoming', 'upcoming', 'upcoming', 'upcoming']);
   });
 
   it('a draft evaluation can be discarded and is private to its author (P-38)', async () => {
@@ -1206,6 +1206,91 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
     expect(mine.myDrafts.some((d: { id: string }) => d.id === id)).toBe(true);
     await http().post(`/coach/admission/evaluations/${id}/discard`).set('Cookie', coach).send({ expectedUpdatedAt: ev.updatedAt }).expect(201);
     await http().get(`/coach/admission/evaluations/${id}`).set('Cookie', coach).expect(404);
+  });
+
+  /** Starts, fills and submits one evaluation through a workspace's routes. */
+  async function evaluate(cookie: string, base: string, applicationId: string, stage: string, answers: Record<string, unknown>, comment: string) {
+    const start = base === '/coach/admission' ? `${base}/applications/${applicationId}/evaluations` : `${base}/applications/${applicationId}`;
+    const evPath = base === '/coach/admission' ? `${base}/evaluations` : base;
+    const { id } = (await http().post(start).set('Cookie', cookie).send({ stage }).expect(201)).body;
+    const ev = (await http().get(`${evPath}/${id}`).set('Cookie', cookie).expect(200)).body;
+    const saved = (await http().put(`${evPath}/${id}`).set('Cookie', cookie).send({ answers, comment, expectedUpdatedAt: ev.updatedAt }).expect(200)).body;
+    return { id: id as string, done: (await http().post(`${evPath}/${id}/submit`).set('Cookie', cookie).send({ expectedUpdatedAt: saved.updatedAt }).expect(201)).body };
+  }
+  async function pastCoaches(applicationId: string) {
+    const coach = await signIn('09000000011');
+    await evaluate(coach, '/coach/admission', applicationId, 'cv_review', { cvexp: 4, cvexport: 4, cvdocs: 4 }, 'رزومه‌ی تیم کامل است.');
+    await evaluate(coach, '/coach/admission', applicationId, 'initial_interview', { ivteam: 4, ivplan: 4 }, 'مصاحبه‌ی خوبی بود.');
+    return coach;
+  }
+
+  it('mentors and evaluators see only the stages of their role, in order (P-39)', async () => {
+    const mentor = await signIn('09000000012');
+    const evaluator = await signIn('09000000013');
+    const coachMentor = await signIn('09000000031'); // mentor of the main program only
+    const { cookie, applicationId } = await appliedCompany();
+    const has = (page: { rows: { applicationId: string }[] }) => page.rows.some((r) => r.applicationId === applicationId);
+    // Before its stage comes, the application is not theirs.
+    expect(has((await http().get('/mentor/evaluations').set('Cookie', evaluator).expect(200)).body)).toBe(false);
+    await http().post(`/mentor/evaluations/applications/${applicationId}`).set('Cookie', evaluator).send({ stage: 'language' }).expect(404);
+    const coach = await pastCoaches(applicationId);
+
+    // Language is the evaluator's; the mentor still does not see it.
+    const evQueue = (await http().get('/mentor/evaluations').set('Cookie', evaluator).expect(200)).body;
+    expect(evQueue.rows.find((r: { applicationId: string }) => r.applicationId === applicationId)).toMatchObject({ status: 'new', role: 'evaluator', stage: { kind: 'language' }, formMissing: false });
+    expect(has((await http().get('/mentor/evaluations').set('Cookie', mentor).expect(200)).body)).toBe(false);
+    await http().post(`/mentor/evaluations/applications/${applicationId}`).set('Cookie', mentor).send({ stage: 'language' }).expect(404);
+    await http().get('/mentor/evaluations').set('Cookie', cookie).expect(403);
+    await http().get('/mentor/evaluations').set('Cookie', coach).expect(403);
+    const lang = await evaluate(evaluator, '/mentor/evaluations', applicationId, 'language', { lgspeak: 5, lgwrite: 2 }, 'مکالمه‌ی روان، مکاتبه ضعیف.');
+    expect(lang.done).toMatchObject({ status: 'submitted', score: 4, passScore: 3, passed: true, editable: false });
+    expect(lang.done.earlier.map((e: { stage: string }) => e.stage)).toEqual(['cv_review', 'initial_interview']);
+    const evDone = (await http().get('/mentor/evaluations').query({ filter: 'done' }).set('Cookie', evaluator).expect(200)).body;
+    expect(evDone.rows.find((r: { applicationId: string }) => r.applicationId === applicationId)).toMatchObject({ status: 'submitted', score: 4, passed: true });
+
+    // Business knowledge is the mentor's, in the program they staff.
+    const mQueue = (await http().get('/mentor/evaluations').set('Cookie', mentor).expect(200)).body;
+    expect(mQueue.rows.find((r: { applicationId: string }) => r.applicationId === applicationId)).toMatchObject({ status: 'new', role: 'mentor', stage: { kind: 'business_knowledge' } });
+    expect(has((await http().get('/mentor/evaluations').set('Cookie', coachMentor).expect(200)).body)).toBe(false);
+    await http().post(`/mentor/evaluations/applications/${applicationId}`).set('Cookie', coachMentor).send({ stage: 'business_knowledge' }).expect(404);
+    const { id } = (await http().post(`/mentor/evaluations/applications/${applicationId}`).set('Cookie', mentor).send({ stage: 'business_knowledge' }).expect(201)).body;
+    // Someone else's evaluation does not open here, not even the evaluator's own submitted one for the mentor.
+    await http().get(`/mentor/evaluations/${lang.id}`).set('Cookie', mentor).expect(404);
+    await http().get(`/mentor/evaluations/${id}`).set('Cookie', evaluator).expect(404);
+    const dash = (await http().get('/mentor/dashboard').set('Cookie', mentor).expect(200)).body;
+    expect(dash.pending.find((r: { applicationId: string }) => r.applicationId === applicationId)).toMatchObject({ status: 'draft', evaluationId: id });
+    expect(dash.programs.some((p: { roles: string[] }) => p.roles.includes('mentor'))).toBe(true);
+    const ev = (await http().get(`/mentor/evaluations/${id}`).set('Cookie', mentor).expect(200)).body;
+    const saved = (await http().put(`/mentor/evaluations/${id}`).set('Cookie', mentor).send({ answers: { bkmarket: 4, bkmodel: 3, bkrules: 5 }, comment: 'بازار هدف را خوب می‌شناسند.', expectedUpdatedAt: ev.updatedAt }).expect(200)).body;
+    const done = (await http().post(`/mentor/evaluations/${id}/submit`).set('Cookie', mentor).send({ expectedUpdatedAt: saved.updatedAt }).expect(201)).body;
+    expect(done).toMatchObject({ status: 'submitted', score: 3.8, passed: true });
+
+    // Coaches see the results read-only (§3.3 C); the company sees only where it is.
+    const company = (await http().get(`/coach/companies/${done.company.id}`).set('Cookie', coach).expect(200)).body;
+    const stages: Stage[] = company.admission.stages;
+    expect(stages.map((s) => s.state)).toEqual(['done', 'done', 'done', 'done', 'done', 'current']);
+    expect(stages[3]!.evaluation).toMatchObject({ score: 4, passed: true });
+    expect(stages[4]!.evaluation).toMatchObject({ score: 3.8, passed: true });
+    const page = JSON.stringify((await http().get('/workspace/company/application').set('Cookie', cookie).expect(200)).body);
+    expect(page).not.toMatch(/score|passed|بازار هدف را خوب/);
+  });
+
+  it('application files open only for the evaluator of the stage (P-39)', async () => {
+    const mentor = await signIn('09000000012');
+    const evaluator = await signIn('09000000013');
+    const { applicationId } = await appliedCompany();
+    await pastCoaches(applicationId);
+    const ghost = '00000000-0000-4000-8000-0000000000ff';
+    await http().get(`/mentor/evaluations/applications/${applicationId}/files/${ghost}`).set('Cookie', evaluator).expect(404);
+    await http().get(`/mentor/evaluations/applications/${applicationId}/files/${ghost}`).set('Cookie', mentor).expect(404);
+    const { id } = (await http().post(`/mentor/evaluations/applications/${applicationId}`).set('Cookie', evaluator).send({ stage: 'language' }).expect(201)).body;
+    const ev = (await http().get(`/mentor/evaluations/${id}`).set('Cookie', evaluator).expect(200)).body;
+    expect(ev.application.answers.whyjoin).toBeTruthy();
+    // A draft can be discarded; then the stage is free again.
+    await http().post(`/mentor/evaluations/${id}/discard`).set('Cookie', evaluator).send({ expectedUpdatedAt: ev.updatedAt }).expect(201);
+    await http().get(`/mentor/evaluations/${id}`).set('Cookie', evaluator).expect(404);
+    const row = (await http().get('/mentor/evaluations').set('Cookie', evaluator).expect(200)).body.rows.find((r: { applicationId: string }) => r.applicationId === applicationId);
+    expect(row).toMatchObject({ status: 'new', evaluationId: null });
   });
 
   it('follow-up requests reach the company, which answers once; coaches close them (§3.3 B.3)', async () => {

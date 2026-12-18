@@ -10,7 +10,20 @@ import { AnswerList } from '@/components/company/application';
 import { FormRenderer } from '@/components/forms/form-renderer';
 import { api, type ClientApiError } from '@/lib/client-api';
 import { formatJalaliDate, toPersianDigits } from '@/lib/format';
-import { coachCompanyHref, coachEvaluationHref, coachFileBase, scoreText } from './bits';
+import { scoreText } from '@/components/coach/bits';
+
+/** Where one workspace keeps its evaluation routes (coach: §3.3 B, mentor/evaluator: §3.4, P-39). */
+export interface EvaluationRoutes {
+  /** API base of the evaluation itself: `${api}/${id}`, `/submit`, `/discard`. */
+  api: string;
+  back: { href: string; label: string };
+  /** Where to go after the draft is discarded. */
+  afterDiscard: string;
+  /** Base of links to earlier stages' evaluations (`${earlierBase}/${id}`), where the workspace may open them. */
+  earlierBase?: string;
+  /** Download base for the application's files. */
+  fileBase: string;
+}
 
 const AUTOSAVE_MS = 1200;
 const day = (iso: string) => formatJalaliDate(new Date(iso), { day: 'numeric', month: 'long', year: 'numeric' });
@@ -18,7 +31,7 @@ const n = (v: number) => toPersianDigits(String(v));
 type SaveState = { kind: 'idle' } | { kind: 'dirty' } | { kind: 'saving' } | { kind: 'saved'; at: Date } | { kind: 'error'; message: string } | { kind: 'stale' };
 
 /** The evaluator's editor for one admission stage (Coach spec §3.3 B, P-38): criteria, comment, live score, submit. */
-export function EvaluationEditor({ d }: { d: EvaluationDetail }) {
+export function EvaluationEditor({ d, routes }: { d: EvaluationDetail; routes: EvaluationRoutes }) {
   const router = useRouter();
   const form = d.form.definition;
   const editable = d.editable;
@@ -54,7 +67,7 @@ export function EvaluationEditor({ d }: { d: EvaluationDetail }) {
     setSave({ kind: 'saving' });
     const run = (async () => {
       try {
-        const res = await api<{ updatedAt: string }>(`/coach/admission/evaluations/${d.id}`, { method: 'PUT', body: { ...latest.current, expectedUpdatedAt: version.current } });
+        const res = await api<{ updatedAt: string }>(`${routes.api}/${d.id}`, { method: 'PUT', body: { ...latest.current, expectedUpdatedAt: version.current } });
         version.current = res.updatedAt;
         setSave(pending.current ? { kind: 'dirty' } : { kind: 'saved', at: new Date() });
         return true;
@@ -120,7 +133,7 @@ export function EvaluationEditor({ d }: { d: EvaluationDetail }) {
       return;
     }
     try {
-      await api(`/coach/admission/evaluations/${d.id}/submit`, { method: 'POST', body: { expectedUpdatedAt: version.current } });
+      await api(`${routes.api}/${d.id}/submit`, { method: 'POST', body: { expectedUpdatedAt: version.current } });
       router.refresh();
       setDialog(null);
       setBusy(false);
@@ -138,8 +151,8 @@ export function EvaluationEditor({ d }: { d: EvaluationDetail }) {
       if (timer.current) clearTimeout(timer.current);
       pending.current = false;
       await inflight.current;
-      await api(`/coach/admission/evaluations/${d.id}/discard`, { method: 'POST', body: { expectedUpdatedAt: version.current } });
-      router.push(coachCompanyHref(d.company.id));
+      await api(`${routes.api}/${d.id}/discard`, { method: 'POST', body: { expectedUpdatedAt: version.current } });
+      router.push(routes.afterDiscard);
     } catch (e) {
       setBusy(false);
       setDialog(null);
@@ -150,9 +163,9 @@ export function EvaluationEditor({ d }: { d: EvaluationDetail }) {
   const submitted = d.status === 'submitted';
   return (
     <div className="space-y-6">
-      <Link href={coachCompanyHref(d.company.id)} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-link hover:underline">
+      <Link href={routes.back.href} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-link hover:underline">
         <ChevronRight className="size-4" aria-hidden />
-        {d.company.name}
+        {routes.back.label}
       </Link>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -246,7 +259,11 @@ export function EvaluationEditor({ d }: { d: EvaluationDetail }) {
                 {d.earlier.map((e) => (
                   <li key={e.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
                     <div className="min-w-0">
-                      <Link href={coachEvaluationHref(e.id)} className="font-medium text-text-strong hover:underline">{STAGE_NAME[e.stage]}</Link>
+                      {routes.earlierBase ? (
+                        <Link href={`${routes.earlierBase}/${e.id}`} className="font-medium text-text-strong hover:underline">{STAGE_NAME[e.stage]}</Link>
+                      ) : (
+                        <span className="font-medium text-text-strong">{STAGE_NAME[e.stage]}</span>
+                      )}
                       <div className="text-[13px] text-muted">{[e.evaluator?.fullName, e.submittedAt ? day(e.submittedAt) : null].filter(Boolean).join(' · ')}</div>
                     </div>
                     <span className="shrink-0 font-semibold tabular text-text-strong">{e.score === null ? 'بدون امتیاز' : scoreText(e.score, e.scale)}</span>
@@ -257,7 +274,7 @@ export function EvaluationEditor({ d }: { d: EvaluationDetail }) {
           ) : null}
 
           {d.application.form ? (
-            <AnswerList form={d.application.form.definition} answers={d.application.answers} files={d.application.files} fileBase={coachFileBase(d.company.id)} title="درخواست متقاضی" note={`نسخه‌ی ${n(d.application.form.version)} فرم «${d.application.form.name}»`} />
+            <AnswerList form={d.application.form.definition} answers={d.application.answers} files={d.application.files} fileBase={routes.fileBase} title="درخواست متقاضی" note={`نسخه‌ی ${n(d.application.form.version)} فرم «${d.application.form.name}»`} />
           ) : null}
         </div>
       </div>

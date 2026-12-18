@@ -286,6 +286,23 @@ export class EvaluationsService {
   }
 
   /** The viewer's own unsubmitted evaluations in these programs. */
+  /** Every evaluation one staff member started in these programs (draft or submitted), newest first, with its application id. */
+  async ofEvaluator(evaluatorId: string, programIds: string[]): Promise<(EvaluationSummary & { applicationId: string })[]> {
+    if (!programIds.length) return [];
+    const rows = await this.prisma.client.evaluation.findMany({ where: { evaluatorId, programId: { in: programIds } }, orderBy: { updatedAt: 'desc' }, take: 200 });
+    const [names, scales] = await Promise.all([this.users.basics([evaluatorId]), this.scales(rows.map((r) => r.formVersionId))]);
+    return rows.map((r) => ({ ...this.summary(r, evaluatorId, names, scales), applicationId: r.applicationId }));
+  }
+
+  /** A file attached to the submitted application, for staff who may read it (the caller checks who). */
+  async openApplicationFile(app: ApplicationRow, fileId: string) {
+    const form = await this.forms.version(app.formVersionId);
+    const definition = form ? applicantForm(form.definition) : null;
+    const ids = definition ? answerFileIds(definition, (app.answers ?? {}) as Answers) : [];
+    if (!ids.includes(fileId)) throw new NotFoundException('فایل پیدا نشد.');
+    return this.files.open({ type: 'company', id: app.companyId }, fileId);
+  }
+
   drafts(evaluatorId: string, programIds: string[]): Promise<EvaluationRow[]> {
     if (!programIds.length) return Promise.resolve([]);
     return this.prisma.client.evaluation.findMany({ where: { evaluatorId, status: 'draft', programId: { in: programIds } }, orderBy: { updatedAt: 'desc' }, take: 20 });
