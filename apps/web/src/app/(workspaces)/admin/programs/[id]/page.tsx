@@ -1,6 +1,6 @@
 import { PROGRAM_STAFF_LABELS, PROGRAM_STAFF_ROLES, PROGRAM_STEP_LABELS, PUBLIC_PROGRAM_STATUSES, type AdminProgramDetail, type ProgramStep } from '@radar/contracts';
 import { Alert, Avatar, buttonVariants, Card, cn } from '@radar/ui';
-import { CalendarDays, CalendarRange, Check, CircleAlert, ExternalLink, Settings2, Users, Wallet } from 'lucide-react';
+import { CalendarDays, CalendarRange, Check, ChevronLeft, CircleAlert, ClipboardCheck, ExternalLink, Settings2, Users, Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -10,7 +10,8 @@ import { StatusPanel } from '@/components/admin/programs/status-panel';
 import { BackLink } from '@/components/admin/users/bits';
 import { requireModule } from '@/components/workspace/workspace-route';
 import { formatNumber, toPersianDigits } from '@/lib/format';
-import { getAdminProgram } from '@/lib/server-api';
+import { getAdminProgram, getProgramApplicants } from '@/lib/server-api';
+import { applicantsHref } from '@/components/admin/admission/bits';
 
 export const metadata: Metadata = { title: 'برنامه' };
 
@@ -34,6 +35,7 @@ export default async function AdminProgramPage({ params, searchParams }: { param
   const [{ id }, { published }] = await Promise.all([params, searchParams]);
   const p = await getAdminProgram(id);
   if (!p) notFound();
+  const applicants = p.status === 'draft' ? null : await getProgramApplicants(id, { filter: 'action' }).catch(() => null);
   const canManage = me.adminPermissions.includes('programs.manage');
   const editable = canManage && p.status !== 'archived';
   const isPublic = PUBLIC_PROGRAM_STATUSES.includes(p.status);
@@ -147,6 +149,22 @@ export default async function AdminProgramPage({ params, searchParams }: { param
 
         <div className="space-y-6">
           <StatusPanel program={p} canManage={canManage} />
+          {applicants ? (
+            <Card className="p-5 md:p-6">
+              <h2 className="flex items-center gap-2 text-lg font-semibold"><ClipboardCheck className="size-5 text-muted" aria-hidden /> متقاضیان و پذیرش</h2>
+              <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+                {([['نیاز به اقدام', applicants.counts.action], ['در جریان', applicants.counts.in_progress], ['اعلام‌شده', applicants.counts.announced]] as const).map(([label, v]) => (
+                  <div key={label} className="rounded-control bg-surface-2 px-2 py-2.5">
+                    <dd className={`text-xl font-bold tabular ${label === 'نیاز به اقدام' && v ? 'text-warning' : 'text-text-strong'}`}>{formatNumber(v)}</dd>
+                    <dt className="text-[12.5px] text-muted">{label}</dt>
+                  </div>
+                ))}
+              </dl>
+              <Link href={applicantsHref(p.id)} className={cn(buttonVariants({ variant: applicants.counts.action ? 'primary' : 'secondary' }), 'mt-4 w-full')}>
+                دیدن متقاضیان <ChevronLeft className="size-4" aria-hidden />
+              </Link>
+            </Card>
+          ) : null}
           {p.status === 'draft' ? (
             <Card className="p-5 md:p-6">
               <h2 className="text-lg font-semibold">آمادگی برای انتشار</h2>

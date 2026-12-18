@@ -1365,6 +1365,119 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
     expect(JSON.stringify(page)).not.toMatch(/score|outcome|conditional|بازار هدف هنوز/);
   });
 
+  describe('admission decisions (P-41)', () => {
+    const base = `/admin/programs/${OPEN_PROGRAM}/applicants`;
+    const msg = 'با سپاس از شرکت شما؛ نتیجه‌ی پذیرش [آزمایشی] اعلام می‌شود.';
+
+    it('a held applicant continues or is rejected by the admin; rejection reaches the company', async () => {
+      const admin = await signIn('09000000021');
+      const coach = await signIn('09000000011');
+      const one = await appliedCompany();
+      const two = await appliedCompany();
+      for (const a of [one, two]) await evaluate(coach, '/coach/admission', a.applicationId, 'cv_review', { cvexp: 2, cvexport: 2, cvdocs: 2 }, 'رزومه هنوز کامل نیست.');
+      const list = (await http().get(base).query({ filter: 'action' }).set('Cookie', admin).expect(200)).body;
+      expect(list.rows.find((r: { applicationId: string }) => r.applicationId === one.applicationId)).toMatchObject({ standing: 'held', stage: { kind: 'cv_review' } });
+      const detail = (await http().get(`${base}/${one.applicationId}`).set('Cookie', admin).expect(200)).body;
+      expect(detail).toMatchObject({ next: 'held', held: { stage: 'cv_review', score: 2, passScore: 3 }, canManage: true });
+      // Only programs.manage decides; a reject needs a message to the company.
+      await http().post(`${base}/${one.applicationId}/held`).set('Cookie', coach).send({ action: 'advance', note: 'ادامه بدهد.' }).expect(403);
+      await http().post(`${base}/${one.applicationId}/held`).set('Cookie', admin).send({ action: 'reject', note: 'زیر حد نصاب.' }).expect(400);
+
+      const advanced = (await http().post(`${base}/${one.applicationId}/held`).set('Cookie', admin).send({ action: 'advance', note: 'سابقه‌ی صادرات غیرمستقیم دارد؛ ادامه بدهد.' }).expect(200)).body;
+      expect(advanced.standing).toBe('in_progress');
+      expect(advanced.stages.map((s: Stage) => s.state).slice(0, 3)).toEqual(['done', 'done', 'current']);
+      expect(advanced.heldDecisions[0]).toMatchObject({ stage: 'cv_review', action: 'advance' });
+      await http().post(`${base}/${one.applicationId}/held`).set('Cookie', admin).send({ action: 'reject', note: 'دوباره.', message: msg }).expect(400);
+      // The coach can now run the next stage.
+      await evaluate(coach, '/coach/admission', one.applicationId, 'initial_interview', { ivteam: 4, ivplan: 4 }, 'مصاحبه‌ی خوبی بود.');
+
+      const rejected = (await http().post(`${base}/${two.applicationId}/held`).set('Cookie', admin).send({ action: 'reject', note: 'مدارک ناقص و بدون سابقه.', message: msg }).expect(200)).body;
+      expect(rejected).toMatchObject({ standing: 'announced', decision: { outcome: 'rejected', basis: 'held_stage', stage: { kind: 'cv_review' } } });
+      const dash = (await http().get('/workspace/company/dashboard').set('Cookie', two.cookie).expect(200)).body;
+      expect(dash.position).toBe('registered');
+      expect(dash.decision).toMatchObject({ outcome: 'rejected', message: msg, conditions: [] });
+      const page = (await http().get('/workspace/company/application').set('Cookie', two.cookie).expect(200)).body;
+      expect(page.current.decision).toMatchObject({ outcome: 'rejected' });
+      expect(page.current.history[0].label).toBe('نتیجه‌ی پذیرش اعلام شد: پذیرفته نشد');
+      expect(JSON.stringify(page)).not.toMatch(/مدارک ناقص|held_stage|"score"/);
+      const enrollment = await prisma.client.enrollment.findFirst({ where: { companyId: dash.company.id, programId: OPEN_PROGRAM } });
+      expect(enrollment).toMatchObject({ level: 'applicant', subStatus: 'rejected' });
+    });
+
+    it('the council outcome is announced as computed; acceptance makes the company a participant', async () => {
+      const admin = await signIn('09000000021');
+      const { cookie, applicationId } = await atCouncil();
+      await councilEvaluate(await signIn('09000000014'), applicationId, { ccteam: 5, ccproduct: 5, ccmarket: 4, ccfit: 4 }, 'تیم و محصول آماده‌ی ورود به بازار است.');
+      await http().post(`${base}/${applicationId}/announce`).set('Cookie', admin).send({ message: msg }).expect(400);
+      const waiting = (await http().get(`${base}/${applicationId}`).set('Cookie', admin).expect(200)).body;
+      expect(waiting).toMatchObject({ standing: 'council', next: 'close_council', council: { submitted: 1, result: null } });
+      await councilEvaluate(await signIn('09000000015'), applicationId, { ccteam: 4, ccproduct: 5, ccmarket: 4, ccfit: 5 }, 'هر دو آماده‌اند.');
+      const ready = (await http().get(`${base}/${applicationId}`).set('Cookie', admin).expect(200)).body;
+      expect(ready).toMatchObject({ standing: 'ready', next: 'announce', pendingOutcome: 'accepted' });
+      expect(ready.council.comments).toHaveLength(2);
+      // The outcome is the council's: the admin cannot change it.
+      await http().post(`${base}/${applicationId}/announce`).set('Cookie', admin).send({ outcome: 'rejected', message: msg }).expect(400);
+      const done = (await http().post(`${base}/${applicationId}/announce`).set('Cookie', admin).send({ message: msg }).expect(200)).body;
+      expect(done).toMatchObject({ standing: 'announced', next: 'none', decision: { outcome: 'accepted', basis: 'council', score: 4.58 } });
+      await http().post(`${base}/${applicationId}/announce`).set('Cookie', admin).send({ message: msg }).expect(409);
+      const dash = (await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body;
+      expect(dash).toMatchObject({ position: 'participant', decision: { outcome: 'accepted' } });
+      expect(dash.stages.every((s: { state: string }) => s.state === 'done')).toBe(true);
+      const audit = await prisma.client.auditLog.findFirst({ where: { entityId: applicationId, action: 'admission.announced' } });
+      expect(audit).toBeTruthy();
+    });
+
+    it('a conditional admission carries its conditions; an absent member does not block the council', async () => {
+      const admin = await signIn('09000000021');
+      const { cookie, applicationId } = await atCouncil();
+      const second = await signIn('09000000015');
+      await councilEvaluate(await signIn('09000000014'), applicationId, { ccteam: 4, ccproduct: 3, ccmarket: 3, ccfit: 3 }, 'با شرط گواهی استاندارد بپذیریم.');
+      const { id: draftId } = (await http().post(`/council/admission/applications/${applicationId}/evaluation`).set('Cookie', second).expect(201)).body;
+      const draft = (await http().get(`/council/admission/evaluations/${draftId}`).set('Cookie', second).expect(200)).body;
+      const closed = (await http().post(`${base}/${applicationId}/close-council`).set('Cookie', admin).send({ note: 'عضو دوم در سفر است.' }).expect(200)).body;
+      expect(closed).toMatchObject({ standing: 'ready', pendingOutcome: 'conditional', council: { result: { score: 3.33, memberCount: 1 } } });
+      // The absent member's draft is frozen once the result exists.
+      await http().put(`/council/admission/evaluations/${draftId}`).set('Cookie', second).send({ answers: { ccteam: 5 }, comment: 'دیر رسیدم ولی نظرم مثبت است.', expectedUpdatedAt: draft.updatedAt }).expect(400);
+      await http().post(`${base}/${applicationId}/announce`).set('Cookie', admin).send({ message: msg }).expect(400);
+      const conditions = [{ title: 'گواهی استاندارد بسته‌بندی', description: 'گواهی استاندارد بسته‌بندی صادراتی را بارگذاری کنید.', evidence: 'تصویر گواهی' }];
+      const done = (await http().post(`${base}/${applicationId}/announce`).set('Cookie', admin).send({ message: msg, conditions }).expect(200)).body;
+      expect(done.decision).toMatchObject({ outcome: 'conditional', conditions: [{ title: 'گواهی استاندارد بسته‌بندی', status: 'pending' }] });
+      const dash = (await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body;
+      expect(dash.position).toBe('applicant');
+      expect(dash.steps.map((s: { key: string }) => s.key)).toEqual(['decision', 'conditions']);
+      expect(dash.decision.conditions[0]).toMatchObject({ title: 'گواهی استاندارد بسته‌بندی', description: conditions[0]!.description, evidence: 'تصویر گواهی', status: 'pending', feedback: null, files: [] });
+      expect(dash.decision.conditions[0]).not.toHaveProperty('reviewNote');
+      expect(JSON.stringify(dash)).not.toMatch(/در سفر|3\.33|"score"/);
+      const page = (await http().get('/workspace/company/application').set('Cookie', cookie).expect(200)).body;
+      expect(page.current.stages.at(-1).state).toBe('done');
+
+      // The company sends evidence; a coach asks for a correction, then verifies; the company becomes a participant.
+      const coach = await signIn('09000000011');
+      const condId = dash.decision.conditions[0].id;
+      const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+      const file = (await http().post(`/workspace/company/conditions/${condId}/files`).query({ name: 'گواهی.pdf' }).set('Cookie', cookie).set('Content-Type', 'application/octet-stream').send(pdf).expect(201)).body;
+      await http().post(`/workspace/company/conditions/${condId}`).set('Cookie', cookie).send({ response: 'کوتاه' }).expect(400);
+      const sent = (await http().post(`/workspace/company/conditions/${condId}`).set('Cookie', cookie).send({ response: 'گواهی استاندارد بسته‌بندی را گرفتیم و پیوست کردیم.', fileIds: [file.id] }).expect(201)).body;
+      expect(sent.current.decision.conditions[0]).toMatchObject({ status: 'submitted', files: [{ id: file.id }] });
+      await http().post(`/workspace/company/conditions/${condId}`).set('Cookie', cookie).send({ response: 'دوباره می‌فرستیم برای اطمینان.' }).expect(409);
+      const review = `/coach/admission/applications/${applicationId}/conditions/${condId}/review`;
+      await http().post(review).set('Cookie', coach).send({ verdict: 'needs_changes' }).expect(400);
+      const fix = (await http().post(review).set('Cookie', coach).send({ verdict: 'needs_changes', feedback: 'تاریخ اعتبار گواهی خوانا نیست؛ تصویر واضح‌تری بفرستید.', note: 'احتمالاً گواهی قدیمی است.' }).expect(200)).body;
+      expect(fix.decision.conditions[0]).toMatchObject({ status: 'needs_changes', reviewNote: 'احتمالاً گواهی قدیمی است.' });
+      const back = (await http().get('/workspace/company/application').set('Cookie', cookie).expect(200)).body;
+      expect(back.current.decision.conditions[0]).toMatchObject({ status: 'needs_changes', feedback: 'تاریخ اعتبار گواهی خوانا نیست؛ تصویر واضح‌تری بفرستید.' });
+      expect(JSON.stringify(back)).not.toMatch(/قدیمی است|reviewNote/);
+      await http().post(`/workspace/company/conditions/${condId}`).set('Cookie', cookie).send({ response: 'تصویر واضح گواهی معتبر تا ۱۴۰۶ پیوست شد.', fileIds: [file.id] }).expect(201);
+      await http().get(`/coach/companies/${dash.company.id}/files/${file.id}`).set('Cookie', coach).expect(200);
+      await http().get(`${base}/${applicationId}/files/${file.id}`).set('Cookie', admin).expect(200);
+      const met = (await http().post(review).set('Cookie', coach).send({ verdict: 'met' }).expect(200)).body;
+      expect(met.decision).toMatchObject({ conditionsMetAt: expect.any(String), conditions: [{ status: 'met' }] });
+      const final = (await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body;
+      expect(final.position).toBe('participant');
+      expect(final.history[0].label).toBe('شرط‌های پذیرش تأیید شد');
+    });
+  });
+
   it('follow-up requests reach the company, which answers once; coaches close them (§3.3 B.3)', async () => {
     const coach = await signIn('09000000011');
     const { cookie, applicationId } = await appliedCompany();

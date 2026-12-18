@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۵ — پذیرش |
-| نقطه‌ی بازبینی فعلی | ۵.۴ — فضای شورای راهبردی و نتیجه‌ی خودکار پذیرش؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/5.4-council` |
-| نقطه‌ی قبلی | ۵.۳ ادغام شد ([PR #21](https://github.com/drstartup1999/radaraccelerator.ir/pull/21)) |
-| نقطه‌ی بعدی | ۵.۵ — تصمیم و اعلام نتیجه، پذیرش مشروط و یک دور کامل پذیرش |
+| نقطه‌ی بازبینی فعلی | ۵.۵ — تصمیم و اعلام نتیجه‌ی پذیرش و پذیرش مشروط؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/5.5-admission-decision` |
+| نقطه‌ی قبلی | ۵.۴ ادغام شد ([PR #22](https://github.com/drstartup1999/radaraccelerator.ir/pull/22)) |
+| نقطه‌ی بعدی | ۶.۱ — نقشه‌ی راه، وظایف و گزارش‌های شرکت‌کننده (فاز ۶) |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۵.۵ ساخته شد
+
+- قراردادها: `decisions.ts` (وضعیت و فیلتر متقاضی، `AdminApplicantsPage`، `AdminApplicantDetail`، `DecisionView`، شرط‌ها و وضعیتشان، `heldDecisionSchema`، `announceSchema`، `closeCouncilSchema`، `conditionSubmitSchema`، `conditionReviewSchema`، پیام‌های پیش‌فرض و برچسب سابقه). `ApplicationDetail.decision`، `CompanyDashboard.decision`، `CoachAdmissionView.decision`؛ منبع مدرک «شرط پذیرش».
+- داده (`admission.prisma`): `held_stage_decisions`، `admission_decisions` (یکی برای هر درخواست) و `admission_conditions`. Migration `20261218170000_admission_decisions`.
+- API: `DecisionsService` (سرویس عمومی admission: تصمیم زیر حد نصاب، اعلام، شرط‌ها، فایل شرط) و `CouncilService.close`. `AdmissionDecisionsService` در companies (چرخه‌ی عمر و سابقه). مسیرها: `GET /admin/programs/:id/applicants`، `GET .../:applicationId`، `GET .../files/:fileId`، `POST .../held`، `.../close-council`، `.../announce`؛ `POST /workspace/company/conditions/:id/files` و `POST /workspace/company/conditions/:id`؛ `POST /coach/admission/applications/:id/conditions/:conditionId/review`.
+- وب: `/admin/programs/<id>/applicants` و پرونده‌ی تصمیم؛ کارت «متقاضیان و پذیرش» در صفحه‌ی برنامه؛ کارت نتیجه و شرط‌ها در صفحه‌ی درخواست و داشبورد شرکت؛ بررسی شرط‌ها در پرونده‌ی کوچ؛ `CouncilResultCard` مشترک.
+- تست: ۶۳ تست contracts، ۱۲۱ تست API (سه سناریوی P-41)، سناریوهای `admission-decision` (۳ سناریو + تصویرها)، ۴۶ اسکرین‌شات در `docs/reviews/5.5/`. پاک کردن داده‌ی محلی: پیش از `applications`، ردیف‌های `admission_conditions`، `admission_decisions` و `held_stage_decisions` بدون شرکت را پاک کنید.
 
 ## آن‌چه در ۵.۴ ساخته شد
 
@@ -194,8 +202,8 @@
 
 ## قدم بعدی دقیقاً چیست
 
-1. PR ۵.۴ را بعد از CI سبز ادغام کن و تصاویر را در چت بفرست.
-2. ۵.۵ را روی شاخه‌ی `checkpoint/5.5-admission-decision` بساز: صفحه‌ی ادمین برای تصمیم‌های پذیرش (زیر حد نصاب در مراحل میانی، نتیجه‌ی شورا، بستن شورا با عضو غایب)، اعلام نتیجه به شرکت (پذیرفته → شرکت‌کننده، مشروط با شرط‌ها، رد → پیام و امکان درخواست در دوره‌ی بعد، P-13)، تغییر چرخه‌ی عمر روی Enrollment با سابقه و یک دور کامل پذیرش در تست. مشخصات: `docs/specs/06-admin-workspace.md` §۴.۳ و `docs/specs/02-company-workspace.md`.
+1. PR ۵.۵ را بعد از CI سبز ادغام کن و تصاویر را در چت بفرست. فاز ۵ با آن تمام است.
+2. ۶.۱ را روی شاخه‌ی `checkpoint/6.1-roadmap-tasks` بساز: نقشه‌ی راه برنامه (فازها)، وظایف و گزارش‌دهی شرکت‌کننده و تعریف و بررسی آن‌ها توسط کوچ. مشخصات: `docs/specs/02-company-workspace.md` (وظایف و گزارش‌دهی) و `docs/specs/03-coach-workspace.md`. پیش از ساخت مشخصات را کامل بخوان و هرچه تعریف‌نشده است در چت بپرس.
 3. اگر hamed پروژه‌ی گردو را ساخت: طبق `docs/deployment/gerdoo.md` محیط Staging را راه بینداز و لینک بده.
 4. اگر لوگوی SVG رسید، فایل‌ها با بخش فایل‌ها بارگذاری و در «هویت بصری» نشان داده می‌شوند.
 

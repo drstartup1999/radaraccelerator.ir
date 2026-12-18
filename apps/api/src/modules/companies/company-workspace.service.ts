@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  DECISION_REASON_LABELS,
   ADMISSION_STAGE_LABELS,
   companyProfileSchema,
   EMPTY_PROFILE,
@@ -22,6 +23,7 @@ import { PrismaService } from '../../core/prisma.service.js';
 import { AccessService } from '../access/access.service.js';
 import { AdmissionService } from '../admission/admission.service.js';
 import { ApplicationsService } from '../admission/applications.service.js';
+import { DecisionsService } from '../admission/decisions.service.js';
 import { EvaluationsService } from '../admission/evaluations.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { UserDirectoryService } from '../identity/user-directory.service.js';
@@ -47,6 +49,7 @@ export class CompanyWorkspaceService {
     private readonly applications: ApplicationsService,
     private readonly audit: AuditService,
     private readonly evaluations: EvaluationsService,
+    private readonly decisions: DecisionsService,
   ) {}
 
   /** The user's active membership, or 403. */
@@ -231,14 +234,19 @@ export class CompanyWorkspaceService {
       enrollment ? this.admission.enabledStages(enrollment.programId) : [],
       enrollment ? this.prisma.client.enrollment.findUnique({ where: { id: enrollment.enrollmentId }, include: { history: { orderBy: { at: 'desc' }, take: 8 }, coaches: { where: { untilAt: null } } } }) : null,
       position === 'registered' ? this.programs.publicPrograms('current') : [],
-      position === 'registered' || position === 'applicant' ? this.applications.forCompany(m.companyId) : [],
+      this.applications.forCompany(m.companyId),
     ]);
     // Where the company is in admission: from the submitted application of its current program (names only, P-38).
     const sent = enrollment ? apps.find((a) => a.status === 'submitted' && a.programId === enrollment.programId) : undefined;
-    const [stageStates, openRequests] = await Promise.all([
-      sent ? this.evaluations.companyStages(sent) : null,
-      sent ? this.evaluations.openRequestCounts([sent.id]).then((c) => c.get(sent.id) ?? 0) : 0,
+    // The announced decision: of the current program, or (back at level 1 after a rejection) of the latest application.
+    const latest = apps.filter((a) => a.status === 'submitted').sort((a, b) => (b.submittedAt?.getTime() ?? 0) - (a.submittedAt?.getTime() ?? 0))[0];
+    const decidedApp = sent ?? (position === 'registered' ? latest : undefined);
+    const [stageStates, openRequests, decisionRow] = await Promise.all([
+      sent && position === 'applicant' ? this.evaluations.companyStages(sent) : null,
+      sent && position === 'applicant' ? this.evaluations.openRequestCounts([sent.id]).then((c) => c.get(sent.id) ?? 0) : 0,
+      decidedApp ? this.decisions.decisionOf(decidedApp.id) : null,
     ]);
+    const decision = decisionRow && decidedApp && (decidedApp === sent || decisionRow.outcome === 'rejected') ? await this.decisions.companyView(decisionRow, (await this.programs.titles([decidedApp.programId])).get(decidedApp.programId) ?? '—') : null;
     const draft = position === 'registered' ? apps.find((a) => a.status === 'draft') : undefined;
     const draftTitle = draft ? (await this.programs.titles([draft.programId])).get(draft.programId) : null;
     const coachIds = row?.coaches.map((c) => c.coachUserId) ?? [];
@@ -254,6 +262,12 @@ export class CompanyWorkspaceService {
           ? { key: 'apply', done: false, title: 'درخواست را کامل و ارسال کنید', text: `پیش‌نویس درخواست «${draftTitle ?? 'برنامه'}» ذخیره شده است؛ از همان‌جا که مانده‌اید ادامه دهید.`, cta: { label: 'ادامه‌ی درخواست', href: `${BASE}/company/application` } }
           : { key: 'apply', done: false, title: 'برنامه را انتخاب کنید و درخواست بدهید', text: open.some((p) => p.applicationOpen) ? 'درخواست با فرم پذیرش همان برنامه فرستاده می‌شود.' : 'الان برنامه‌ای در حال ثبت‌نام نیست؛ زمان ثبت‌نام بعدی در صفحه‌ی برنامه‌ها اعلام می‌شود.', cta: { label: 'فرم درخواست پذیرش', href: `${BASE}/company/application` } },
       );
+    } else if (position === 'applicant' && decision?.outcome === 'conditional') {
+      const open = decision.conditions.filter((c) => c.status !== 'met').length;
+      steps.push(
+        { key: 'decision', done: true, title: 'درخواست شما به‌صورت مشروط پذیرفته شد', text: 'نتیجه‌ی پذیرش اعلام شد؛ پیام کامل را در صفحه‌ی درخواست ببینید.', cta: null },
+        { key: 'conditions', done: false, title: 'شرط‌های پذیرش را انجام دهید', text: `${open.toLocaleString('fa-IR')} شرط باقی مانده است. پس از تأیید کوچ، ورود شما به برنامه کامل می‌شود.`, cta: { label: 'دیدن شرط‌ها', href: `${BASE}/company/application#decision` } },
+      );
     } else if (position === 'applicant') {
       steps.push(
         { key: 'submitted', done: true, title: 'درخواست شما ارسال شد', text: 'مراحل پذیرش این برنامه به ترتیب انجام می‌شود و نتیجه‌ی هر مرحله به شما اعلام می‌شود.', cta: null },
@@ -266,7 +280,7 @@ export class CompanyWorkspaceService {
 
     const history = (row?.history ?? []).map((h) => {
       const [level, sub] = h.toState.split(':') as [LifecycleLevel, LifecycleSubStatus];
-      return { at: h.at.toISOString(), label: enrollmentStateLabel(level, sub ?? 'active') };
+      return { at: h.at.toISOString(), label: (h.reason && DECISION_REASON_LABELS[h.reason]) || enrollmentStateLabel(level, sub ?? 'active') };
     });
 
     return {
@@ -280,6 +294,7 @@ export class CompanyWorkspaceService {
         stageStates ??
         stages.map((k, i) => ({ kind: k, label: ADMISSION_STAGE_LABELS[k].label, state: position === 'participant' || position === 'graduated' ? ('done' as const) : i === 0 ? ('current' as const) : ('upcoming' as const) })),
       openRequests,
+      decision,
       coaches,
       openPrograms: open.filter((p) => p.applicationOpen).map((p) => ({ id: p.id, title: p.title, slug: p.path, applyUntil: p.applyUntil })),
       history,

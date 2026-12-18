@@ -184,8 +184,16 @@ export class CouncilService {
     return { e, definition: form.definition };
   }
 
+  /** Once the result exists (every member submitted, or the admin closed the council), drafts are frozen. */
+  private async open(applicationId: string): Promise<void> {
+    if (await this.prisma.client.councilResult.findUnique({ where: { applicationId }, select: { id: true } })) {
+      throw new ConflictException({ message: 'نتیجه‌ی شورا برای این متقاضی حساب شده است و ارزیابی دیگری پذیرفته نمی‌شود.', code: 'decided' });
+    }
+  }
+
   async save(actor: Actor, id: string, input: { answers: Answers; comment: string; expectedUpdatedAt: string }): Promise<CouncilRow> {
     const { e, definition } = await this.ownDraft(actor.id, id);
+    await this.open(e.applicationId);
     const { count } = await this.prisma.client.councilEvaluation.updateMany({
       where: { id: e.id, status: 'draft', updatedAt: new Date(input.expectedUpdatedAt) },
       data: { answers: keepEvaluationAnswers(definition, input.answers), comment: input.comment },
@@ -197,6 +205,7 @@ export class CouncilService {
   /** Freezes the member's evaluation; the result follows when every member has submitted. */
   async submit(actor: Actor, id: string, expectedUpdatedAt: string): Promise<void> {
     const { e, definition } = await this.ownDraft(actor.id, id);
+    await this.open(e.applicationId);
     const answers = (e.answers ?? {}) as Answers;
     const problems = evaluationProblems('council', definition, answers, e.comment);
     if (Object.keys(problems.fields).length || problems.comment) {
@@ -225,11 +234,11 @@ export class CouncilService {
    * the average of each criterion, the weighted overall score on the averages, and the outcome from the
    * thresholds as they are now (snapshotted). Written once; the unique key keeps a race from writing twice.
    */
-  async settle(actor: Actor, app: ApplicationRow): Promise<ResultRow | null> {
+  async settle(actor: Actor, app: ApplicationRow, withSubmitted = false): Promise<ResultRow | null> {
     const st = await this.state(app);
     if (st.result) return st.result;
     const submitted = st.evaluations.filter((e) => e.status === 'submitted');
-    if (!submitted.length || !st.memberIds.every((id) => submitted.some((e) => e.memberId === id))) return null;
+    if (!submitted.length || (!withSubmitted && !st.memberIds.every((id) => submitted.some((e) => e.memberId === id)))) return null;
     const versionId = submitted[0]!.formVersionId;
     const form = await this.forms.version(versionId);
     if (!form) return null;
@@ -252,12 +261,35 @@ export class CouncilService {
           outcome,
         },
       });
-      await this.audit.record({ actorId: actor.id, action: 'council.result_computed', entityType: 'application', entityId: app.id, ip: actor.ip, data: { score: rounded, outcome, members: submitted.length } });
+      await this.audit.record({ actorId: actor.id, action: 'council.result_computed', entityType: 'application', entityId: app.id, ip: actor.ip, data: { score: rounded, outcome, members: submitted.length, closedByAdmin: withSubmitted } });
       return r;
     } catch (err) {
       if ((err as { code?: string }).code === 'P2002') return this.prisma.client.councilResult.findUnique({ where: { applicationId: app.id } });
       throw err;
     }
+  }
+
+  /**
+   * The admin closes the council with the evaluations submitted so far when a member cannot take part (P-41):
+   * at least one submitted, the stage open, no result yet. Unfinished drafts stay as they are and no longer count.
+   */
+  async close(actor: Actor, app: ApplicationRow, note: string): Promise<void> {
+    const st = await this.state(app);
+    if (st.result) throw new ConflictException({ message: 'نتیجه‌ی شورا پیش‌تر حساب شده است.', code: 'decided' });
+    if (!st.open) throw new BadRequestException('این متقاضی در مرحله‌ی شورا نیست.');
+    const submitted = st.evaluations.filter((e) => e.status === 'submitted');
+    if (!submitted.length) throw new BadRequestException('هنوز هیچ عضوی ارزیابی را ثبت نکرده است.');
+    const missing = st.memberIds.filter((id) => !submitted.some((e) => e.memberId === id));
+    await this.audit.record({ actorId: actor.id, action: 'council.closed', entityType: 'application', entityId: app.id, ip: actor.ip, data: { note, missing, submitted: submitted.length } });
+    await this.settle(actor, app, true);
+  }
+
+  /** Comments of the submitted member evaluations, for the admin once the result exists. */
+  async comments(st: CouncilState): Promise<{ member: { id: string; fullName: string }; comment: string }[]> {
+    if (!st.result) return [];
+    const rows = st.evaluations.filter((e) => e.status === 'submitted');
+    const names = await this.users.basics(rows.map((r) => r.memberId));
+    return rows.map((r) => ({ member: { id: r.memberId, fullName: names.get(r.memberId)?.fullName ?? '—' }, comment: r.comment }));
   }
 
   commentLabel() {

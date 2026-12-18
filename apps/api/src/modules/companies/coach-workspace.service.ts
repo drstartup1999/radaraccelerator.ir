@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  DECISION_REASON_LABELS,
   applicantForm,
   COACH_COMPANIES_PAGE_SIZE,
   coachStatusOf,
@@ -45,7 +46,7 @@ function statusWhere(status: CoachCompanyStatus): Prisma.EnrollmentWhereInput {
   }
 }
 
-const REASON_LABEL: Record<string, string> = { 'application.submitted': 'با ارسال درخواست' };
+const REASON_LABEL: Record<string, string> = { 'application.submitted': 'با ارسال درخواست', 'admission.accepted': 'با اعلام نتیجه‌ی پذیرش', 'admission.conditional': 'با اعلام پذیرش مشروط', 'admission.rejected': 'با اعلام نتیجه‌ی پذیرش', 'admission.conditions_met': 'با تأیید شرط‌های پذیرش' };
 
 /**
  * Coach workspace › Dashboard and Companies & Profiles (Coach spec §3.1–3.2, P-37).
@@ -211,7 +212,7 @@ export class CoachWorkspaceService {
       const program = titles.get(e.programId) ?? '—';
       for (const h of e.history) {
         const [level, sub] = h.toState.split(':') as [LifecycleLevel, LifecycleSubStatus];
-        activity.push({ at: h.at.toISOString(), label: h.reason === 'application.submitted' ? `درخواست پذیرش «${program}» ارسال شد` : `وضعیت در «${program}»: ${enrollmentStateLabel(level, sub ?? 'active')}`, by: name(h.actorId) });
+        activity.push({ at: h.at.toISOString(), label: h.reason === 'application.submitted' ? `درخواست پذیرش «${program}» ارسال شد` : h.reason && DECISION_REASON_LABELS[h.reason] ? `${DECISION_REASON_LABELS[h.reason]} («${program}»)` : `وضعیت در «${program}»: ${enrollmentStateLabel(level, sub ?? 'active')}`, by: name(h.actorId) });
       }
     }
     for (const n of notes) activity.push({ at: n.createdAt, label: 'یادداشت داخلی کوچ ثبت شد', by: n.author?.fullName ?? null });
