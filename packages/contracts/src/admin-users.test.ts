@@ -4,7 +4,7 @@ import { createUserSchema, permissionProfileSchema, userQuerySchema } from './ad
 
 describe('permission catalogue', () => {
   it('every permission appears exactly once in the matrix', () => {
-    const shown = PERMISSION_AREAS.flatMap((a) => Object.values(a.levels).map((l) => l!.permission));
+    const shown = PERMISSION_AREAS.flatMap((a) => [...Object.values(a.levels).map((l) => l!.permission), ...(a.extra ?? []).map((l) => l.permission)]);
     expect([...shown].sort()).toEqual([...ADMIN_PERMISSIONS].sort());
   });
   it('any level implies view of the same area, and drops unknown keys', () => {

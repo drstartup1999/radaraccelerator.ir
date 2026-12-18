@@ -3,18 +3,20 @@ import { Badge, Card, cn } from '@radar/ui';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { formatToman } from '@/lib/format';
-import { FINANCE_BASE, FINANCE_DISCOUNTS, FINANCE_PRICING, FINANCE_SETTINGS } from './paths';
+import { FINANCE_BASE, FINANCE_DISCOUNTS, FINANCE_ORDERS, FINANCE_PAYMENTS, FINANCE_PRICING, FINANCE_SETTINGS } from './paths';
 
 export const day = (iso: string) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'medium', timeZone: 'Asia/Tehran' }).format(new Date(iso));
 export const ymdLabel = (ymd: string) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${ymd}T00:00:00Z`));
 export const price = (irr: number | null) => (irr === null ? 'بدون قیمت' : formatToman(irr));
 
-type Tab = 'overview' | 'pricing' | 'discounts' | 'settings';
+type Tab = 'overview' | 'orders' | 'payments' | 'pricing' | 'discounts' | 'settings';
 
 /** Title row and section tabs of Admin › Finance & Payments. */
 export function FinanceHeader({ title, lead, current, actions }: { title: string; lead: string; current: Tab; actions?: ReactNode }) {
   const tabs: { key: Tab; label: string; href: string }[] = [
     { key: 'overview', label: 'خلاصه', href: FINANCE_BASE },
+    { key: 'orders', label: 'سفارش‌ها', href: FINANCE_ORDERS },
+    { key: 'payments', label: 'تراکنش‌ها', href: FINANCE_PAYMENTS },
     { key: 'pricing', label: 'قیمت دوره‌ها', href: FINANCE_PRICING },
     { key: 'discounts', label: 'کدهای تخفیف', href: FINANCE_DISCOUNTS },
     { key: 'settings', label: 'مالیات و درگاه پرداخت', href: FINANCE_SETTINGS },

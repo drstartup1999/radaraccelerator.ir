@@ -8,7 +8,7 @@ import { api, type ClientApiError } from '@/lib/client-api';
 import { PROFILES_BASE } from './bits';
 import { PermissionMatrix } from './permission-matrix';
 
-const SENSITIVE = PERMISSION_AREAS.flatMap((a) => (a.levels.sensitive ? [`${a.label}: ${a.levels.sensitive.label}`] : []));
+const SENSITIVE = PERMISSION_AREAS.flatMap((a) => [...(a.levels.sensitive ? [a.levels.sensitive] : []), ...(a.extra ?? [])].map((l) => `${a.label}: ${l.label}`));
 
 /** Create or edit a permission profile. Read-only for admins without users.permissions. */
 export function ProfileEditor({ profile, editable }: { profile: PermissionProfileView | null; editable: boolean }) {

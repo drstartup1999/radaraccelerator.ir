@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView, ProgramTasksView, StaffTasksView, StaffTaskDetail, CompanyTasksView, CompanyTaskDetail, ProgramReportsView, StaffReportsView, StaffReportDetail, CompanyReportsView, CompanyReportDetail, LibraryView, AdminCoursesView, AdminCourseView, CompanyLearningView, CompanyResourcesView, CompanyCourseView, CompanyLessonView, StaffLearningView, CalendarView, CalendarEventDetail, CalendarEventItem, EventFormOptions, EventTypeView, CompanyMentorshipView, MentorshipRequestView, MentorshipRequestRow, MentorProfileView, MentorshipSummary, MentorCard, CompanyPartnersView, PartnerView, PartnerRequestRow, PartnerRequestView, AdminPartnersView, AdminPartnerView, CompanyCoachView, ConversationView, ConversationRow, MeetingRecordState, MeetingRecordsView, CompanyPerformanceView, ProgramProjectEvaluationsView, ProjectEvaluationDetail, CoachProjectEvaluationsView, ProjectEvaluationsPage, ProjectReviewView, CoachIssuesView, FinanceOverview, FinancePricingView, FinanceSettingsView, AdminDiscountsView, DiscountCodeRow, CompanyFinanceView, OrderView, OrderQuote } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView, ProgramTasksView, StaffTasksView, StaffTaskDetail, CompanyTasksView, CompanyTaskDetail, ProgramReportsView, StaffReportsView, StaffReportDetail, CompanyReportsView, CompanyReportDetail, LibraryView, AdminCoursesView, AdminCourseView, CompanyLearningView, CompanyResourcesView, CompanyCourseView, CompanyLessonView, StaffLearningView, CalendarView, CalendarEventDetail, CalendarEventItem, EventFormOptions, EventTypeView, CompanyMentorshipView, MentorshipRequestView, MentorshipRequestRow, MentorProfileView, MentorshipSummary, MentorCard, CompanyPartnersView, PartnerView, PartnerRequestRow, PartnerRequestView, AdminPartnersView, AdminPartnerView, CompanyCoachView, ConversationView, ConversationRow, MeetingRecordState, MeetingRecordsView, CompanyPerformanceView, ProgramProjectEvaluationsView, ProjectEvaluationDetail, CoachProjectEvaluationsView, ProjectEvaluationsPage, ProjectReviewView, CoachIssuesView, FinanceOverview, FinancePricingView, FinanceSettingsView, AdminDiscountsView, DiscountCodeRow, CompanyFinanceView, OrderView, OrderQuote, AdminOrdersPage, AdminOrderView, AdminPaymentsPage } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -673,4 +673,22 @@ export async function getOrderQuote(courseId: string): Promise<OrderQuote | { bl
 
 export async function getTestBank(authority: string): Promise<{ authority: string; amountIrr: number; status: string; description: string; callbackUrl: string } | null> {
   return orNullOn404(apiGet(`/payments/test-gateway/${encodeURIComponent(authority)}`));
+}
+
+const financeQs = (q: Record<string, string | number | undefined>) => {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '' && v !== 'all' && !(k === 'page' && v === 1)) sp.set(k, String(v));
+  return sp.size ? `?${sp}` : '';
+};
+
+export function getFinanceOrders(q: { q?: string; status?: string; company?: string; page?: number }): Promise<AdminOrdersPage> {
+  return apiGet<AdminOrdersPage>(`/admin/finance/orders${financeQs(q)}`);
+}
+
+export function getFinanceOrder(id: string): Promise<AdminOrderView | null> {
+  return orNullOn404(apiGet<AdminOrderView>(`/admin/finance/orders/${encodeURIComponent(id)}`));
+}
+
+export function getFinancePayments(q: { q?: string; status?: string; page?: number }): Promise<AdminPaymentsPage> {
+  return apiGet<AdminPaymentsPage>(`/admin/finance/payments${financeQs(q)}`);
 }

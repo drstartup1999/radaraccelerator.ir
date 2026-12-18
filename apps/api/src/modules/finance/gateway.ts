@@ -21,6 +21,13 @@ export interface PaymentGateway {
   request(input: GatewayRequest): Promise<{ authority: string; redirectUrl: string }>;
   /** Asks the provider (server to server) what really happened; never trusts the browser's redirect. */
   verify(input: { authority: string; amountIrr: bigint }): Promise<GatewayVerification>;
+  /** Returns money of a verified payment. `refundId` is ours, so a retried call is applied once by the provider. */
+  refund(input: { authority: string; amountIrr: bigint; refundId: string }): Promise<GatewayRefundResult>;
+}
+export interface GatewayRefundResult {
+  status: 'succeeded' | 'failed';
+  referenceId: string | null;
+  message: string | null;
 }
 
 /**
@@ -45,6 +52,18 @@ export class TestGateway implements PaymentGateway {
     if (bank.status === 'cancelled') return { status: 'cancelled', referenceId: null, message: 'پرداخت در درگاه لغو شد.' };
     if (bank.amountIrr !== amountIrr) return { status: 'failed', referenceId: null, message: 'مبلغ پرداخت‌شده با مبلغ سفارش یکی نیست.' };
     return { status: 'succeeded', referenceId: bank.referenceId, message: null };
+  }
+
+  async refund({ authority, amountIrr, refundId }: { authority: string; amountIrr: bigint; refundId: string }): Promise<GatewayRefundResult> {
+    const done = await this.prisma.client.testGatewayRefund.findUnique({ where: { id: refundId } });
+    if (done) return { status: 'succeeded', referenceId: done.referenceId, message: null };
+    const bank = await this.prisma.client.testGatewayPayment.findUnique({ where: { authority } });
+    if (!bank || bank.status !== 'paid') return { status: 'failed', referenceId: null, message: 'درگاه پرداخت موفقی با این شناسه ندارد.' };
+    const before = await this.prisma.client.testGatewayRefund.aggregate({ where: { authority }, _sum: { amountIrr: true } });
+    if ((before._sum.amountIrr ?? 0n) + amountIrr > bank.amountIrr) return { status: 'failed', referenceId: null, message: 'مبلغ استرداد از مبلغ پرداخت بیشتر است.' };
+    const referenceId = String(500_000_000 + Math.floor(Math.random() * 400_000_000));
+    await this.prisma.client.testGatewayRefund.create({ data: { id: refundId, authority, amountIrr, referenceId } });
+    return { status: 'succeeded', referenceId, message: null };
   }
 
   /** The test bank page's buttons. Settles once; later clicks change nothing. */

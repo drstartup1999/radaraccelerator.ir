@@ -10,7 +10,7 @@ import { formatJalaliDateTime, toPersianDigits } from '@/lib/format';
 import { getFinanceDiscount, getFinanceDiscounts, getFinanceOverview, getFinancePricing, getFinanceSettings } from '@/lib/server-api';
 import { day, DiscountBadge, Failed, FinanceHeader, OfferingBadge, price, ymdLabel } from './bits';
 import { ChargesEditor, DiscountForm, GatewayEditor, PriceEditor } from './forms';
-import { discountHref, FINANCE_DISCOUNTS, FINANCE_PRICING, FINANCE_SETTINGS } from './paths';
+import { discountHref, FINANCE_DISCOUNTS, FINANCE_ORDERS, FINANCE_PAYMENTS, FINANCE_PRICING, FINANCE_SETTINGS } from './paths';
 
 /** Server pages of Admin › Finance & Payments (7.1a, P-56). */
 
@@ -21,9 +21,9 @@ const SECTIONS: { title: string; description: string; icon: LucideIcon; href?: s
   { title: 'قیمت دوره‌ها', description: 'قیمت هر دوره و این‌که فروخته می‌شود یا نه؛ هر تغییر با تاریخچه.', icon: BookOpen, href: FINANCE_PRICING },
   { title: 'کدهای تخفیف', description: 'کد درصدی یا مبلغ ثابت، عمومی یا برای گروه، شرکت و دوره‌ی مشخص.', icon: TicketPercent, href: FINANCE_DISCOUNTS },
   { title: 'مالیات و درگاه پرداخت', description: 'مالیات و هزینه‌های اضافی، و درگاه پرداخت آنلاین.', icon: Landmark, href: FINANCE_SETTINGS },
-  { title: 'سفارش‌ها و فاکتورها', description: 'شرکت‌ها از «خرید و پرداخت» سفارش می‌دهند و فاکتور می‌گیرند؛ فهرست و جست‌وجوی مدیریتی سفارش‌ها در قدم بعد.', icon: ReceiptText, at: '۷.۱ج' },
-  { title: 'تراکنش‌ها و استرداد', description: 'همه‌ی تلاش‌های پرداخت، تأیید سمت سرور و استرداد کامل یا جزئی.', icon: RotateCcw, at: '۷.۱ج' },
-  { title: 'گزارش‌های مالی', description: 'درآمد، تخفیف‌ها، مالیات و سابقه‌ی مالی هر شرکت با فیلتر و خروجی.', icon: FileText, at: '۷.۱ج' },
+  { title: 'سفارش‌ها و فاکتورها', description: 'همه‌ی سفارش‌های شرکت‌ها با جست‌وجو، وضعیت، پرداخت‌ها و استرداد هر سفارش.', icon: ReceiptText, href: FINANCE_ORDERS },
+  { title: 'تراکنش‌ها و استرداد', description: 'همه‌ی تلاش‌های پرداخت، نتیجه‌های نامعلوم، پرداخت‌های تکراری و استردادها.', icon: RotateCcw, href: FINANCE_PAYMENTS },
+  { title: 'گزارش‌های مالی', description: 'درآمد، تخفیف‌ها، مالیات و استردادها با فیلتر دوره و خروجی.', icon: FileText, at: '۷.۱د' },
 ];
 
 export async function FinanceOverviewPage() {

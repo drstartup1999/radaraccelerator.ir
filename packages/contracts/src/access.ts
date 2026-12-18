@@ -42,7 +42,7 @@ export const ADMIN_PERMISSIONS = [
   'users.view', 'users.manage', 'users.permissions',
   'companies.view', 'companies.manage',
   'content.view', 'content.manage', 'content.brand',
-  'finance.view', 'finance.manage', 'finance.configure',
+  'finance.view', 'finance.manage', 'finance.configure', 'finance.refund',
   'support.view', 'support.manage',
   'reports.view', 'reports.export',
   'templates.view', 'templates.manage',
@@ -58,12 +58,14 @@ export const PERMISSION_AREAS: {
   key: string;
   label: string;
   levels: Partial<Record<PermissionLevel, { permission: AdminPermission; label: string }>>;
+  /** Further sensitive actions of the area, each granted on its own (shown as extra rows of the matrix). */
+  extra?: { permission: AdminPermission; label: string }[];
 }[] = [
   { key: 'programs', label: 'برنامه‌ها و فعالیت‌ها', levels: { view: { permission: 'programs.view', label: 'دیدن' }, manage: { permission: 'programs.manage', label: 'مدیریت' } } },
   { key: 'users', label: 'کاربران و دسترسی‌ها', levels: { view: { permission: 'users.view', label: 'دیدن' }, manage: { permission: 'users.manage', label: 'مدیریت' }, sensitive: { permission: 'users.permissions', label: 'تغییر نقش مدیر و مجوزها' } } },
   { key: 'companies', label: 'شرکت‌ها و CRM', levels: { view: { permission: 'companies.view', label: 'دیدن' }, manage: { permission: 'companies.manage', label: 'مدیریت' } } },
   { key: 'content', label: 'وب‌سایت و محتوا', levels: { view: { permission: 'content.view', label: 'دیدن' }, manage: { permission: 'content.manage', label: 'مدیریت' }, sensitive: { permission: 'content.brand', label: 'تغییر هویت بصری' } } },
-  { key: 'finance', label: 'مالی و پرداخت‌ها', levels: { view: { permission: 'finance.view', label: 'دیدن' }, manage: { permission: 'finance.manage', label: 'مدیریت' }, sensitive: { permission: 'finance.configure', label: 'تنظیم درگاه پرداخت و مالیات' } } },
+  { key: 'finance', label: 'مالی و پرداخت‌ها', levels: { view: { permission: 'finance.view', label: 'دیدن' }, manage: { permission: 'finance.manage', label: 'مدیریت' }, sensitive: { permission: 'finance.configure', label: 'تنظیم درگاه پرداخت و مالیات' } }, extra: [{ permission: 'finance.refund', label: 'استرداد وجه' }] },
   { key: 'support', label: 'پشتیبانی و ارتباطات', levels: { view: { permission: 'support.view', label: 'دیدن' }, manage: { permission: 'support.manage', label: 'مدیریت' } } },
   { key: 'reports', label: 'گزارش‌ها و تحلیل', levels: { view: { permission: 'reports.view', label: 'دیدن' }, sensitive: { permission: 'reports.export', label: 'خروجی گرفتن' } } },
   { key: 'templates', label: 'قالب‌ها', levels: { view: { permission: 'templates.view', label: 'دیدن' }, manage: { permission: 'templates.manage', label: 'مدیریت' } } },
