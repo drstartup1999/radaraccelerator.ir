@@ -32,6 +32,11 @@ export class CompaniesService {
     return out;
   }
 
+  /** Every company by name, for pickers (e.g. a discount code for one company). */
+  async directory(): Promise<{ id: string; name: string }[]> {
+    return this.prisma.client.company.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' }, take: 2000 });
+  }
+
   /** Names of several companies. */
   async names(ids: readonly string[]): Promise<Map<string, string>> {
     if (!ids.length) return new Map();

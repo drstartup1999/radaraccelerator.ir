@@ -1,0 +1,354 @@
+import { z } from 'zod';
+import { toAsciiDigits } from './auth.js';
+import { YMD } from './jalali.js';
+
+/**
+ * Finance & online payments (Global Finance spec; Admin §8). One centralised core used by every workspace.
+ * 7.1a: course pricing, tax and additional charges, the payment gateway setting and discount codes (P-56).
+ * Orders, proforma/final invoices and payments come in 7.1b; refunds, transactions and reports in 7.1c.
+ *
+ * Money is stored as integer IRR and entered/displayed in Toman (P-05). Percentages are basis points (1% = 100).
+ */
+
+export const CURRENCY = 'IRR' as const;
+export const FINANCE_LIMITS = {
+  priceTomanMax: 100_000_000_000,
+  chargesMax: 3,
+  chargeLabelMin: 2,
+  chargeLabelMax: 60,
+  codeMin: 4,
+  codeMax: 24,
+  descriptionMax: 200,
+  merchantMax: 64,
+  usesMax: 1_000_000,
+  offeringsPerCode: 50,
+} as const;
+const L = FINANCE_LIMITS;
+const fa = (n: number) => n.toLocaleString('fa-IR');
+const optionalYmd = z.union([z.string().regex(YMD, 'تاریخ معتبر نیست.'), z.literal(''), z.null()]).optional().transform((v) => (v ? v : null));
+const optionalId = z.union([z.uuid(), z.literal(''), z.null()]).optional().transform((v) => (v ? v : null));
+
+/** A whole number typed with Persian or Latin digits and thousands separators; empty → null. */
+const digits = (label: string, min: number, max: number) =>
+  z
+    .union([z.string(), z.number(), z.null()])
+    .optional()
+    .transform((v) => (v === null || v === undefined ? '' : toAsciiDigits(String(v)).replace(/[,٬\s]/g, '')))
+    .pipe(z.string().regex(/^\d*$/, `${label} باید عدد صحیح باشد.`))
+    .transform((v) => (v === '' ? null : Number(v)))
+    .pipe(z.number().int().min(min, `${label} دست‌کم ${fa(min)} است.`).max(max, `${label} حداکثر ${fa(max)} است.`).nullable());
+
+/** A percentage with up to two decimals («۹»، «۷٫۵»), returned in basis points; empty → null. */
+const percentBp = (label: string, min: number) =>
+  z
+    .union([z.string(), z.number(), z.null()])
+    .optional()
+    .transform((v) => (v === null || v === undefined ? '' : toAsciiDigits(String(v)).replace(/[٫/]/g, '.').trim()))
+    .pipe(z.string().regex(/^(\d{1,3}(\.\d{1,2})?)?$/, `${label} عددی بین ${fa(min)} و ۱۰۰ با حداکثر دو رقم اعشار است.`))
+    .transform((v) => (v === '' ? null : Math.round(Number(v) * 100)))
+    .pipe(z.number().int().min(min * 100, `${label} دست‌کم ${fa(min)} درصد است.`).max(10_000, `${label} حداکثر ۱۰۰ درصد است.`).nullable());
+
+/** «۹٪»، «۷٫۵٪» */
+export function formatPercent(bp: number): string {
+  return `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(bp / 100)}٪`;
+}
+
+// ─── Offerings (course pricing) ───────────────────────────────────────────────
+
+export const OFFERING_STATUSES = ['draft', 'on_sale', 'paused', 'archived'] as const;
+export type OfferingStatus = (typeof OFFERING_STATUSES)[number];
+export const OFFERING_STATUS_LABELS: Record<OfferingStatus, string> = {
+  draft: 'پیش‌نویس',
+  on_sale: 'در حال فروش',
+  paused: 'فروش متوقف',
+  archived: 'بایگانی',
+};
+
+/** Save a course's price and sale status. The price is typed in Toman; the version guards concurrent edits. */
+export const offeringSaveSchema = z
+  .object({
+    priceToman: digits('قیمت', 1_000, L.priceTomanMax),
+    status: z.enum(OFFERING_STATUSES),
+    version: z.number().int().min(0),
+  })
+  .superRefine((v, ctx) => {
+    if (v.status === 'on_sale' && v.priceToman === null) ctx.addIssue({ code: 'custom', path: ['priceToman'], message: 'برای فروش، قیمت را به تومان وارد کنید.' });
+  });
+export type OfferingSaveInput = z.input<typeof offeringSaveSchema>;
+
+export interface OfferingChange {
+  priceIrr: number | null;
+  status: OfferingStatus;
+  byName: string;
+  at: string;
+}
+
+export interface OfferingRow {
+  courseId: string;
+  courseTitle: string;
+  /** The course itself (learning): only a published course can be on sale. */
+  courseStatus: 'draft' | 'published' | 'archived';
+  priceIrr: number | null;
+  status: OfferingStatus;
+  currency: typeof CURRENCY;
+  /** 0 until the first save. */
+  version: number;
+  updatedAt: string | null;
+  history: OfferingChange[];
+}
+
+export interface ProgramPriceRow {
+  id: string;
+  title: string;
+  priceIrr: number | null;
+}
+
+export interface FinancePricingView {
+  canManage: boolean;
+  courses: OfferingRow[];
+  /** Program fees are set in each program's settings (P-20); shown here read-only. */
+  programs: ProgramPriceRow[];
+}
+
+// ─── Tax and additional charges ───────────────────────────────────────────────
+
+export const CHARGE_BASES = ['base', 'after_discount'] as const;
+export type ChargeBase = (typeof CHARGE_BASES)[number];
+export const CHARGE_BASE_LABELS: Record<ChargeBase, string> = {
+  base: 'روی مبلغ پایه',
+  after_discount: 'روی مبلغ پس از تخفیف',
+};
+
+export const chargeSchema = z.object({
+  label: z.string().trim().min(L.chargeLabelMin, 'عنوان را بنویسید.').max(L.chargeLabelMax, `عنوان حداکثر ${fa(L.chargeLabelMax)} نویسه است.`),
+  percent: percentBp('درصد', 0).refine((v) => v !== null, 'درصد را وارد کنید؛ اگر چیزی دریافت نمی‌شود صفر بگذارید.'),
+  base: z.enum(CHARGE_BASES),
+  enabled: z.boolean(),
+});
+export const chargesSaveSchema = z.object({
+  charges: z.array(chargeSchema).max(L.chargesMax, `حداکثر ${fa(L.chargesMax)} ردیف.`),
+  version: z.number().int().min(0),
+});
+export type ChargesSaveInput = z.input<typeof chargesSaveSchema>;
+
+export interface Charge {
+  label: string;
+  /** Basis points: 900 = 9%. */
+  percentBp: number;
+  base: ChargeBase;
+  enabled: boolean;
+}
+
+// ─── Payment gateway ──────────────────────────────────────────────────────────
+
+/** Only the test gateway exists until hamed picks a payment provider (P-56); a real adapter joins this list. */
+export const GATEWAY_PROVIDERS = ['test'] as const;
+export type GatewayProvider = (typeof GATEWAY_PROVIDERS)[number];
+export const GATEWAY_PROVIDER_LABELS: Record<GatewayProvider, string> = {
+  test: 'درگاه آزمایشی (بدون پول واقعی)',
+};
+
+export const gatewaySaveSchema = z.object({
+  enabled: z.boolean(),
+  provider: z.enum(GATEWAY_PROVIDERS),
+  merchantId: z.string().trim().max(L.merchantMax, `حداکثر ${fa(L.merchantMax)} نویسه.`).optional().default(''),
+  version: z.number().int().min(0),
+});
+export type GatewaySaveInput = z.input<typeof gatewaySaveSchema>;
+
+export interface GatewaySetting {
+  enabled: boolean;
+  provider: GatewayProvider;
+  merchantId: string;
+}
+
+export interface SettingStamp {
+  /** Number of saved versions; 0 = never saved (defaults). */
+  version: number;
+  updatedAt: string | null;
+  byName: string | null;
+}
+
+export interface FinanceSettingsHistoryRow {
+  kind: 'charges' | 'gateway';
+  summary: string;
+  byName: string;
+  at: string;
+}
+
+export interface FinanceSettingsView {
+  canConfigure: boolean;
+  charges: SettingStamp & { items: Charge[] };
+  gateway: SettingStamp &
+    GatewaySetting & {
+      /** Whether this server may use the test gateway (never on production unless explicitly allowed). */
+      testAllowed: boolean;
+      /** The provider's secret keys come from server environment, never from this form. */
+      credentialsReady: boolean;
+    };
+  history: FinanceSettingsHistoryRow[];
+}
+
+// ─── Discount codes ───────────────────────────────────────────────────────────
+
+export const DISCOUNT_KINDS = ['percent', 'fixed'] as const;
+export type DiscountKind = (typeof DISCOUNT_KINDS)[number];
+export const DISCOUNT_KIND_LABELS: Record<DiscountKind, string> = { percent: 'درصدی', fixed: 'مبلغ ثابت' };
+
+/** Eligible customer groups (by the company's lifecycle level); `all` = every company account. */
+export const DISCOUNT_AUDIENCES = ['all', 'registered', 'applicant', 'participant', 'graduated'] as const;
+export type DiscountAudience = (typeof DISCOUNT_AUDIENCES)[number];
+export const DISCOUNT_AUDIENCE_LABELS: Record<DiscountAudience, string> = {
+  all: 'همه‌ی شرکت‌ها',
+  registered: 'ثبت‌نام‌شده‌ها',
+  applicant: 'متقاضیان',
+  participant: 'شرکت‌کنندگان فعال',
+  graduated: 'فارغ‌التحصیلان',
+};
+
+export const DISCOUNT_STATES = ['active', 'scheduled', 'expired', 'used_up', 'inactive'] as const;
+export type DiscountState = (typeof DISCOUNT_STATES)[number];
+export const DISCOUNT_STATE_LABELS: Record<DiscountState, string> = {
+  active: 'فعال',
+  scheduled: 'هنوز شروع نشده',
+  expired: 'منقضی',
+  used_up: 'سقف استفاده پر شد',
+  inactive: 'غیرفعال',
+};
+
+const CODE = /^[A-Z0-9][A-Z0-9-]*$/;
+export const discountCodeSchema = z
+  .object({
+    code: z
+      .string()
+      .transform((v) => toAsciiDigits(v).trim().toUpperCase())
+      .pipe(
+        z
+          .string()
+          .min(L.codeMin, `کد دست‌کم ${fa(L.codeMin)} نویسه است.`)
+          .max(L.codeMax, `کد حداکثر ${fa(L.codeMax)} نویسه است.`)
+          .regex(CODE, 'کد فقط حروف لاتین، رقم و خط تیره دارد.'),
+      ),
+    description: z.string().trim().max(L.descriptionMax, `حداکثر ${fa(L.descriptionMax)} نویسه.`).optional().default(''),
+    kind: z.enum(DISCOUNT_KINDS),
+    percent: percentBp('درصد تخفیف', 1),
+    amountToman: digits('مبلغ تخفیف', 1_000, L.priceTomanMax),
+    maxDiscountToman: digits('سقف تخفیف', 1_000, L.priceTomanMax),
+    validFrom: optionalYmd,
+    validTo: optionalYmd,
+    maxUses: digits('سقف استفاده', 1, L.usesMax),
+    oncePerCompany: z.boolean(),
+    audience: z.enum(DISCOUNT_AUDIENCES),
+    companyId: optionalId,
+    offeringIds: z.array(z.uuid()).max(L.offeringsPerCode, `حداکثر ${fa(L.offeringsPerCode)} دوره.`).optional().default([]),
+    active: z.boolean(),
+    version: z.number().int().min(0).optional().default(0),
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind === 'percent' && v.percent === null) ctx.addIssue({ code: 'custom', path: ['percent'], message: 'درصد تخفیف را وارد کنید.' });
+    if (v.kind === 'fixed' && v.amountToman === null) ctx.addIssue({ code: 'custom', path: ['amountToman'], message: 'مبلغ تخفیف را به تومان وارد کنید.' });
+    if (v.validFrom && v.validTo && v.validTo < v.validFrom) ctx.addIssue({ code: 'custom', path: ['validTo'], message: 'پایان اعتبار نمی‌تواند پیش از شروع آن باشد.' });
+  })
+  .transform((v) => ({
+    ...v,
+    percent: v.kind === 'percent' ? v.percent : null,
+    amountToman: v.kind === 'fixed' ? v.amountToman : null,
+    maxDiscountToman: v.kind === 'percent' ? v.maxDiscountToman : null,
+  }));
+export type DiscountCodeInput = z.input<typeof discountCodeSchema>;
+export type DiscountCodeData = z.output<typeof discountCodeSchema>;
+
+export interface DiscountCodeRow {
+  id: string;
+  code: string;
+  description: string;
+  kind: DiscountKind;
+  percentBp: number | null;
+  amountIrr: number | null;
+  maxDiscountIrr: number | null;
+  validFrom: string | null;
+  validTo: string | null;
+  maxUses: number | null;
+  /** Paid orders that used the code (orders arrive in 7.1b). */
+  used: number;
+  oncePerCompany: boolean;
+  audience: DiscountAudience;
+  company: { id: string; name: string } | null;
+  offerings: { courseId: string; title: string }[];
+  active: boolean;
+  state: DiscountState;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminDiscountsView {
+  canManage: boolean;
+  codes: DiscountCodeRow[];
+  /** Courses that have a price, for targeting. */
+  courses: { courseId: string; title: string }[];
+  companies: { id: string; name: string }[];
+}
+
+/** Whether a code can be used today (Tehran date `today`), ignoring the customer. */
+export function discountState(c: { active: boolean; validFrom: string | null; validTo: string | null; maxUses: number | null; used: number }, today: string): DiscountState {
+  if (!c.active) return 'inactive';
+  if (c.validTo && c.validTo < today) return 'expired';
+  if (c.maxUses !== null && c.used >= c.maxUses) return 'used_up';
+  if (c.validFrom && c.validFrom > today) return 'scheduled';
+  return 'active';
+}
+
+/** «۱۵٪ (تا ۵۰۰٬۰۰۰ تومان)» or «۲۰۰٬۰۰۰ تومان». */
+export function discountValueLabel(c: Pick<DiscountCodeRow, 'kind' | 'percentBp' | 'amountIrr' | 'maxDiscountIrr'>): string {
+  const toman = (irr: number) => `${fa(Math.round(irr / 10))} تومان`;
+  if (c.kind === 'fixed') return toman(c.amountIrr ?? 0);
+  const p = formatPercent(c.percentBp ?? 0);
+  return c.maxDiscountIrr ? `${p} (تا ${toman(c.maxDiscountIrr)})` : p;
+}
+
+// ─── Price calculation (the backend is the only authority; also used for previews) ──────────
+
+export interface PriceLine {
+  label: string;
+  percentBp: number;
+  base: ChargeBase;
+  amountIrr: number;
+}
+export interface PriceBreakdown {
+  baseIrr: number;
+  discountIrr: number;
+  charges: PriceLine[];
+  totalIrr: number;
+}
+
+/**
+ * Base − discount + each enabled charge (on the base or on the discounted amount). Whole rials; a percent
+ * discount rounds down (never more than offered) and is capped by its ceiling; charges round half up.
+ */
+export function priceBreakdown(baseIrr: number, discount: { kind: DiscountKind; percentBp: number | null; amountIrr: number | null; maxDiscountIrr: number | null } | null, charges: Charge[]): PriceBreakdown {
+  let discountIrr = 0;
+  if (discount) {
+    discountIrr = discount.kind === 'fixed' ? (discount.amountIrr ?? 0) : Math.floor((baseIrr * (discount.percentBp ?? 0)) / 10_000);
+    if (discount.kind === 'percent' && discount.maxDiscountIrr !== null) discountIrr = Math.min(discountIrr, discount.maxDiscountIrr);
+    discountIrr = Math.min(discountIrr, baseIrr);
+  }
+  const after = baseIrr - discountIrr;
+  const lines = charges
+    .filter((c) => c.enabled && c.percentBp > 0)
+    .map((c) => ({ label: c.label, percentBp: c.percentBp, base: c.base, amountIrr: Math.round(((c.base === 'base' ? baseIrr : after) * c.percentBp) / 10_000) }));
+  return { baseIrr, discountIrr, charges: lines, totalIrr: after + lines.reduce((s, l) => s + l.amountIrr, 0) };
+}
+
+// ─── Hub ──────────────────────────────────────────────────────────────────────
+
+export interface FinanceOverview {
+  coursesOnSale: number;
+  coursesPriced: number;
+  activeCodes: number;
+  gateway: GatewaySetting & { testAllowed: boolean };
+  chargesEnabled: number;
+  canConfigure: boolean;
+  canManage: boolean;
+}
+

@@ -400,7 +400,7 @@ describe('admin users & access (Admin spec §5)', () => {
   it('shows a user with effective permissions and activity', async () => {
     const cookie = await signIn(SUPER);
     const res = await http().get(`/admin/users/${await idOf(FINANCE)}`).set('Cookie', cookie).expect(200);
-    expect(res.body.permissions).toEqual(['finance.view', 'finance.manage', 'reports.view']);
+    expect(res.body.permissions).toEqual(['finance.view', 'finance.manage', 'finance.configure', 'reports.view']);
     expect(res.body.activity.some((a: { action: string }) => a.action === 'user.signed_in')).toBe(true);
     await http().get('/admin/users/00000000-0000-0000-0000-000000000000').set('Cookie', cookie).expect(404);
   });
@@ -478,7 +478,7 @@ describe('admin users & access (Admin spec §5)', () => {
 
   it('me lists the effective admin permissions', async () => {
     const res = await http().get('/me').set('Cookie', await signIn(FINANCE)).expect(200);
-    expect(res.body.adminPermissions).toEqual(['finance.view', 'finance.manage', 'reports.view']);
+    expect(res.body.adminPermissions).toEqual(['finance.view', 'finance.manage', 'finance.configure', 'reports.view']);
   });
 });
 
@@ -2522,5 +2522,77 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
     const closed = (await http().post(`/coach/admission/applications/${applicationId}/requests/${req.id}/close`).set('Cookie', coach).expect(201)).body;
     expect(closed.requests[0].status).toBe('closed');
     expect((await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body.openRequests).toBe(0);
+  });
+});
+
+describe('finance core: prices, charges, gateway and discount codes (P-56)', () => {
+  const SUPER = '09000000021';
+  const FINANCE = '09000000022';
+  const USER_MANAGER = '09000000023';
+
+  it('prices courses, keeps settings history, guards sensitive settings and validates discount codes', async () => {
+    const admin = await signIn(SUPER);
+    const finance = await signIn(FINANCE);
+    const users = await signIn(USER_MANAGER);
+    const company = await signIn('09000000003');
+    const published = await prisma.client.course.create({ data: { title: '[آزمایشی] دوره‌ی قیمت‌دار', summary: 'خلاصه', status: 'published' } });
+    const draft = await prisma.client.course.create({ data: { title: '[آزمایشی] دوره‌ی پیش‌نویس', summary: 'خلاصه', status: 'draft' } });
+
+    // Access: the finance nav capability for reading; company and other admins are refused.
+    await http().get('/admin/finance').set('Cookie', users).expect(403);
+    await http().get('/admin/finance/pricing').set('Cookie', company).expect(403);
+    const overview = (await http().get('/admin/finance').set('Cookie', finance).expect(200)).body;
+    expect(overview).toMatchObject({ canManage: true, canConfigure: true, gateway: { enabled: false, provider: 'test', testAllowed: true } });
+
+    // Pricing: Toman in, IRR stored; only a published course can be on sale; stale saves are refused.
+    let pricing = (await http().get('/admin/finance/pricing').set('Cookie', finance).expect(200)).body;
+    const row = (p: { courses: { courseId: string }[] }, id: string) => p.courses.find((c) => c.courseId === id) as unknown as { priceIrr: number | null; status: string; version: number; history: unknown[] };
+    expect(row(pricing, published.id)).toMatchObject({ priceIrr: null, status: 'draft', version: 0 });
+    await http().put(`/admin/finance/pricing/${draft.id}`).set('Cookie', finance).send({ priceToman: '۲۰۰٬۰۰۰', status: 'on_sale', version: 0 }).expect(400);
+    await http().put(`/admin/finance/pricing/${published.id}`).set('Cookie', finance).send({ priceToman: '', status: 'on_sale', version: 0 }).expect(400);
+    pricing = (await http().put(`/admin/finance/pricing/${published.id}`).set('Cookie', finance).send({ priceToman: '۲۰۰٬۰۰۰', status: 'on_sale', version: 0 }).expect(200)).body;
+    expect(row(pricing, published.id)).toMatchObject({ priceIrr: 2_000_000, status: 'on_sale', version: 1 });
+    await http().put(`/admin/finance/pricing/${published.id}`).set('Cookie', finance).send({ priceToman: '250000', status: 'on_sale', version: 0 }).expect(409);
+    pricing = (await http().put(`/admin/finance/pricing/${published.id}`).set('Cookie', finance).send({ priceToman: '250000', status: 'paused', version: 1 }).expect(200)).body;
+    expect(row(pricing, published.id).history).toHaveLength(2);
+    expect(pricing.programs.length).toBeGreaterThan(0);
+
+    // Charges and gateway: only finance.configure; each save is a new version, the old one stays as history.
+    const charges = { charges: [{ label: 'مالیات بر ارزش افزوده', percent: '۱۰', base: 'after_discount', enabled: true }], version: 0 };
+    await http().put('/admin/finance/settings/charges').set('Cookie', finance).send({ ...charges, charges: [{ ...charges.charges[0], percent: '120' }] }).expect(400);
+    let settings = (await http().put('/admin/finance/settings/charges').set('Cookie', finance).send(charges).expect(200)).body;
+    expect(settings.charges).toMatchObject({ version: 1, items: [{ label: 'مالیات بر ارزش افزوده', percentBp: 1000, base: 'after_discount', enabled: true }] });
+    await http().put('/admin/finance/settings/charges').set('Cookie', finance).send(charges).expect(409);
+    settings = (await http().put('/admin/finance/settings/gateway').set('Cookie', finance).send({ enabled: true, provider: 'test', merchantId: '', version: 0 }).expect(200)).body;
+    expect(settings.gateway).toMatchObject({ enabled: true, provider: 'test', version: 1, credentialsReady: true });
+    expect(settings.history.map((h: { kind: string }) => h.kind)).toEqual(['gateway', 'charges']);
+    await http().put('/admin/finance/settings/gateway').set('Cookie', finance).send({ enabled: true, provider: 'zarinpal', version: 1 }).expect(400);
+    // Without the sensitive permission, settings can be read but not changed.
+    const profile = await prisma.client.permissionProfile.create({ data: { key: `fin_view_${Date.now()}`, name: 'فقط مالی', description: '', permissions: ['finance.manage'] } });
+    const viewer = await prisma.client.user.create({ data: { mobile: `0939${String(Date.now()).slice(-7)}`, fullName: 'مدیر مالی بدون تنظیمات', roles: { create: { role: 'admin' } } } });
+    await prisma.client.adminPermissionGrant.create({ data: { userId: viewer.id, profileId: profile.id } });
+    const limited = await signIn(viewer.mobile);
+    expect((await http().get('/admin/finance/settings').set('Cookie', limited).expect(200)).body.canConfigure).toBe(false);
+    await http().put('/admin/finance/settings/gateway').set('Cookie', limited).send({ enabled: false, provider: 'test', version: 1 }).expect(403);
+
+    // Discount codes: normalised code, kind-specific value, dates, unique, priced courses only, versioned.
+    const code = { code: ' grad-15 ', description: 'فارغ‌التحصیلان', kind: 'percent', percent: '۱۵', amountToman: '', maxDiscountToman: '۵۰۰٬۰۰۰', validFrom: '2026-01-01', validTo: '2030-12-30', maxUses: '100', oncePerCompany: true, audience: 'graduated', companyId: '', offeringIds: [published.id], active: true };
+    await http().post('/admin/finance/discounts').set('Cookie', finance).send({ ...code, percent: '' }).expect(400);
+    await http().post('/admin/finance/discounts').set('Cookie', finance).send({ ...code, validTo: '2025-01-01' }).expect(400);
+    await http().post('/admin/finance/discounts').set('Cookie', finance).send({ ...code, offeringIds: [draft.id] }).expect(400);
+    const created = (await http().post('/admin/finance/discounts').set('Cookie', finance).send(code).expect(201)).body;
+    expect(created).toMatchObject({ code: 'GRAD-15', kind: 'percent', percentBp: 1500, amountIrr: null, maxDiscountIrr: 5_000_000, audience: 'graduated', state: 'active', used: 0, offerings: [{ courseId: published.id }] });
+    await http().post('/admin/finance/discounts').set('Cookie', finance).send(code).expect(409);
+    await http().put(`/admin/finance/discounts/${created.id}`).set('Cookie', finance).send({ ...code, active: false, version: 0 }).expect(409);
+    const off = (await http().put(`/admin/finance/discounts/${created.id}`).set('Cookie', finance).send({ ...code, kind: 'fixed', amountToman: '50000', active: false, version: created.version }).expect(200)).body;
+    expect(off).toMatchObject({ kind: 'fixed', amountIrr: 500_000, percentBp: null, maxDiscountIrr: null, state: 'inactive' });
+    const list = (await http().get('/admin/finance/discounts').set('Cookie', finance).expect(200)).body;
+    expect(list.courses.map((c: { courseId: string }) => c.courseId)).toContain(published.id);
+    expect(list.companies.length).toBeGreaterThan(0);
+    await http().post('/admin/finance/discounts').set('Cookie', users).send({ ...code, code: 'OTHER-1' }).expect(403);
+
+    const audit = await prisma.client.auditLog.findMany({ where: { action: { in: ['offering.created', 'offering.updated', 'finance.charges_updated', 'finance.gateway_updated', 'discount_code.created', 'discount_code.deactivated'] } } });
+    expect(new Set(audit.map((a) => a.action)).size).toBe(6);
+    void admin;
   });
 });

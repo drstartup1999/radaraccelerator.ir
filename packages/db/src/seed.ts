@@ -253,9 +253,9 @@ const BUILT_IN_PROFILES = [
     key: 'full_admin',
     name: 'مدیر کامل',
     description: 'همه‌ی بخش‌های پنل ادمین، به‌جز پشتیبان‌گیری و بازیابی.',
-    permissions: ['programs.manage', 'users.manage', 'users.permissions', 'companies.manage', 'content.manage', 'content.brand', 'finance.manage', 'support.manage', 'reports.export', 'templates.manage', 'system.manage'],
+    permissions: ['programs.manage', 'users.manage', 'users.permissions', 'companies.manage', 'content.manage', 'content.brand', 'finance.manage', 'finance.configure', 'support.manage', 'reports.export', 'templates.manage', 'system.manage'],
   },
-  { key: 'financial_admin', name: 'مدیر مالی', description: 'مالی و پرداخت‌ها و گزارش‌ها.', permissions: ['finance.manage', 'reports.view'] },
+  { key: 'financial_admin', name: 'مدیر مالی', description: 'مالی و پرداخت‌ها و گزارش‌ها.', permissions: ['finance.manage', 'finance.configure', 'reports.view'] },
   { key: 'user_manager', name: 'مدیر کاربران', description: 'ساخت و ویرایش حساب کوچ، منتور، ارزیاب و شورا؛ بدون تغییر مجوز مدیران.', permissions: ['users.manage'] },
 ];
 

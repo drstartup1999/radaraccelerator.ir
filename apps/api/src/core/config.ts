@@ -16,6 +16,11 @@ export interface AppConfig {
   /** Contact-form messages one IP address may send per hour (D-13). */
   contactMaxPerIpHour: number;
   /** Where uploaded files are kept (P-35): a disk folder (a mounted volume in production) or S3-compatible storage. */
+  /**
+   * Online payments (P-56). The test gateway moves no real money, so it is off on production; secret keys of a
+   * real provider come only from the environment and are never stored in the database or shown in the panel.
+   */
+  payments: { testGatewayAllowed: boolean };
   files:
     | { driver: 'disk'; dir: string }
     | { driver: 's3'; bucket: string; region: string; endpoint: string | null; accessKeyId: string; secretAccessKey: string; forcePathStyle: boolean };
@@ -42,6 +47,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     otpMaxPerHour: nodeEnv === 'production' ? 5 : Number(env.OTP_MAX_PER_HOUR ?? 5),
     otpMaxPerIpHour: nodeEnv === 'production' ? 30 : Number(env.OTP_MAX_PER_IP_HOUR ?? env.OTP_MAX_PER_HOUR ?? 30),
     contactMaxPerIpHour: nodeEnv === 'production' ? 5 : Number(env.CONTACT_MAX_PER_IP_HOUR ?? 5),
+    payments: { testGatewayAllowed: nodeEnv !== 'production' },
     files: filesConfig(env, nodeEnv),
   };
 }
