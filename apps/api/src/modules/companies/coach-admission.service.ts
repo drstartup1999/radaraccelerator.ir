@@ -13,6 +13,7 @@ import {
 } from '@radar/contracts';
 import { PrismaService } from '../../core/prisma.service.js';
 import { ApplicationsService } from '../admission/applications.service.js';
+import { CouncilService } from '../admission/council.service.js';
 import { EvaluationsService, type StaffViewer } from '../admission/evaluations.service.js';
 import { UserDirectoryService } from '../identity/user-directory.service.js';
 import { ProgramsService } from '../programs/programs.module.js';
@@ -34,6 +35,7 @@ export class CoachAdmissionService {
     private readonly applications: ApplicationsService,
     private readonly evaluations: EvaluationsService,
     private readonly users: UserDirectoryService,
+    private readonly council: CouncilService,
   ) {}
 
   private viewer(userId: string): StaffViewer {
@@ -145,7 +147,16 @@ export class CoachAdmissionService {
     const app = apps[apps.length - 1];
     if (!app) return null;
     const active = app.enrollmentId ? (await this.activeApplicants([app.enrollmentId])).has(app.enrollmentId) : false;
-    const [stages, requests] = await Promise.all([this.evaluations.progress(app, this.viewer(userId)), this.evaluations.requests({ applicationId: app.id }, titles)]);
+    const [stages, requests, council] = await Promise.all([this.evaluations.progress(app, this.viewer(userId)), this.evaluations.requests({ applicationId: app.id }, titles), this.council.state(app)]);
+    // The coach joins the final interview and follows up conditions (Council spec §3.2), so sees the council's progress and result.
+    for (const s of stages) {
+      if (s.kind !== 'council') continue;
+      s.council = {
+        submitted: council.evaluations.filter((e) => e.status === 'submitted').length,
+        members: council.memberIds.length,
+        result: council.result ? { score: Number(council.result.score), outcome: council.result.outcome } : null,
+      };
+    }
     return {
       applicationId: app.id,
       programId: app.programId,

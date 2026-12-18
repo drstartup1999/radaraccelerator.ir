@@ -16,6 +16,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api, type ClientApiError } from '@/lib/client-api';
 import { formatJalaliDate, toPersianDigits } from '@/lib/format';
+import { OutcomeBadge } from '@/components/council/outcome';
 import { coachEvaluationHref, scoreText } from './bits';
 
 const day = (iso: string) => formatJalaliDate(new Date(iso), { day: 'numeric', month: 'long', year: 'numeric' });
@@ -73,6 +74,17 @@ function StageRow({ s, index, applicationId, active }: { s: StageProgress; index
             )}
             <span className="text-muted">{[e.evaluator?.fullName, e.submittedAt ? day(e.submittedAt) : null].filter(Boolean).join(' · ')}</span>
             <Link href={coachEvaluationHref(e.id)} className="font-medium text-link hover:underline">دیدن ارزیابی</Link>
+          </div>
+        ) : null}
+        {s.council ? (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px]">
+            {s.council.result ? (
+              <>
+                <OutcomeBadge outcome={s.council.result.outcome} />
+                <span className="font-semibold tabular text-text-strong">میانگین {s.council.result.score.toLocaleString('fa-IR', { maximumFractionDigits: 2 })}</span>
+              </>
+            ) : null}
+            <span className="text-muted">ارزیابی اعضا: {n(s.council.submitted)} از {n(s.council.members)}</span>
           </div>
         ) : null}
         {s.state === 'current' && s.kind !== 'application' ? <CurrentAction s={s} applicationId={applicationId} active={active} /> : null}

@@ -161,6 +161,11 @@ export function EvaluationEditor({ d, routes }: { d: EvaluationDetail; routes: E
   };
 
   const submitted = d.status === 'submitted';
+  const council = d.stage === 'council';
+  const doneTitle = council ? 'ارزیابی شما ثبت شد' : d.passed === false ? 'زیر حد نصاب؛ پرونده منتظر تصمیم مدیر است' : d.score === null ? 'یافته‌ها ثبت شد' : 'ارزیابی ثبت شد و متقاضی به مرحله‌ی بعد رفت';
+  const doneNote = council
+    ? 'ارزیابی ثبت‌شده تغییر نمی‌کند. نتیجه از میانگین امتیاز همه‌ی اعضا حساب می‌شود و در پرونده‌ی متقاضی دیده می‌شود.'
+    : 'ارزیابی ثبت‌شده تغییر نمی‌کند و شرکت امتیاز و متن آن را نمی‌بیند.';
   return (
     <div className="space-y-6">
       <Link href={routes.back.href} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-link hover:underline">
@@ -180,11 +185,11 @@ export function EvaluationEditor({ d, routes }: { d: EvaluationDetail; routes: E
       </div>
 
       {submitted ? (
-        <Alert tone={d.passed === false ? 'warning' : 'success'} icon={d.passed === false ? <TriangleAlert aria-hidden /> : <CheckCircle2 aria-hidden />} title={d.passed === false ? 'زیر حد نصاب؛ پرونده منتظر تصمیم مدیر است' : d.score === null ? 'یافته‌ها ثبت شد' : 'ارزیابی ثبت شد و متقاضی به مرحله‌ی بعد رفت'}>
-          {[d.evaluator?.fullName, d.submittedAt ? day(d.submittedAt) : null].filter(Boolean).join(' · ')}. ارزیابی ثبت‌شده تغییر نمی‌کند و شرکت امتیاز و متن آن را نمی‌بیند.
+        <Alert tone={d.passed === false ? 'warning' : 'success'} icon={d.passed === false ? <TriangleAlert aria-hidden /> : <CheckCircle2 aria-hidden />} title={doneTitle}>
+          {[d.evaluator?.fullName, d.submittedAt ? day(d.submittedAt) : null].filter(Boolean).join(' · ')}. {doneNote}
         </Alert>
       ) : !editable ? (
-        <Alert tone="info" icon={<Lock aria-hidden />} title="فقط خواندنی">این شرکت دیگر در مرحله‌ی پذیرش نیست.</Alert>
+        <Alert tone="info" icon={<Lock aria-hidden />} title="فقط خواندنی">{council ? 'ارزیابی شورا برای این متقاضی بسته است.' : 'این شرکت دیگر در مرحله‌ی پذیرش نیست.'}</Alert>
       ) : null}
       {actionError ? <Alert tone="danger" title="انجام نشد">{actionError}</Alert> : null}
       {save.kind === 'stale' ? (
@@ -239,11 +244,27 @@ export function EvaluationEditor({ d, routes }: { d: EvaluationDetail; routes: E
                 {!submitted ? (
                   <ProgressBar className="mt-4" value={criteria ? Math.round((live.answered / criteria) * 100) : 0} label={`معیارهای امتیازدار: ${n(live.answered)} از ${n(criteria)}`} />
                 ) : null}
-                <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-[14.5px]">
-                  <span className="text-muted">حد نصاب این مرحله</span>
-                  <span className="font-medium text-text-strong tabular">{d.passScore === null ? 'ندارد' : toPersianDigits(String(d.passScore))}</span>
-                </div>
-                {!submitted && d.passScore !== null && live.score !== null ? (
+                {council ? (
+                  <>
+                    <dl className="mt-4 space-y-2 border-t border-border pt-4 text-[14.5px]">
+                      <div className="flex items-center justify-between">
+                        <dt className="text-muted">پذیرفته از</dt>
+                        <dd className="font-medium text-text-strong tabular">{d.thresholds?.accept == null ? 'تعیین نشده' : toPersianDigits(String(d.thresholds.accept))}</dd>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <dt className="text-muted">پذیرش مشروط از</dt>
+                        <dd className="font-medium text-text-strong tabular">{d.thresholds?.conditional == null ? 'ندارد' : toPersianDigits(String(d.thresholds.conditional))}</dd>
+                      </div>
+                    </dl>
+                    <p className="mt-2 text-[13px] leading-6 text-muted">نتیجه از میانگین امتیاز همه‌ی اعضای شورا حساب می‌شود، نه از امتیاز یک نفر.</p>
+                  </>
+                ) : (
+                  <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-[14.5px]">
+                    <span className="text-muted">حد نصاب این مرحله</span>
+                    <span className="font-medium text-text-strong tabular">{d.passScore === null ? 'ندارد' : toPersianDigits(String(d.passScore))}</span>
+                  </div>
+                )}
+                {!council && !submitted && d.passScore !== null && live.score !== null ? (
                   <p className={cn('mt-2 text-[13px]', live.score >= d.passScore ? 'text-success' : 'text-warning')}>
                     {live.score >= d.passScore ? 'با امتیاز فعلی، متقاضی به مرحله‌ی بعد می‌رود.' : 'با امتیاز فعلی، پرونده زیر حد نصاب می‌ماند و منتظر تصمیم مدیر می‌شود.'}
                   </p>
@@ -291,7 +312,11 @@ export function EvaluationEditor({ d, routes }: { d: EvaluationDetail; routes: E
         }
       >
         بعد از ثبت، پاسخ‌ها و امتیاز {d.stage === 'psychological' ? '' : `(${live.score === null ? '—' : live.score.toLocaleString('fa-IR')}) `}ثابت می‌ماند و دیگر تغییر نمی‌کند.
-        {d.passScore !== null && live.score !== null && live.score < d.passScore ? ' امتیاز زیر حد نصاب است؛ پرونده برای تصمیم به مدیر می‌رود.' : ' متقاضی به مرحله‌ی بعد می‌رود.'}
+        {council
+          ? ' اعضای دیگر شورا امتیاز شما را تا حساب شدن نتیجه نمی‌بینند.'
+          : d.passScore !== null && live.score !== null && live.score < d.passScore
+            ? ' امتیاز زیر حد نصاب است؛ پرونده برای تصمیم به مدیر می‌رود.'
+            : ' متقاضی به مرحله‌ی بعد می‌رود.'}
       </Dialog>
       <Dialog
         open={dialog === 'discard'}
@@ -304,7 +329,7 @@ export function EvaluationEditor({ d, routes }: { d: EvaluationDetail; routes: E
           </>
         }
       >
-        پاسخ‌های این پیش‌نویس پاک می‌شود و همکاران دیگر می‌توانند ارزیابی این مرحله را شروع کنند.
+        {council ? 'پاسخ‌های این پیش‌نویس پاک می‌شود؛ هر وقت خواستید می‌توانید دوباره شروع کنید.' : 'پاسخ‌های این پیش‌نویس پاک می‌شود و همکاران دیگر می‌توانند ارزیابی این مرحله را شروع کنند.'}
       </Dialog>
     </div>
   );
@@ -316,6 +341,7 @@ const STAGE_NAME: Record<EvaluationDetail['stage'], string> = {
   language: 'ارزیابی زبان',
   business_knowledge: 'ارزیابی دانش کسب‌وکار',
   psychological: 'ارزیابی روان‌شناختی',
+  council: 'مصاحبه‌ی شورای راهبردی',
 };
 
 function SaveStatus({ save, editable, updatedAt }: { save: SaveState; editable: boolean; updatedAt: string }) {

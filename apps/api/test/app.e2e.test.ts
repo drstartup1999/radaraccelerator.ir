@@ -1293,6 +1293,78 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
     expect(row).toMatchObject({ status: 'new', evaluationId: null });
   });
 
+  async function atCouncil() {
+    const applied = await appliedCompany();
+    const coach = await pastCoaches(applied.applicationId);
+    await evaluate(await signIn('09000000013'), '/mentor/evaluations', applied.applicationId, 'language', { lgspeak: 4, lgwrite: 4 }, 'زبان تجاری خوب است.');
+    await evaluate(await signIn('09000000012'), '/mentor/evaluations', applied.applicationId, 'business_knowledge', { bkmarket: 4, bkmodel: 4, bkrules: 4 }, 'دانش کسب‌وکار کافی است.');
+    return { ...applied, coach };
+  }
+  async function councilEvaluate(cookie: string, applicationId: string, answers: Record<string, number>, comment: string) {
+    const { id } = (await http().post(`/council/admission/applications/${applicationId}/evaluation`).set('Cookie', cookie).expect(201)).body;
+    const ev = (await http().get(`/council/admission/evaluations/${id}`).set('Cookie', cookie).expect(200)).body;
+    const saved = (await http().put(`/council/admission/evaluations/${id}`).set('Cookie', cookie).send({ answers, comment, expectedUpdatedAt: ev.updatedAt }).expect(200)).body;
+    return { id: id as string, ev, done: (await http().post(`/council/admission/evaluations/${id}/submit`).set('Cookie', cookie).send({ expectedUpdatedAt: saved.updatedAt }).expect(201)).body };
+  }
+
+  it('council members evaluate independently; the averaged score decides the outcome (P-40)', async () => {
+    const first = await signIn('09000000014');
+    const second = await signIn('09000000015');
+    const applied = await appliedCompany();
+    // Not at the council stage yet: not listed, not reachable.
+    const early = (await http().get('/council/admission').query({ filter: 'todo' }).set('Cookie', first).expect(200)).body;
+    expect(early.rows.some((r: { applicationId: string }) => r.applicationId === applied.applicationId)).toBe(false);
+    await http().get(`/council/admission/applications/${applied.applicationId}`).set('Cookie', first).expect(404);
+    await http().post(`/council/admission/applications/${applied.applicationId}/evaluation`).set('Cookie', first).expect(404);
+
+    const { cookie, applicationId, coach } = await atCouncil().then(async (x) => x);
+    const todo = (await http().get('/council/admission').set('Cookie', first).expect(200)).body;
+    expect(todo.rows.find((r: { applicationId: string }) => r.applicationId === applicationId)).toMatchObject({ you: 'not_started', submitted: 0, members: 2, formReady: true, result: null });
+    const file = (await http().get(`/council/admission/applications/${applicationId}`).set('Cookie', first).expect(200)).body;
+    expect(file).toMatchObject({ open: true, canStart: true, myEvaluationId: null, thresholds: { accept: 4, conditional: 3 }, result: null });
+    expect(file.earlier.map((e: { stage: string }) => e.stage)).toEqual(['cv_review', 'initial_interview', 'language', 'business_knowledge']);
+    expect(file.earlier[2].comment).toBe('زبان تجاری خوب است.');
+    expect(file.profile).toBeTruthy();
+    await http().get('/council/admission').set('Cookie', cookie).expect(403);
+    await http().get('/council/admission').set('Cookie', coach).expect(403);
+
+    const one = await councilEvaluate(first, applicationId, { ccteam: 5, ccproduct: 4, ccmarket: 4, ccfit: 3 }, 'تیم قوی و محصول آماده است.');
+    expect(one.done).toMatchObject({ status: 'submitted', score: 4.17, editable: false, stage: 'council' });
+    // Independence: the other member cannot open it, and nobody sees scores before the result.
+    await http().get(`/council/admission/evaluations/${one.id}`).set('Cookie', second).expect(404);
+    const waiting = (await http().get(`/council/admission/applications/${applicationId}`).set('Cookie', second).expect(200)).body;
+    expect(waiting.result).toBeNull();
+    expect(waiting.members.every((m: { score: number | null }) => m.score === null)).toBe(true);
+    expect(waiting.members.find((m: { you: boolean }) => !m.you).state).toBe('submitted');
+    const firstQueue = (await http().get('/council/admission').query({ filter: 'waiting' }).set('Cookie', first).expect(200)).body;
+    expect(firstQueue.rows.some((r: { applicationId: string }) => r.applicationId === applicationId)).toBe(true);
+    // Incomplete submissions are refused.
+    const { id: twoId } = (await http().post(`/council/admission/applications/${applicationId}/evaluation`).set('Cookie', second).expect(201)).body;
+    const draft = (await http().get(`/council/admission/evaluations/${twoId}`).set('Cookie', second).expect(200)).body;
+    await http().post(`/council/admission/evaluations/${twoId}/submit`).set('Cookie', second).send({ expectedUpdatedAt: draft.updatedAt }).expect(400);
+    const two = await councilEvaluate(second, applicationId, { ccteam: 4, ccproduct: 3, ccmarket: 3, ccfit: 3 }, 'بازار هدف هنوز روشن نیست.');
+    expect(two.id).toBe(twoId);
+
+    const decided = (await http().get(`/council/admission/applications/${applicationId}`).set('Cookie', first).expect(200)).body;
+    expect(decided.result).toMatchObject({ score: 3.75, outcome: 'conditional', acceptScore: 4, conditionalScore: 3, memberCount: 2 });
+    expect(decided.result.criteria.map((c: { average: number }) => c.average)).toEqual([4.5, 3.5, 3.5, 3]);
+    expect(decided.members.map((m: { score: number }) => m.score).sort()).toEqual([3.33, 4.17]);
+    expect(decided.open).toBe(false);
+    await http().put(`/council/admission/evaluations/${one.id}`).set('Cookie', first).send({ answers: {}, comment: 'x', expectedUpdatedAt: one.done.updatedAt }).expect(400);
+    const list = (await http().get('/council/admission').query({ filter: 'decided' }).set('Cookie', first).expect(200)).body;
+    expect(list.rows.find((r: { applicationId: string }) => r.applicationId === applicationId).result).toEqual({ score: 3.75, outcome: 'conditional' });
+    const audit = await prisma.client.auditLog.findFirst({ where: { entityId: applicationId, action: 'council.result_computed' } });
+    expect(audit).toBeTruthy();
+
+    // The coach sees the result; the company still only sees that the council stage is under way.
+    const companyId = decided.company.id;
+    const overview = (await http().get(`/coach/companies/${companyId}`).set('Cookie', coach).expect(200)).body;
+    expect(overview.admission.stages.at(-1)).toMatchObject({ kind: 'council', state: 'done', council: { submitted: 2, members: 2, result: { score: 3.75, outcome: 'conditional' } } });
+    const page = (await http().get('/workspace/company/application').set('Cookie', cookie).expect(200)).body;
+    expect(page.current.stages.at(-1).state).toBe('current');
+    expect(JSON.stringify(page)).not.toMatch(/score|outcome|conditional|بازار هدف هنوز/);
+  });
+
   it('follow-up requests reach the company, which answers once; coaches close them (§3.3 B.3)', async () => {
     const coach = await signIn('09000000011');
     const { cookie, applicationId } = await appliedCompany();

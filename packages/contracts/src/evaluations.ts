@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ADMISSION_STAGE_LABELS, UNSCORED_STAGES, type AdmissionStageKind, type StageEvaluatorRole } from './admission.js';
 import type { PersonRef } from './admin-programs.js';
 import { allFields, scoreFields, validateAnswers, weightedScore, type Answers, type FormDefinition } from './forms.js';
+import type { CouncilOutcome } from './council.js';
 import type { FileMeta } from './files.js';
 
 /**
@@ -14,21 +15,24 @@ import type { FileMeta } from './files.js';
  * Scores, comments and stage results are internal. Companies only ever see which stage they are in (P-38).
  */
 
-/** Stages evaluated one by one by staff before the Strategic Council (5.4 handles the council). */
+/** Stages evaluated one by one by staff before the Strategic Council (the council's own evaluations: council.ts). */
 export const EVALUATED_STAGES = ['cv_review', 'initial_interview', 'language', 'business_knowledge', 'psychological'] as const satisfies readonly AdmissionStageKind[];
 export type EvaluatedStage = (typeof EVALUATED_STAGES)[number];
 export const isEvaluatedStage = (k: string): k is EvaluatedStage => (EVALUATED_STAGES as readonly string[]).includes(k);
+/** Stages with an evaluation form: the staff stages and the council's independent member evaluations (5.4, P-40). */
+export type ScoredStage = EvaluatedStage | 'council';
 
 export const EVALUATION_STATUSES = ['draft', 'submitted'] as const;
 export type EvaluationStatus = (typeof EVALUATION_STATUSES)[number];
 
 /** What the evaluator writes next to the criteria, named for the stage (§3.3 B). */
-export const EVALUATION_COMMENT_LABELS: Record<EvaluatedStage, { label: string; hint: string }> = {
+export const EVALUATION_COMMENT_LABELS: Record<ScoredStage, { label: string; hint: string }> = {
   cv_review: { label: 'جمع‌بندی و نظر شما', hint: 'نقاط قوت و ضعف پرونده و دلیل امتیازها. شرکت این متن را نمی‌بیند.' },
   initial_interview: { label: 'یادداشت مصاحبه و بازخورد', hint: 'آن‌چه در مصاحبه گذشت و بازخورد شما. شرکت این متن را نمی‌بیند.' },
   language: { label: 'جمع‌بندی ارزیابی زبان', hint: 'شرکت این متن را نمی‌بیند.' },
   business_knowledge: { label: 'جمع‌بندی ارزیابی دانش کسب‌وکار', hint: 'شرکت این متن را نمی‌بیند.' },
   psychological: { label: 'یافته‌های مرتبط', hint: 'فقط برای شناخت بیشتر؛ در امتیاز پذیرش اثر ندارد. شرکت این متن را نمی‌بیند.' },
+  council: { label: 'جمع‌بندی شما از پرونده و مصاحبه‌ی نهایی', hint: 'اعضای دیگر شورا تا وقتی نتیجه حساب نشده آن را نمی‌بینند. شرکت هرگز نمی‌بیند.' },
 };
 export const EVALUATION_COMMENT_MAX = 4000;
 
@@ -48,7 +52,7 @@ export const discardEvaluationSchema = submitEvaluationSchema;
  * What still blocks submitting an evaluation: required questions, every scoring criterion, and the comment.
  * Psychological findings carry no score (P-26), so their criteria are not required.
  */
-export function evaluationProblems(stage: EvaluatedStage, d: FormDefinition, answers: Answers, commentText: string): { fields: Record<string, string>; comment: string | null } {
+export function evaluationProblems(stage: ScoredStage, d: FormDefinition, answers: Answers, commentText: string): { fields: Record<string, string>; comment: string | null } {
   const fields = validateAnswers(d, answers);
   if (stage !== 'psychological') {
     for (const f of scoreFields(d)) if (typeof answers[f.id] !== 'number' && !fields[f.id]) fields[f.id] = 'به این معیار امتیاز دهید.';
@@ -100,7 +104,7 @@ export function stageStates(stages: StageResultInput[], applicationSubmitted: bo
       open = applicationSubmitted;
       continue;
     }
-    if (s.submitted && isEvaluatedStage(s.kind)) {
+    if (s.submitted && (isEvaluatedStage(s.kind) || s.kind === 'council')) {
       if (s.submitted.passed === false) {
         out.push('held');
         open = false;
@@ -122,7 +126,7 @@ export function companyStageState(s: StageState): 'done' | 'current' | 'upcoming
 
 export interface EvaluationSummary {
   id: string;
-  stage: EvaluatedStage;
+  stage: ScoredStage;
   status: EvaluationStatus;
   evaluator: PersonRef | null;
   /** Weighted score on the form's scale (submitted only). */
@@ -149,6 +153,8 @@ export interface StageProgress {
   passScore: number | null;
   scored: boolean;
   evaluation: EvaluationSummary | null;
+  /** Council stage: members' progress and the automatic result (P-40); internal like every score. */
+  council?: { submitted: number; members: number; result: { score: number; outcome: CouncilOutcome | null } | null };
 }
 
 export const stageScored = (k: AdmissionStageKind) => !UNSCORED_STAGES.includes(k);
@@ -211,6 +217,8 @@ export interface EvaluationDetail extends EvaluationSummary {
   application: { form: { name: string; version: number; definition: FormDefinition } | null; answers: Answers; files: Record<string, FileMeta> };
   /** Earlier submitted stages of the same application, for context (internal). */
   earlier: EvaluationSummary[];
+  /** Council stage only: the program's thresholds (accept, conditional) the averaged score is judged by. */
+  thresholds?: { accept: number | null; conditional: number | null };
 }
 
 /** Row of the coach's admission overview (§3.3 A). */

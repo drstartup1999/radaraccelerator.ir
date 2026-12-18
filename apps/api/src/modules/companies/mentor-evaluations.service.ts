@@ -115,7 +115,7 @@ export class MentorEvaluationsService {
     }
     // Done by the user: their submitted evaluations stay readable after the applicant moves on.
     for (const e of mine) {
-      if (e.status !== 'submitted') continue;
+      if (e.status !== 'submitted' || !isEvaluatedStage(e.stage)) continue;
       const a = byApp.get(e.applicationId);
       if (!a) continue;
       const roles = scope.byId.get(a.programId)?.roles ?? [];

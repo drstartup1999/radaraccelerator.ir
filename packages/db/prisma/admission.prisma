@@ -65,6 +65,8 @@ model Application {
   updatedAt       DateTime          @updatedAt
   evaluations     Evaluation[]
   infoRequests    InfoRequest[]
+  councilEvaluations CouncilEvaluation[]
+  councilResult   CouncilResult?
 
   @@unique([companyId, programId])
   @@index([programId, status])
@@ -136,4 +138,61 @@ model InfoRequest {
   @@index([companyId, status])
   @@index([programId, status])
   @@map("info_requests")
+}
+
+/// One Strategic Council member's independent evaluation of an application at the council stage (Council spec
+/// §3.2, P-40). Each member owns their own; submitting freezes answers and score. Members never see or change
+/// another member's draft, and only see others' scores once the council result exists.
+model CouncilEvaluation {
+  id            String           @id @default(uuid()) @db.Uuid
+  applicationId String           @db.Uuid
+  programId     String           @db.Uuid
+  companyId     String           @db.Uuid
+  /// Published FormVersion (forms module) of the council stage when the member started.
+  formVersionId String           @db.Uuid
+  memberId      String           @db.Uuid
+  status        EvaluationStatus @default(draft)
+  answers       Json
+  comment       String           @default("")
+  /// Weighted score on the form's scale, set on submit.
+  score         Decimal?         @db.Decimal(6, 2)
+  submittedAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  application   Application      @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+
+  @@unique([applicationId, memberId])
+  @@index([memberId, status])
+  @@index([programId, status])
+  @@map("council_evaluations")
+}
+
+enum CouncilOutcome {
+  accepted
+  conditional
+  rejected
+}
+
+/// The automatic council result (Council spec §3.2 "Automatic Scoring"): per-criterion averages of the submitted
+/// member evaluations, the weighted overall score and the outcome from the program's thresholds as they were then.
+/// Written once, when every council member of the program has submitted; never edited.
+model CouncilResult {
+  id               String          @id @default(uuid()) @db.Uuid
+  applicationId    String          @unique @db.Uuid
+  programId        String          @db.Uuid
+  companyId        String          @db.Uuid
+  formVersionId    String          @db.Uuid
+  memberCount      Int
+  /// { [criterionId]: average } over the submitted member evaluations.
+  averages         Json
+  score            Decimal         @db.Decimal(6, 2)
+  acceptScore      Decimal?        @db.Decimal(6, 2)
+  conditionalScore Decimal?        @db.Decimal(6, 2)
+  /// Null when the admin had not set the thresholds; the admin decides then (5.5).
+  outcome          CouncilOutcome?
+  computedAt       DateTime        @default(now())
+  application      Application     @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+
+  @@index([programId, outcome])
+  @@map("council_results")
 }

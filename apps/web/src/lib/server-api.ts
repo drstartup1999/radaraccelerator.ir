@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CompanyProfileView, TeamView, ApplicationPage } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, CompanyProfileView, TeamView, ApplicationPage } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -320,4 +320,20 @@ export function getMentorEvaluations(query: { filter?: string; program?: string;
 
 export function getMentorEvaluation(id: string): Promise<EvaluationDetail> {
   return apiGet<EvaluationDetail>(`/mentor/evaluations/${encodeURIComponent(id)}`);
+}
+
+export function getCouncilDashboard(): Promise<CouncilDashboard> {
+  return apiGet<CouncilDashboard>('/council/dashboard');
+}
+
+export function getCouncilAdmission(query: { filter?: string; program?: string; q?: string }): Promise<CouncilAdmissionPage> {
+  return apiGet<CouncilAdmissionPage>(`/council/admission${qs(query)}`);
+}
+
+export function getCouncilApplicant(id: string): Promise<CouncilApplicantDetail> {
+  return apiGet<CouncilApplicantDetail>(`/council/admission/applications/${encodeURIComponent(id)}`);
+}
+
+export function getCouncilEvaluation(id: string): Promise<EvaluationDetail> {
+  return apiGet<EvaluationDetail>(`/council/admission/evaluations/${encodeURIComponent(id)}`);
 }
