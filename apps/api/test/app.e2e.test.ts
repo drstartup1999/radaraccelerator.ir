@@ -1432,6 +1432,116 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
     });
   });
 
+  describe('tasks (P-43)', () => {
+    const msg = 'با سپاس از شرکت شما؛ نتیجه‌ی پذیرش [آزمایشی] اعلام می‌شود.';
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+    async function accepted() {
+      const admin = await signIn('09000000021');
+      const { cookie, applicationId } = await atCouncil();
+      await councilEvaluate(await signIn('09000000014'), applicationId, { ccteam: 5, ccproduct: 5, ccmarket: 4, ccfit: 4 }, 'تیم و محصول آماده‌ی ورود به بازار است.');
+      await councilEvaluate(await signIn('09000000015'), applicationId, { ccteam: 4, ccproduct: 5, ccmarket: 4, ccfit: 5 }, 'هر دو آماده‌اند.');
+      await http().post(`/admin/programs/${OPEN_PROGRAM}/applicants/${applicationId}/announce`).set('Cookie', admin).send({ message: msg }).expect(200);
+      const dash = (await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body;
+      return { cookie, companyId: dash.company.id as string };
+    }
+
+    it('the admin keeps program tasks; a coach assigns one, reviews, asks for a revision and accepts', async () => {
+      const admin = await signIn('09000000021');
+      const coach = await signIn('09000000011');
+      const base = `/admin/programs/${OPEN_PROGRAM}/tasks`;
+      const t = (await http().get(base).set('Cookie', admin).expect(200)).body;
+      expect(t).toMatchObject({ editable: true });
+      const list = [
+        { title: 'تحلیل بازار هدف', description: 'بازار هدف اول را با داده‌ی گمرک تحلیل کنید.', deliverables: ['گزارش تحلیل بازار', ''], priority: 'high' },
+        { title: 'کاتالوگ صادراتی', description: 'کاتالوگ انگلیسی محصولات.' },
+      ];
+      await http().put(base).set('Cookie', coach).send({ tasks: list, version: t.version }).expect(403);
+      let saved = (await http().put(base).set('Cookie', admin).send({ tasks: list, version: t.version }).expect(200)).body;
+      expect(saved.tasks).toMatchObject([{ title: 'تحلیل بازار هدف', deliverables: ['گزارش تحلیل بازار'], priority: 'high', assigned: 0 }, { priority: 'normal' }]);
+      await http().put(base).set('Cookie', admin).send({ tasks: list, version: t.version }).expect(409);
+
+      // Applicants see their admission work, not acceleration tasks.
+      const applicant = await appliedCompany();
+      await http().post(`/coach/admission/applications/${applicant.applicationId}/requests`).set('Cookie', coach).send({ body: 'لطفاً گواهی ثبت شرکت را بارگذاری کنید.' }).expect(201);
+      const adm = (await http().get('/workspace/company/tasks').set('Cookie', applicant.cookie).expect(200)).body;
+      expect(adm).toMatchObject({ state: 'admission', tasks: [], admission: [{ kind: 'request', open: true, href: '/workspace/company/application#requests' }] });
+      const applicantId = (await http().get('/workspace/company/dashboard').set('Cookie', applicant.cookie).expect(200)).body.company.id;
+      await http().post(`/coach/monitoring/${applicantId}/tasks`).set('Cookie', coach).send({ title: 'وظیفه', description: 'برای متقاضی نباید ساخته شود.' }).expect(404);
+
+      const { cookie, companyId } = await accepted();
+      const team = (await http().get('/workspace/company/team').set('Cookie', cookie).expect(200)).body;
+      const memberId = team.members[0].userId;
+      const tasksUrl = `/coach/monitoring/${companyId}/tasks`;
+      const staff = (await http().get(tasksUrl).set('Cookie', coach).expect(200)).body;
+      expect(staff).toMatchObject({ editable: true, tasks: [], programTasks: [{ title: 'تحلیل بازار هدف' }, { title: 'کاتالوگ صادراتی' }] });
+      const resource = (await http().post(`${tasksUrl}/files`).query({ name: 'راهنما.pdf' }).set('Cookie', coach).set('Content-Type', 'application/octet-stream').send(pdf).expect(201)).body;
+      await http().post(tasksUrl).set('Cookie', coach).send({ title: 'کوتاه', description: 'کم' }).expect(400);
+      await http().post(tasksUrl).set('Cookie', coach).send({ title: 'تحلیل بازار', description: 'بازار هدف را تحلیل کنید.', assigneeId: '00000000-0000-4000-8000-000000000000' }).expect(400);
+      let task = (await http().post(tasksUrl).set('Cookie', coach).send({ programTaskId: saved.tasks[0].id, title: 'تحلیل بازار هدف', description: 'بازار هدف اول را با داده‌ی گمرک تحلیل کنید.', deliverables: ['گزارش تحلیل بازار'], priority: 'high', dueOn: '2020-02-01', assigneeId: memberId, fileIds: [resource.id] }).expect(201)).body;
+      expect(task).toMatchObject({ source: 'program', status: 'open', overdue: true, resources: [{ id: resource.id }], changes: [{ summary: 'وظیفه‌ی «تحلیل بازار هدف» محول شد' }] });
+      const own = (await http().post(tasksUrl).set('Cookie', coach).send({ title: 'معرفی به نماینده', description: 'با نماینده‌ی محلی جلسه بگذارید و نتیجه را بنویسید.' }).expect(201)).body;
+      expect(own).toMatchObject({ source: 'coach', assignee: null, dueOn: null });
+
+      // Moving a deadline needs a reason; stale edits are refused.
+      const fields = { title: task.title, description: task.description, deliverables: task.deliverables, priority: task.priority, assigneeId: memberId, fileIds: [resource.id] };
+      await http().put(`${tasksUrl}/${task.id}`).set('Cookie', coach).send({ ...fields, dueOn: '2027-01-01', previousDueOn: '2020-02-01', version: task.updatedAt }).expect(400);
+      const moved = (await http().put(`${tasksUrl}/${task.id}`).set('Cookie', coach).send({ ...fields, dueOn: '2027-01-01', previousDueOn: '2020-02-01', reason: 'داده‌ی گمرک دیر رسید.', version: task.updatedAt }).expect(200)).body;
+      expect(moved.overdue).toBe(false);
+      expect(moved.changes[0]).toMatchObject({ summary: 'ویرایش: مهلت', reason: 'داده‌ی گمرک دیر رسید.' });
+      await http().put(`${tasksUrl}/${task.id}`).set('Cookie', coach).send({ ...fields, priority: 'low', dueOn: '2027-01-01', previousDueOn: '2027-01-01', version: task.updatedAt }).expect(409);
+
+      // The company sees its tasks, sends work; a second send waits for the review.
+      const mine = (await http().get('/workspace/company/tasks').set('Cookie', cookie).expect(200)).body;
+      expect(mine).toMatchObject({ state: 'active', counts: { open: 2 } });
+      const detail = (await http().get(`/workspace/company/tasks/${task.id}`).set('Cookie', cookie).expect(200)).body;
+      expect(detail).toMatchObject({ canSubmit: true, resources: [{ name: 'راهنما.pdf' }], assignee: { id: memberId } });
+      expect(detail).not.toHaveProperty('changes');
+      expect(JSON.stringify(detail)).not.toMatch(/دیر رسید/);
+      await http().get(`/workspace/company/files/${resource.id}`).set('Cookie', cookie).expect(200);
+      const work = (await http().post(`/workspace/company/tasks/${task.id}/files`).query({ name: 'گزارش.pdf' }).set('Cookie', cookie).set('Content-Type', 'application/octet-stream').send(pdf).expect(201)).body;
+      await http().post(`/workspace/company/tasks/${task.id}/submit`).set('Cookie', cookie).send({ note: 'کوتاه' }).expect(400);
+      const sent = (await http().post(`/workspace/company/tasks/${task.id}/submit`).set('Cookie', cookie).send({ note: 'گزارش تحلیل بازار امارات پیوست شد.', fileIds: [work.id] }).expect(200)).body;
+      expect(sent).toMatchObject({ status: 'submitted', canSubmit: false, submissionsList: [{ number: 1, files: [{ id: work.id }], review: null }] });
+      await http().post(`/workspace/company/tasks/${task.id}/submit`).set('Cookie', cookie).send({ note: 'دوباره می‌فرستیم برای اطمینان.' }).expect(409);
+      const other = await accepted();
+      await http().get(`/workspace/company/tasks/${task.id}`).set('Cookie', other.cookie).expect(404);
+
+      // The coach sees it waiting, asks for a revision, then accepts.
+      const mon = (await http().get('/coach/monitoring').set('Cookie', coach).expect(200)).body;
+      expect(mon.rows.find((r: { companyId: string }) => r.companyId === companyId)).toMatchObject({ awaitingReview: 1 });
+      expect(mon.awaitingReview.some((r: { taskId: string }) => r.taskId === task.id)).toBe(true);
+      expect((await http().get('/coach/dashboard').set('Cookie', coach).expect(200)).body.reviewCount).toBeGreaterThan(0);
+      await http().get(`${tasksUrl}/${task.id}/files/${work.id}`).set('Cookie', coach).expect(200);
+      const sub = sent.submissionsList[0].id;
+      await http().post(`${tasksUrl}/${task.id}/complete`).set('Cookie', coach).send({ reason: 'بدون بررسی بسته شود.' }).expect(409);
+      await http().post(`${tasksUrl}/${task.id}/review`).set('Cookie', coach).send({ submissionId: sub, verdict: 'revision' }).expect(400);
+      task = (await http().post(`${tasksUrl}/${task.id}/review`).set('Cookie', coach).send({ submissionId: sub, verdict: 'revision', feedback: 'سهم بازار رقبا را هم اضافه کنید.' }).expect(200)).body;
+      expect(task.status).toBe('revision');
+      const back = (await http().get(`/workspace/company/tasks/${task.id}`).set('Cookie', cookie).expect(200)).body;
+      expect(back).toMatchObject({ status: 'revision', canSubmit: true, submissionsList: [{ review: { verdict: 'revision', feedback: 'سهم بازار رقبا را هم اضافه کنید.' } }] });
+      const again = (await http().post(`/workspace/company/tasks/${task.id}/submit`).set('Cookie', cookie).send({ note: 'سهم بازار رقبا اضافه شد.', fileIds: [work.id] }).expect(200)).body;
+      expect(again.submissionsList.map((s: { number: number }) => s.number)).toEqual([2, 1]);
+      await http().post(`${tasksUrl}/${task.id}/review`).set('Cookie', coach).send({ submissionId: sub, verdict: 'accepted' }).expect(409);
+      task = (await http().post(`${tasksUrl}/${task.id}/review`).set('Cookie', coach).send({ submissionId: again.submissionsList[0].id, verdict: 'accepted', feedback: 'عالی بود.' }).expect(200)).body;
+      expect(task).toMatchObject({ status: 'done', completedAt: expect.any(String) });
+      await http().put(`${tasksUrl}/${task.id}`).set('Cookie', coach).send({ ...fields, dueOn: '2027-01-01', previousDueOn: '2027-01-01', version: task.updatedAt }).expect(409);
+
+      // Cancelling needs a reason the company sees; the program task counts its use.
+      const cancelled = (await http().post(`${tasksUrl}/${own.id}/cancel`).set('Cookie', coach).send({ reason: 'با جلسه‌ی منتورینگ جایگزین شد.' }).expect(200)).body;
+      expect(cancelled).toMatchObject({ status: 'cancelled', closedNote: 'با جلسه‌ی منتورینگ جایگزین شد.' });
+      saved = (await http().get(base).set('Cookie', admin).expect(200)).body;
+      expect(saved.tasks[0].assigned).toBe(1);
+      const dash = (await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body;
+      expect(dash.tasks).toMatchObject({ open: 0, revision: 0, submitted: 0, next: null });
+      const docs = (await http().get('/workspace/company/documents').set('Cookie', cookie).expect(200)).body;
+      expect(docs.documents.filter((d: { source: string }) => d.source === 'task')).toHaveLength(2);
+      // The company cannot reach coach routes; audit has the trail.
+      await http().post(`${tasksUrl}/${own.id}/cancel`).set('Cookie', cookie).send({ reason: 'تلاش شرکت برای لغو.' }).expect(403);
+      const actions = (await prisma.client.auditLog.findMany({ where: { entityId: companyId, action: { startsWith: 'task.' } } })).map((a) => a.action);
+      expect(new Set(actions)).toEqual(new Set(['task.assigned', 'task.updated', 'task.submitted', 'task.reviewed', 'task.cancelled']));
+    });
+  });
+
   describe('admission decisions (P-41)', () => {
     const base = `/admin/programs/${OPEN_PROGRAM}/applicants`;
     const msg = 'با سپاس از شرکت شما؛ نتیجه‌ی پذیرش [آزمایشی] اعلام می‌شود.';

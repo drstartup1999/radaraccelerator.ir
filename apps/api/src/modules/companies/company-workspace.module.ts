@@ -1,6 +1,8 @@
 import { AccelerationModule } from '../acceleration/acceleration.module.js';
 import { CoachMonitoringController, CompanyProgramController } from './roadmaps.controller.js';
 import { CompanyRoadmapsService } from './roadmaps.service.js';
+import { CoachTasksController, CompanyTasksController } from './tasks.controller.js';
+import { CompanyTasksService } from './tasks.service.js';
 import { BadRequestException, Body, Controller, Delete, Get, Module, Param, ParseUUIDPipe, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import {
@@ -211,7 +213,7 @@ export class CompanyDocumentsController {
 /** Company, coach, mentor/evaluator and council workspaces over companies (coach views reuse the company services). Separate from CompaniesModule (which identity imports) so it can use identity, programs and admission without a cycle. */
 @Module({
   imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule, FilesModule, AccelerationModule],
-  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyConditionsController, CompanyFilesController, CompanyDocumentsController, CoachDashboardController, CoachCompaniesController, CoachAdmissionController, MentorDashboardController, MentorEvaluationsController, CouncilDashboardController, CouncilAdmissionController, CoachMonitoringController, CompanyProgramController],
-  providers: [CompanyWorkspaceService, CompanyApplicationService, CompanyDocumentsService, CoachWorkspaceService, CoachAdmissionService, MentorEvaluationsService, CouncilWorkspaceService, CompanyRoadmapsService],
+  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyConditionsController, CompanyFilesController, CompanyDocumentsController, CoachDashboardController, CoachCompaniesController, CoachAdmissionController, MentorDashboardController, MentorEvaluationsController, CouncilDashboardController, CouncilAdmissionController, CoachMonitoringController, CompanyProgramController, CoachTasksController, CompanyTasksController],
+  providers: [CompanyWorkspaceService, CompanyApplicationService, CompanyDocumentsService, CoachWorkspaceService, CoachAdmissionService, MentorEvaluationsService, CouncilWorkspaceService, CompanyRoadmapsService, CompanyTasksService],
 })
 export class CompanyWorkspaceModule {}

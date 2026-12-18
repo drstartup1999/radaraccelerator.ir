@@ -1,4 +1,5 @@
 import { RoadmapService } from '../acceleration/roadmap.service.js';
+import { TaskService } from '../acceleration/task.service.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   DECISION_REASON_LABELS,
@@ -52,6 +53,7 @@ export class CompanyWorkspaceService {
     private readonly evaluations: EvaluationsService,
     private readonly decisions: DecisionsService,
     private readonly roadmaps: RoadmapService,
+    private readonly tasks: TaskService,
   ) {}
 
   /** The user's active membership, or 403. */
@@ -255,6 +257,7 @@ export class CompanyWorkspaceService {
     const coaches = [...(await this.users.basics(coachIds)).values()].filter((c) => c.active).map((c) => ({ id: c.id, fullName: c.fullName }));
 
     const roadmapView = enrollment && position === 'participant' ? await this.roadmaps.ensure({ enrollmentId: enrollment.enrollmentId, companyId: m.companyId, programId: enrollment.programId, programTitle: enrollment.programTitle }, true) : null;
+    const taskSummary = enrollment && position === 'participant' ? (await this.tasks.summaries([enrollment.enrollmentId])).get(enrollment.enrollmentId) : undefined;
     const profileDone = completion.percent === 100;
     const steps: CompanyDashboard['steps'] = [];
     if (position === 'registered') {
@@ -299,6 +302,7 @@ export class CompanyWorkspaceService {
       openRequests,
       decision,
       roadmap: roadmapView ? { currentPhase: roadmapView.phases.find((x) => x.state === 'current')?.title ?? null, phases: roadmapView.phases.length, progress: roadmapView.progress } : null,
+      tasks: taskSummary ? { open: taskSummary.counts.open, revision: taskSummary.counts.revision, submitted: taskSummary.counts.submitted, overdue: taskSummary.counts.overdue, next: taskSummary.next } : null,
       coaches,
       openPrograms: open.filter((p) => p.applicationOpen).map((p) => ({ id: p.id, title: p.title, slug: p.path, applyUntil: p.applyUntil })),
       history,

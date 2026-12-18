@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { BackLink } from '@/components/admin/users/bits';
 import { COACH_MONITORING, coachCompanyHref } from '@/components/coach/bits';
 import { CoachRoadmap } from '@/components/roadmap/board';
+import { MonitoringTabs } from '@/components/tasks/monitoring-tabs';
 import { requireModule } from '@/components/workspace/workspace-route';
 import { ApiError, getCoachRoadmap } from '@/lib/server-api';
 
@@ -33,6 +34,7 @@ export default async function CoachRoadmapPage({ params }: { params: Promise<{ c
             </div>
             <Link href={coachCompanyHref(companyId)} className={buttonVariants({ variant: 'secondary' })}>پرونده‌ی شرکت</Link>
           </div>
+          <MonitoringTabs companyId={companyId} active="roadmap" />
           <CoachRoadmap initial={view} />
         </>
       ) : (

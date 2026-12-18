@@ -108,3 +108,97 @@ model RoadmapChange {
   @@index([roadmapId, at])
   @@map("roadmap_changes")
 }
+
+// ─── Tasks (6.1b, P-43) ──────────────────────────────────────────────────────
+
+/// A predefined task of a program (Admin spec §4.3 D). Coaches assign it to companies; removing it only archives it.
+model ProgramTask {
+  id           String    @id @default(uuid()) @db.Uuid
+  programId    String    @db.Uuid
+  position     Int
+  title        String
+  description  String    @default("")
+  /// string[]
+  deliverables Json      @default("[]")
+  priority     String    @default("normal")
+  archivedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([programId, position])
+  @@map("program_tasks")
+}
+
+/// A task assigned to a participant company (Coach spec §3.4 C, Company spec §13.4 A). Acceleration only:
+/// admission requests stay in the admission module (info_requests, admission_conditions).
+model Task {
+  id            String           @id @default(uuid()) @db.Uuid
+  enrollmentId  String           @db.Uuid
+  companyId     String           @db.Uuid
+  programId     String           @db.Uuid
+  /// program | coach
+  source        String
+  programTaskId String?          @db.Uuid
+  title         String
+  description   String
+  /// string[]
+  deliverables  Json             @default("[]")
+  priority      String           @default("normal")
+  dueOn         DateTime?        @db.Date
+  /// A company member's user id; null = the whole company.
+  assigneeId    String?          @db.Uuid
+  /// Files the coach attached (owned by the company, purpose task_resource).
+  fileIds       Json             @default("[]")
+  /// open | submitted | revision | done | cancelled
+  status        String           @default("open")
+  createdById   String           @db.Uuid
+  completedAt   DateTime?
+  closedNote    String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  submissions   TaskSubmission[]
+  events        TaskEvent[]
+
+  @@index([companyId, status])
+  @@index([programId, status])
+  @@index([enrollmentId])
+  @@map("tasks")
+}
+
+/// One delivery of work for a task; never changed after it is sent except for the coach's review.
+model TaskSubmission {
+  id            String    @id @default(uuid()) @db.Uuid
+  taskId        String    @db.Uuid
+  number        Int
+  note          String
+  fileIds       Json      @default("[]")
+  submittedById String    @db.Uuid
+  submittedAt   DateTime  @default(now())
+  /// accepted | revision
+  verdict       String?
+  feedback      String?
+  reviewedById  String?   @db.Uuid
+  reviewedAt    DateTime?
+  task          Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, number])
+  @@index([taskId])
+  @@map("task_submissions")
+}
+
+/// History of a task for staff: created, edited (before/after, reason), reviewed, completed, cancelled.
+model TaskEvent {
+  id      String   @id @default(uuid()) @db.Uuid
+  taskId  String   @db.Uuid
+  actorId String?  @db.Uuid
+  kind    String
+  summary String
+  reason  String?
+  before  Json?
+  after   Json?
+  at      DateTime @default(now())
+  task    Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, at])
+  @@map("task_events")
+}

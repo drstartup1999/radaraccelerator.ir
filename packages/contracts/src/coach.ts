@@ -6,6 +6,7 @@ import type { AnswerValue, FormDefinition } from './forms.js';
 import type { CompanyProfile } from './company-workspace.js';
 import type { CompanyDocument } from './files.js';
 import type { CoachAdmissionView } from './evaluations.js';
+import type { TaskAwaitingReview } from './tasks.js';
 
 /**
  * Coach workspace (Coach spec §3.1–3.2, P-37). Coaches work as one team: every coach sees every company
@@ -96,6 +97,9 @@ export interface CoachDashboard {
   newApplications: { company: { id: string; name: string }; programTitle: string; submittedAt: string }[];
   notes: PersonalNote[];
   programs: { id: string; title: string }[];
+  /** Task submissions waiting for a coach in the coach's programs (6.1b, Coach spec §3.1 B). */
+  awaitingReview: TaskAwaitingReview[];
+  reviewCount: number;
 }
 
 // ── Company overview ─────────────────────────────────────────────────────────

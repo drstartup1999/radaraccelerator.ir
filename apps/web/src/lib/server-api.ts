@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView, ProgramTasksView, StaffTasksView, StaffTaskDetail, CompanyTasksView, CompanyTaskDetail } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -361,4 +361,24 @@ export function getCoachRoadmap(companyId: string): Promise<StaffRoadmapView> {
 
 export function getCompanyProgram(): Promise<CompanyProgramView> {
   return apiGet<CompanyProgramView>('/workspace/company/program');
+}
+
+export function getProgramTasks(programId: string): Promise<ProgramTasksView> {
+  return apiGet<ProgramTasksView>(`/admin/programs/${encodeURIComponent(programId)}/tasks`);
+}
+
+export function getCoachTasks(companyId: string): Promise<StaffTasksView> {
+  return apiGet<StaffTasksView>(`/coach/monitoring/${encodeURIComponent(companyId)}/tasks`);
+}
+
+export function getCoachTask(companyId: string, taskId: string): Promise<StaffTaskDetail> {
+  return apiGet<StaffTaskDetail>(`/coach/monitoring/${encodeURIComponent(companyId)}/tasks/${encodeURIComponent(taskId)}`);
+}
+
+export function getCompanyTasks(): Promise<CompanyTasksView> {
+  return apiGet<CompanyTasksView>('/workspace/company/tasks');
+}
+
+export function getCompanyTask(id: string): Promise<CompanyTaskDetail> {
+  return apiGet<CompanyTaskDetail>(`/workspace/company/tasks/${encodeURIComponent(id)}`);
 }
