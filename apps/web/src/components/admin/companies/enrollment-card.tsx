@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { formatJalaliDate, formatJalaliDateTime } from '@/lib/format';
 import { EnrollmentBadge } from './bits';
 import { CoachTags } from './coach-tags';
+import { GraduationPanel } from './graduation';
 
 const day = (iso: string) => formatJalaliDate(new Date(iso), { dateStyle: 'medium' });
 
@@ -24,6 +25,11 @@ export function EnrollmentCard({ enrollment: e, canManage }: { enrollment: Admin
       <div className="px-5 py-5 md:px-6">
         <CoachTags enrollment={e} canManage={canManage} />
       </div>
+      {e.graduation || (e.canGraduate && canManage) ? (
+        <div className="border-t border-border px-5 py-5 md:px-6">
+          <GraduationPanel enrollment={e} canManage={canManage} />
+        </div>
+      ) : null}
       <div className="grid gap-6 border-t border-border px-5 py-5 md:grid-cols-2 md:px-6">
         <section aria-label="مسیر در برنامه">
           <h3 className="text-[15px] font-semibold">مسیر در برنامه</h3>

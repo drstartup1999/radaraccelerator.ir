@@ -2017,6 +2017,38 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['mentorship.requested', 'mentorship.approved', 'mentorship_report.created', 'mentorship_report.updated']));
     });
 
+    it('graduation and performance (P-53): admin confirms graduation, company keeps read-only records and sees the final summary only', async () => {
+      const admin = await signIn('09000000021');
+      const coach = await signIn('09000000011');
+      const { cookie: company, companyId } = await accepted();
+      const applicant = await appliedCompany();
+
+      const before = (await http().get('/workspace/company/performance').set('Cookie', company).expect(200)).body;
+      expect(before).toMatchObject({ position: 'participant', graduation: null, graduatedAt: null, program: expect.objectContaining({ id: OPEN_PROGRAM }) });
+      expect(before.history.length).toBeGreaterThanOrEqual(2);
+      await http().get('/workspace/company/performance').set('Cookie', applicant.cookie).expect(403);
+
+      const detail = (await http().get(`/admin/companies/${companyId}`).set('Cookie', admin).expect(200)).body;
+      const e = detail.enrollments.find((x: { programId: string }) => x.programId === OPEN_PROGRAM);
+      expect(e).toMatchObject({ canGraduate: true, graduation: null });
+      const body = { summary: 'شرکت همه‌ی فازهای برنامه را به پایان رساند و نخستین صادرات به امارات انجام شد.', internalNote: 'برای دوره‌ی منتورینگ پس از یک سال پیگیری شود.', expectedUpdatedAt: e.updatedAt };
+      await http().post(`/admin/companies/enrollments/${e.id}/graduate`).set('Cookie', coach).send(body).expect(403);
+      await http().post(`/admin/companies/enrollments/${e.id}/graduate`).set('Cookie', admin).send({ ...body, summary: 'کوتاه' }).expect(400);
+      await http().post(`/admin/companies/enrollments/${e.id}/graduate`).set('Cookie', admin).send({ ...body, expectedUpdatedAt: new Date(0).toISOString() }).expect(409);
+      const after = (await http().post(`/admin/companies/enrollments/${e.id}/graduate`).set('Cookie', admin).send(body).expect(200)).body.enrollments.find((x: { id: string }) => x.id === e.id);
+      expect(after).toMatchObject({ subStatus: 'graduated', canGraduate: false, graduation: expect.objectContaining({ internalNote: body.internalNote, summary: body.summary }) });
+      await http().post(`/admin/companies/enrollments/${e.id}/graduate`).set('Cookie', admin).send({ ...body, expectedUpdatedAt: after.updatedAt }).expect(400);
+
+      const perf = (await http().get('/workspace/company/performance').set('Cookie', company).expect(200)).body;
+      expect(perf).toMatchObject({ position: 'graduated', graduatedAt: expect.any(String), graduation: { summary: body.summary } });
+      expect(JSON.stringify(perf)).not.toContain(body.internalNote);
+      expect(perf.history[0].label).toBeTruthy();
+      expect((await http().get('/workspace/company/dashboard').set('Cookie', company).expect(200)).body.graduatedAt).toBeTruthy();
+      // Active workflows close: the company can no longer start a conversation with coaches.
+      await http().post('/workspace/company/coach/conversations').set('Cookie', company).send({ subject: 'پرسش تازه', body: 'آیا هنوز می‌توانیم بپرسیم؟' }).expect(403);
+      expect(await prisma.client.auditLog.count({ where: { action: 'enrollment.graduated', entityId: companyId } })).toBe(1);
+    });
+
     it('meeting records (P-52): coach writes and shares minutes, company sees them without internal notes and closes its actions', async () => {
       const admin = await signIn('09000000021');
       const coach = await signIn('09000000011');

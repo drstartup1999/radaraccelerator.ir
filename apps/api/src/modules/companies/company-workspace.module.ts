@@ -21,7 +21,7 @@ import {
   updateMemberSchema,
   type ApplicationDetail,
   type ApplicationPage,
-  type CompanyDashboard,
+  type CompanyDashboard, type CompanyPerformanceView,
   type CompanyProfileView,
   type CompanyDocumentsView,
   type FileMeta,
@@ -52,6 +52,12 @@ const actor = (user: SessionUser, req: RadarRequest) => ({ id: user.id, ip: clie
 @Controller('workspace/company')
 export class CompanyWorkspaceController {
   constructor(private readonly company: CompanyWorkspaceService) {}
+
+  @RequireCapability('company.performance', 'archived')
+  @Get('performance')
+  performance(@CurrentUser() user: SessionUser): Promise<CompanyPerformanceView> {
+    return this.company.performance(user.id);
+  }
 
   @RequireCapability('company.dashboard')
   @Get('dashboard')

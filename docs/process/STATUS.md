@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۶ — شتاب‌دهی |
-| نقطه‌ی بازبینی فعلی | ۶.۴د — صورت‌جلسه و اقدام‌های توافق‌شده (P-52)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/6.4d-meeting-records` |
-| نقطه‌ی قبلی | ۶.۴ج ادغام شد ([PR #34](https://github.com/drstartup1999/radaraccelerator.ir/pull/34)، 4f0c110) |
-| نقطه‌ی بعدی | ۶.۵ — ارزیابی پروژه، عملکرد و فارغ‌التحصیلی (Company §13.6 «عملکرد و سوابق»، Coach §3.4، Council) |
+| نقطه‌ی بازبینی فعلی | ۶.۵الف — فارغ‌التحصیلی و «عملکرد و سوابق» (P-53)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/6.5-evaluation` |
+| نقطه‌ی قبلی | ۶.۴د ادغام شد ([PR #35](https://github.com/drstartup1999/radaraccelerator.ir/pull/35)، 7e96d7c) |
+| نقطه‌ی بعدی | ۶.۵ب — ارزیابی پروژه و عملکرد با شورای راهبردی (Council §3.3)؛ سپس ۶.۵ج مشکلات و اقدام‌های اصلاحی کوچ (Coach §3.4 E–F) |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۶.۵الف ساخته شد
+
+- قراردادها (`performance.ts`): `GRADUATION_LIMITS`، `graduateSchema`، `GRADUATION_REASON`، `LIFECYCLE_REASON_LABELS`، `GraduationView`، `CompanyPerformanceView`. `AdminEnrollmentDetail.graduation/canGraduate`.
+- داده (`companies.prisma`): `graduation_records` (یکی برای هر Enrollment). Migration `20261219140000_graduation`.
+- API: `POST /admin/companies/enrollments/:enrollmentId/graduate` (companies.manage، کنترل `expectedUpdatedAt`)؛ `GET /workspace/company/performance` (company.performance، حداقل archived). دلیل‌های تاریخچه در پرونده‌ی مدیر حالا برچسب فارسی دارند.
+- وب: `components/admin/companies/graduation.tsx` (پنل و پنجره‌ی تأیید در کارت برنامه‌ی پرونده)؛ `components/company/performance.tsx` و مسیر `/workspace/performance`؛ پیوند «عملکرد و سوابق» در داشبورد فارغ‌التحصیل.
+- تست: سناریوی P-53 در تست‌های API (۱۳۳/۱۳۳)، پروژه‌ی Playwright `graduation`، اسکرین‌شات‌ها در `docs/reviews/6.5a/`.
 
 ## آن‌چه در ۶.۴د ساخته شد
 
@@ -288,7 +296,7 @@
 
 ## قدم بعدی دقیقاً چیست
 
-1. ۶.۵ را روی شاخه‌ی `checkpoint/6.5-evaluation` شروع کن: اول مشخصات «عملکرد و سوابق» شرکت (Company §13.6)، ارزیابی پروژه و عملکرد کوچ و شورا و فارغ‌التحصیلی را بخوان و اگر بزرگ است به ۶.۵الف/ب تقسیم کن.
+1. ۶.۵ب را روی شاخه‌ی `checkpoint/6.5b-project-evaluation` بساز: فرم ارزیابی پروژه‌ی برنامه (مدیر، با فرم‌ساز و نسخه)، درخواست ارزیابی از کوچ پس از تکمیل نقطه‌ی عطف یا پروژه، صف و پرونده‌ی «ارزیابی پروژه و عملکرد» شورا، ارزیابی مستقل هر عضو، میانگین هر معیار و امتیاز کل، سابقه برای مقایسه، و انتشار خلاصه برای شرکت در «عملکرد و سوابق».
 2. اگر hamed پروژه‌ی گردو را ساخت: طبق `docs/deployment/gerdoo.md` محیط Staging را راه بینداز و لینک بده.
 3. اگر لوگوی SVG رسید، فایل‌ها با بخش فایل‌ها بارگذاری و در «هویت بصری» نشان داده می‌شوند.
 
