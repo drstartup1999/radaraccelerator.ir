@@ -1,6 +1,6 @@
 'use client';
 
-import { COURSE_STATUSES, COURSE_STATUS_LABELS, LEARNING_LIMITS, type AdminCourseView, type CourseStatus, type LibraryPick } from '@radar/contracts';
+import { COURSE_STATUSES, COURSE_STATUS_LABELS, LEARNING_LIMITS, type AdminCourseView, type CourseStatus, type LibraryPick, type Quiz } from '@radar/contracts';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Radio, Select, Textarea } from '@radar/ui';
 import { ArrowDown, ArrowUp, BookOpen, Film, Plus, Save, Trash2, Users } from 'lucide-react';
 import Link from 'next/link';
@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react';
 import { api, type ClientApiError } from '@/lib/client-api';
 import { CourseStatusBadge, fileLine, minutesText, n } from './bits';
 import { ADMIN_LIBRARY, adminCourseHref } from './paths';
+import { emptyQuiz, QuizEditor } from './quiz-editor';
 
 const STATUS_HINTS: Record<CourseStatus, string> = {
   draft: 'فقط مدیران آن را می‌بینند.',
@@ -119,9 +120,9 @@ export function CourseInfoForm({ view, programs, onSaved, readOnly }: { view: Ad
   );
 }
 
-type Draft = { key: number; id: string | null; title: string; body: string; minutes: string; videoResourceId: string; resourceIds: string[]; completions: number };
+type Draft = { key: number; id: string | null; title: string; body: string; minutes: string; videoResourceId: string; resourceIds: string[]; quiz: Quiz | null; completions: number; attempts: number };
 let seq = 0;
-const toDrafts = (v: AdminCourseView): Draft[] => v.lessons.map((l) => ({ key: ++seq, id: l.id, title: l.title, body: l.body, minutes: l.minutes ? String(l.minutes) : '', videoResourceId: l.videoResourceId ?? '', resourceIds: l.resourceIds, completions: l.completions }));
+const toDrafts = (v: AdminCourseView): Draft[] => v.lessons.map((l) => ({ key: ++seq, id: l.id, title: l.title, body: l.body, minutes: l.minutes ? String(l.minutes) : '', videoResourceId: l.videoResourceId ?? '', resourceIds: l.resourceIds, quiz: l.quiz, completions: l.completions, attempts: l.attempts }));
 
 /** Admin › course page: information and lessons share one version, so both editors work from the same view. */
 export function CourseEditor({ initial }: { initial: AdminCourseView }) {
@@ -166,14 +167,14 @@ function LessonsEditor({ view, onSaved }: { view: AdminCourseView; onSaved: (v: 
     [next[i], next[i + d]] = [next[i + d]!, next[i]!];
     change(next);
   };
-  const removedWithHistory = view.lessons.filter((l) => l.completions && !items.some((d) => d.id === l.id)).length;
+  const removedWithHistory = view.lessons.filter((l) => (l.completions || l.attempts) && !items.some((d) => d.id === l.id)).length;
 
   async function save() {
     setBusy(true);
     setError(null);
     setErrors({});
     try {
-      const lessons = items.map((d) => ({ id: d.id, title: d.title, body: d.body, minutes: d.minutes ? Number(d.minutes) : null, videoResourceId: d.videoResourceId || null, resourceIds: d.resourceIds }));
+      const lessons = items.map((d) => ({ id: d.id, title: d.title, body: d.body, minutes: d.minutes ? Number(d.minutes) : null, videoResourceId: d.videoResourceId || null, resourceIds: d.resourceIds, quiz: d.quiz }));
       const v = await api<AdminCourseView>(`/admin/learning/courses/${view.id}/lessons`, { method: 'PUT', body: { lessons, version: view.version } });
       setItems(toDrafts(v));
       setDirty(false);
@@ -273,6 +274,17 @@ function LessonsEditor({ view, onSaved }: { view: AdminCourseView; onSaved: (v: 
                       <p className="mt-1 text-[13px] text-muted">کتابخانه هنوز سندی ندارد.</p>
                     )}
                   </fieldset>
+                  <div className="mt-4">
+                    <Checkbox
+                      label="آزمون پایان درس"
+                      checked={!!d.quiz}
+                      disabled={ro}
+                      onChange={(e) => patch(i, { quiz: e.target.checked ? (d.quiz ?? emptyQuiz()) : null })}
+                    />
+                    <p className="text-[12.5px] text-muted">با آزمون، درس فقط با قبولی در آن تمام می‌شود. شرکت گزینه‌های درست را نمی‌بیند و می‌تواند دوباره تلاش کند.</p>
+                    {d.attempts ? <p className="mt-1 text-[12.5px] text-muted">{`${n(d.attempts)} بار آزمون داده شده؛ تغییر پرسش‌ها نتیجه‌های قبلی را عوض نمی‌کند.`}</p> : null}
+                    {d.quiz ? <QuizEditor id={id} quiz={d.quiz} onChange={(q) => patch(i, { quiz: q })} errors={(path) => fe(i, path)} readOnly={ro} /> : null}
+                  </div>
                   {d.id && d.completions && !ro ? <p className="mt-3 text-[12.5px] text-muted">اگر این درس را حذف کنید، از دوره برداشته می‌شود ولی پیشرفت شرکت‌ها در سوابق می‌ماند.</p> : null}
                 </li>
               );
@@ -289,7 +301,7 @@ function LessonsEditor({ view, onSaved }: { view: AdminCourseView; onSaved: (v: 
       </div>
       {ro ? null : (
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <Button variant="secondary" onClick={() => change([...items, { key: ++seq, id: null, title: '', body: '', minutes: '', videoResourceId: '', resourceIds: [], completions: 0 }])} disabled={items.length >= LEARNING_LIMITS.lessonsMax}>
+          <Button variant="secondary" onClick={() => change([...items, { key: ++seq, id: null, title: '', body: '', minutes: '', videoResourceId: '', resourceIds: [], quiz: null, completions: 0, attempts: 0 }])} disabled={items.length >= LEARNING_LIMITS.lessonsMax}>
             <Plus aria-hidden /> درس تازه
           </Button>
           <div className="flex items-center gap-3">

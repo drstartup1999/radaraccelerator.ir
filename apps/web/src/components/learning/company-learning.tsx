@@ -1,6 +1,6 @@
 import type { CompanyCourseView, CompanyLearningView, CourseCard } from '@radar/contracts';
 import { Alert, Badge, buttonVariants, Card, StatePanel } from '@radar/ui';
-import { ArrowLeft, BookOpen, CheckCircle2, Circle, Clock, FileText, GraduationCap, Lock, PlayCircle, Target } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckCircle2, Circle, ClipboardCheck, Clock, FileText, GraduationCap, Lock, PlayCircle, Target } from 'lucide-react';
 import Link from 'next/link';
 import { formatJalaliDate } from '@/lib/format';
 import { LessonMeter, minutesText, n, ProgressBadge } from './bits';
@@ -108,6 +108,7 @@ export function CompanyCourse({ v }: { v: CompanyCourseView }) {
                         <div className="mt-0.5 flex flex-wrap gap-x-3 text-[13px] text-muted">
                           {l.minutes ? <span className="inline-flex items-center gap-1"><Clock className="size-3.5" aria-hidden />{minutesText(l.minutes)}</span> : null}
                           {l.hasVideo ? <span className="inline-flex items-center gap-1"><PlayCircle className="size-3.5" aria-hidden />ویدئو</span> : null}
+                          {l.hasQuiz ? <span className="inline-flex items-center gap-1"><ClipboardCheck className="size-3.5" aria-hidden />آزمون</span> : null}
                           {l.resources ? <span className="inline-flex items-center gap-1"><FileText className="size-3.5" aria-hidden />{`${n(l.resources)} منبع`}</span> : null}
                           {l.done ? <span>{`انجام‌شده در ${day(l.done.at)} · ${l.done.by}`}</span> : null}
                         </div>

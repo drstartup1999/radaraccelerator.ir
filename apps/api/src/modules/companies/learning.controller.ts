@@ -1,5 +1,6 @@
-import { Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Req, Res, StreamableFile } from '@nestjs/common';
-import type { CompanyCourseView, CompanyLearningView, CompanyLessonView, CompanyResourcesView } from '@radar/contracts';
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Req, Res, StreamableFile } from '@nestjs/common';
+import { quizAnswerSchema, type CompanyCourseView, type CompanyLearningView, type CompanyLessonView, type CompanyResourcesView, type StaffLearningView } from '@radar/contracts';
+import type { z } from 'zod';
 import type { Response } from 'express';
 import { clientIp, CurrentUser, type RadarRequest, type SessionUser } from '../../core/http.js';
 import { RequireCapability } from '../access/capability.guard.js';
@@ -50,5 +51,25 @@ export class CompanyLearningController {
   @HttpCode(200)
   complete(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('courseId', ParseUUIDPipe) courseId: string, @Param('lessonId', ParseUUIDPipe) lessonId: string): Promise<CompanyLessonView> {
     return this.learning.complete({ id: user.id, ip: clientIp(req) }, courseId, lessonId);
+  }
+
+  /** End-of-lesson quiz attempt (P-46); passing marks the lesson done. */
+  @RequireCapability('company.learning', 'active')
+  @Post('courses/:courseId/lessons/:lessonId/quiz')
+  @HttpCode(200)
+  quiz(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('courseId', ParseUUIDPipe) courseId: string, @Param('lessonId', ParseUUIDPipe) lessonId: string, @Body({ schema: quizAnswerSchema }) body: z.output<typeof quizAnswerSchema>): Promise<CompanyLessonView> {
+    return this.learning.attempt({ id: user.id, ip: clientIp(req) }, courseId, lessonId, body.answers);
+  }
+}
+
+/** Coach workspace › Monitoring › learning progress of one company (P-46). */
+@Controller('coach/monitoring/:companyId/learning')
+@RequireCapability('coach.monitoring')
+export class CoachLearningController {
+  constructor(private readonly learning: CompanyLearningService) {}
+
+  @Get()
+  view(@CurrentUser() user: SessionUser, @Param('companyId', ParseUUIDPipe) companyId: string): Promise<StaffLearningView> {
+    return this.learning.staff(user.id, companyId);
   }
 }

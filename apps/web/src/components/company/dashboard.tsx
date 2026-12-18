@@ -1,11 +1,12 @@
 import { LIFECYCLE_POSITION_LABEL, MEMBER_ROLE_LABELS, type CompanyDashboard } from '@radar/contracts';
 import { Avatar, Badge, buttonVariants, Card, ChevronField, ChevronSteps, ProgressBar, StatePanel, StatTile, cn } from '@radar/ui';
-import { ArrowLeft, Building2, CalendarRange, Check, CircleDashed, GraduationCap, History, ListChecks, Users } from 'lucide-react';
+import { ArrowLeft, BookOpen, Building2, CalendarRange, Check, CircleDashed, GraduationCap, History, ListChecks, Users } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DecisionCard } from './decision';
 import { StageSteps } from './stage-steps';
 import { COMPANY_BASE } from './bits';
+import { companyLessonHref, COMPANY_PROGRAM } from '../learning/paths';
 import { formatJalaliDate, toPersianDigits } from '@/lib/format';
 
 const n = (v: number) => toPersianDigits(String(v));
@@ -284,6 +285,7 @@ function Participant({ d, now }: { d: CompanyDashboard; now: Date }) {
         </Card>
         <div className="min-w-0 space-y-6">
           {d.tasks ? <TasksCard t={d.tasks} r={d.reports} /> : null}
+          {d.learning ? <LearningCard l={d.learning} /> : null}
           <Coaches d={d} />
           <Timeline d={d} />
         </div>
@@ -312,6 +314,7 @@ function Graduated({ d }: { d: CompanyDashboard }) {
           <StatePanel icon={<Users aria-hidden />} title="خلاصه‌ی عملکرد و بایگانی" description="خلاصه‌ی نهایی عملکرد، گزارش‌ها و مدارک برنامه در بخش «عملکرد و سوابق» نگه داشته می‌شود." />
         </Card>
         <div className="min-w-0 space-y-6">
+          {d.learning && d.learning.courses ? <LearningCard l={d.learning} /> : null}
           <Coaches d={d} title="کوچ دوره" />
           <Timeline d={d} />
         </div>
@@ -347,6 +350,32 @@ function TasksCard({ t, r }: { t: NonNullable<CompanyDashboard['tasks']>; r: Com
           <div className={cn('text-[13px]', r.overdue ? 'text-danger' : 'text-muted')}>مهلت {day(r.next.dueOn)}{r.overdue ? ` · ${n(r.overdue)} گزارش از مهلت گذشته` : ''}</div>
         </Link>
       ) : null}
+    </Card>
+  );
+}
+
+function LearningCard({ l }: { l: NonNullable<CompanyDashboard['learning']> }) {
+  const pct = l.lessons ? Math.round((l.done / l.lessons) * 100) : 0;
+  return (
+    <Card className="p-5">
+      <div className="flex items-start justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-lg font-semibold"><BookOpen className="size-5 text-muted" aria-hidden /> آموزش</h2>
+        <Link href={COMPANY_PROGRAM} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-link hover:underline">همه <ArrowLeft className="size-4" aria-hidden /></Link>
+      </div>
+      {l.courses ? (
+        <>
+          <ProgressBar value={pct} label={`درس‌ها: ${n(l.done)} از ${n(l.lessons)}`} className="mt-3" />
+          <p className="mt-2 text-sm text-muted">{n(l.completed)} از {n(l.courses)} دوره کامل شده است.</p>
+          {l.next ? (
+            <Link href={companyLessonHref(l.next.courseId, l.next.lessonId)} className="mt-3 block rounded-control bg-surface-2 px-3.5 py-3 hover:bg-surface-2/70">
+              <div className="text-[13px] text-muted">درس بعدی · {l.next.courseTitle}</div>
+              <div className="mt-0.5 font-medium text-text-strong">{l.next.lessonTitle}</div>
+            </Link>
+          ) : null}
+        </>
+      ) : (
+        <p className="mt-1 text-sm text-muted">هنوز دوره‌ای برای برنامه‌ی شما منتشر نشده است.</p>
+      )}
     </Card>
   );
 }

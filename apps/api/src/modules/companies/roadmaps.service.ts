@@ -7,6 +7,7 @@ import { ReportService } from '../acceleration/report.service.js';
 import { TaskService } from '../acceleration/task.service.js';
 import { AccessService } from '../access/access.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { LearningService } from '../learning/learning.service.js';
 import { ProgramsService } from '../programs/programs.module.js';
 import { reportOwners, reviewQueue } from './report-helpers.js';
 
@@ -29,6 +30,7 @@ export class CompanyRoadmapsService {
     private readonly audit: AuditService,
     private readonly tasks: TaskService,
     private readonly reports: ReportService,
+    private readonly learning: LearningService,
   ) {}
 
   private async coachPrograms(userId: string) {
@@ -49,11 +51,12 @@ export class CompanyRoadmapsService {
     for (const e of list) {
       if (e.subStatus === 'active') await this.roadmaps.ensure(this.owner(e, titles.get(e.programId) ?? ''), true);
     }
-    const [summaries, tasks, reports, reviews] = await Promise.all([
+    const [summaries, tasks, reports, reviews, learning] = await Promise.all([
       this.roadmaps.summaries(list.map((e) => e.id)),
       this.tasks.summaries(list.map((e) => e.id)),
       reportOwners(this.prisma, list).then((o) => this.reports.summaries(o)),
       reviewQueue(this.prisma, this.tasks, this.reports, ids, 6),
+      this.learning.progressOf(list.map((e) => ({ enrollmentId: e.id, programId: e.programId }))),
     ]);
     const rows: MonitoringRow[] = list.map((e) => {
       const s = summaries.get(e.id);
@@ -71,6 +74,7 @@ export class CompanyRoadmapsService {
         awaitingReview: (t?.submitted ?? 0) + (r?.submitted ?? 0),
         overdueTasks: t?.overdue ?? 0,
         overdueReports: r?.overdue ?? 0,
+        learning: learning.get(e.id) ?? { done: 0, lessons: 0 },
       };
     });
     const names = new Set(list.map((e) => e.companyId));

@@ -1,3 +1,4 @@
+import type { LearningSummary } from './learning.js';
 import type { CompanyDecision } from './decisions.js';
 import type { RoadmapProgress } from './roadmap.js';
 import { z } from 'zod';
@@ -227,6 +228,8 @@ export interface CompanyDashboard {
   tasks: { open: number; revision: number; submitted: number; overdue: number; next: { id: string; title: string; dueOn: string | null } | null } | null;
   /** Periodic reports the participant owes (P-44): not sent or to revise, overdue, and the nearest one. */
   reports: { owed: number; overdue: number; next: { key: string; title: string; dueOn: string } | null } | null;
+  /** Learning progress of a participant or graduate (P-46). */
+  learning: LearningSummary | null;
   coaches: { id: string; fullName: string }[];
   /** Programs open for applications (shown at level 1). */
   openPrograms: { id: string; title: string; slug: string; applyUntil: string | null }[];

@@ -9,6 +9,7 @@ import { api, type ClientApiError } from '@/lib/client-api';
 import { formatJalaliDate } from '@/lib/format';
 import { fileLine, KindIcon, minutesText, n } from './bits';
 import { companyCourseHref, companyLessonHref, learningFileHref } from './paths';
+import { QuizPanel } from './quiz-panel';
 
 const day = (iso: string) => formatJalaliDate(new Date(iso), { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -84,6 +85,7 @@ export function LessonView({ initial }: { initial: CompanyLessonView }) {
               </ul>
             </Card>
           ) : null}
+          {v.quiz ? <QuizPanel v={{ ...v, quiz: v.quiz }} onResult={(next) => { setJustDone(!v.done && !!next.done); setV(next); }} /> : null}
         </div>
 
         <aside className="min-w-0 space-y-4">
@@ -99,6 +101,11 @@ export function LessonView({ initial }: { initial: CompanyLessonView }) {
                 <Button onClick={complete} disabled={busy} aria-busy={busy} className="mt-4 w-full">
                   {busy ? <LoaderCircle className="animate-spin" aria-hidden /> : <CheckCircle2 aria-hidden />} {busy ? 'در حال ثبت…' : 'این درس را تمام کردم'}
                 </Button>
+              </>
+            ) : v.canAttempt && v.quiz ? (
+              <>
+                <p className="mt-2 text-sm leading-7 text-muted">{`این درس با قبولی در آزمون پایانی تمام می‌شود: دست‌کم ${v.quiz.passPercent.toLocaleString('fa-IR')}٪ پاسخ درست.`}</p>
+                <a href="#quiz" className={`${buttonVariants({ variant: 'secondary' })} mt-4 w-full`}>رفتن به آزمون</a>
               </>
             ) : (
               <p className="mt-2 text-sm text-muted">این درس انجام نشده است.</p>
