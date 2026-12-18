@@ -1,26 +1,43 @@
-import { buttonVariants, Card } from '@radar/ui';
+import { Alert, buttonVariants, Card } from '@radar/ui';
 import { Plus, Tags } from 'lucide-react';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { BackLink } from '@/components/admin/users/bits';
 import { AdminProgramsTabs } from '@/components/learning/bits';
-import { requireModule } from '@/components/workspace/workspace-route';
+import { GatePage } from '@/components/workspace/gate-page';
+import { companyNextStep, requireModule } from '@/components/workspace/workspace-route';
 import { getCalendar, getCalendarEvent, getCalendarOptions } from '@/lib/server-api';
 import { CalendarBoard } from './board';
-import { isYmd, rangeFor, today, VIEWS, type CalendarMode, type CalendarSystem } from './dates';
+import { calendarOf, isYmd, rangeFor, today, VIEWS, type CalendarMode } from './dates';
 import { EventDetail } from './event-detail';
 import { EventForm } from './event-form';
 import { CALENDAR_API, CALENDAR_HOME, EVENT_TYPES_HREF, eventHref, newEventHref, type CalendarKind } from './paths';
 
-/** Server pages of the calendar, shared by the admin and coach workspaces (6.3, P-47). */
+/** Server pages of the calendar, shared by every workspace (6.3, P-47, P-48). */
 
 export type CalendarSearch = { view?: string; date?: string; program?: string; company?: string; type?: string; person?: string; status?: string; conflicts?: string; tasks?: string };
 
 const UUID = /^[0-9a-f-]{36}$/i;
-const NAV = { admin: ['admin', 'admin.programs'], coach: ['coach', 'coach.meetings'] } as const;
-const gate = (kind: CalendarKind) => requireModule(NAV[kind][0], NAV[kind][1]);
-const calOf = (me: { preferences?: { calendar?: string } }): CalendarSystem => (me.preferences?.calendar === 'gregorian' ? 'gregorian' : 'jalali');
+const NAV = {
+  admin: ['admin', 'admin.programs'],
+  coach: ['coach', 'coach.meetings'],
+  // Evaluators share the mentor workspace without «منتورینگ و جلسات»; council has no calendar module (P-48).
+  mentor: ['mentor', 'mentor.dashboard'],
+  council: ['council', 'council.dashboard'],
+  company: ['company', 'company.communication'],
+} as const;
+/** The company reads its calendar as an applicant or graduate too (limited); planning stays with the API (P-48). */
+const gate = (kind: CalendarKind) => requireModule(NAV[kind][0], NAV[kind][1], kind === 'company' ? ['active', 'limited'] : ['active']);
+
+const TEXT: Record<CalendarKind, { title: string; lead: string }> = {
+  admin: { title: 'برنامه‌ها و فعالیت‌ها', lead: 'تقویم یکپارچه‌ی پلتفرم: جلسه‌ها، مصاحبه‌ها، ارزیابی‌ها و کلاس‌های همه‌ی برنامه‌ها، با مهلت وظایف شرکت‌ها.' },
+  coach: { title: 'جلسات و هماهنگی', lead: 'رویدادهای برنامه‌های شما، از جمله جلسه‌های کوچ‌های دیگر، و مهلت وظایف شرکت‌ها؛ رویدادهای خودتان را می‌سازید و مدیریت می‌کنید.' },
+  mentor: { title: 'منتورینگ و جلسات', lead: 'جلسه‌های منتورینگ و ارزیابی که در آن‌ها حضور دارید یا مسئولشان هستید، پیش رو و گذشته، با وضعیت و تغییراتشان.' },
+  council: { title: 'تقویم جلسات', lead: 'مصاحبه‌های نهایی پذیرش، جلسه‌های ارزیابی پروژه و عملکرد و رویدادهای شورا که شما در آن‌ها حضور دارید.' },
+  company: { title: 'ارتباطات و منتورینگ', lead: 'جلسه‌ها، مصاحبه‌ها، کلاس‌ها و مهلت وظایف شرکت شما در یک تقویم.' },
+};
+const calOf = calendarOf;
 const id = (v?: string) => (v && UUID.test(v) ? v : undefined);
 
 function Failed({ what }: { what: string }) {
@@ -36,12 +53,8 @@ function Header({ kind, actions }: { kind: CalendarKind; actions?: ReactNode }) 
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-2xl font-bold md:text-[28px]">{kind === 'admin' ? 'برنامه‌ها و فعالیت‌ها' : 'جلسات و هماهنگی'}</h1>
-        <p className="mt-1 max-w-3xl text-muted">
-          {kind === 'admin'
-            ? 'تقویم یکپارچه‌ی پلتفرم: جلسه‌ها، مصاحبه‌ها، ارزیابی‌ها و کلاس‌های همه‌ی برنامه‌ها، با مهلت وظایف شرکت‌ها.'
-            : 'رویدادهای برنامه‌های شما، از جمله جلسه‌های کوچ‌های دیگر، و مهلت وظایف شرکت‌ها؛ رویدادهای خودتان را می‌سازید و مدیریت می‌کنید.'}
-        </p>
+        <h1 className="text-2xl font-bold md:text-[28px]">{TEXT[kind].title}</h1>
+        <p className="mt-1 max-w-3xl text-muted">{TEXT[kind].lead}</p>
       </div>
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
     </div>
@@ -49,7 +62,12 @@ function Header({ kind, actions }: { kind: CalendarKind; actions?: ReactNode }) 
 }
 
 export async function CalendarHome({ kind, search }: { kind: CalendarKind; search: CalendarSearch }) {
-  const { me } = await gate(kind);
+  if (kind === 'company') {
+    // Registered companies see why meetings are locked and their next step, like every gated company module.
+    const { item } = await requireModule('company', 'company.communication', ['active', 'limited', 'locked']);
+    if (item.state === 'locked') return <GatePage item={item} next={await companyNextStep()} />;
+  }
+  const { me, item } = await gate(kind);
   const cal = calOf(me);
   const mode: CalendarMode = (VIEWS as readonly string[]).includes(search.view ?? '') ? (search.view as CalendarMode) : 'month';
   const anchor = isYmd(search.date) ? search.date : today();
@@ -75,13 +93,17 @@ export async function CalendarHome({ kind, search }: { kind: CalendarKind; searc
     <div className="space-y-6">
       <Header kind={kind} actions={actions} />
       {kind === 'admin' ? <AdminProgramsTabs active="calendar" /> : null}
+      {kind === 'company' && item.state === 'limited' ? (
+        <Alert tone="info" title="فقط مشاهده">جلسه‌ها و مصاحبه‌های مربوط به شرکت شما این‌جا دیده می‌شوند؛ ساختن رویداد برای شرکت‌های پذیرفته‌شده‌ی در حال اجرای برنامه است.</Alert>
+      ) : null}
       {view ? <CalendarBoard kind={kind} view={view} mode={mode} anchor={anchor} cal={cal} /> : <Failed what="تقویم" />}
     </div>
   );
 }
 
 export async function NewEvent({ kind, date }: { kind: CalendarKind; date?: string }) {
-  const { me } = await gate(kind);
+  const { me, item } = await gate(kind);
+  if (kind === 'company' && item.state !== 'active') redirect(CALENDAR_HOME[kind]);
   const options = await getCalendarOptions(CALENDAR_API[kind]).catch(() => null);
   if (options && (!options.programs.length && options.programRequired)) redirect(CALENDAR_HOME[kind]);
   return (

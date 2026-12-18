@@ -1849,6 +1849,89 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       const audit = await prisma.client.auditLog.findMany({ where: { entityId: second.id }, select: { action: true } });
       expect(audit.map((a) => a.action).sort()).toEqual(['event.cancelled', 'event.created', 'event.rescheduled']);
     });
+
+    it('workspace calendars (P-48): mentor, evaluator and council see their own events; a company sees and plans only its own', async () => {
+      const admin = await signIn('09000000021');
+      const coach = await signIn('09000000011');
+      const mentor = await signIn('09000000012');
+      const evaluator = await signIn('09000000013');
+      const council = await signIn('09000000014');
+      const types = (await http().get('/admin/calendar/types').set('Cookie', admin).expect(200)).body;
+      const type = (key: string) => types.find((t: { key: string }) => t.key === key).id as string;
+      const { cookie: own, companyId } = await accepted();
+      const { cookie: other, companyId: otherId } = await accepted();
+      const applicant = await appliedCompany();
+      const idOf = async (mobile: string) => (await prisma.client.user.findUniqueOrThrow({ where: { mobile } })).id;
+      const [mentorId, evaluatorId, councilId, coachId] = await Promise.all(['09000000012', '09000000013', '09000000014', '09000000011'].map(idOf));
+      const opts = (await http().get('/coach/calendar/options').set('Cookie', coach).expect(200)).body;
+      const memberOf = (c: string) => opts.people.find((p: { companyId: string | null }) => p.companyId === c).id as string;
+      const at = (day: string, hm: string) => zonedInstant(day, hm, 'Asia/Tehran').toISOString();
+      const day = tehranYmd(new Date(Date.now() + 9 * 86_400_000));
+      const range = `from=${day}&to=${day}`;
+
+      // A class for two companies, led by the coach, with the mentor and both teams.
+      const cls = (await http().post('/coach/calendar/events').set('Cookie', coach).send({
+        title: 'کلاس قیمت‌گذاری صادراتی', typeId: type('class'), startsAt: at(day, '09:00'), endsAt: at(day, '10:30'), programId: OPEN_PROGRAM, companyId,
+        companyIds: [otherId], responsibleId: coachId, participantIds: [mentorId, memberOf(companyId), memberOf(otherId)], notes: 'یادداشت داخلی کوچ', acknowledgeConflicts: true,
+      }).expect(201)).body;
+      const evalSession = (await http().post('/admin/calendar/events').set('Cookie', admin).send({
+        title: 'جلسه‌ی ارزیابی تخصصی', typeId: type('specialized_evaluation'), startsAt: at(day, '11:00'), endsAt: at(day, '12:00'), programId: OPEN_PROGRAM, companyId: otherId,
+        participantIds: [evaluatorId, councilId], acknowledgeConflicts: true,
+      }).expect(201)).body;
+
+      // Mentor: only what they attend; plans staff-only events in their programs.
+      let view = (await http().get(`/mentor/calendar?${range}`).set('Cookie', mentor).expect(200)).body;
+      expect(view.events.map((e: { id: string }) => e.id)).toEqual([cls.id]);
+      expect(view).toMatchObject({ tasks: [], canCreate: true, filters: { programs: [], companies: [], people: [] } });
+      const mopts = (await http().get('/mentor/calendar/options').set('Cookie', mentor).expect(200)).body;
+      expect(mopts.companies).toEqual([]);
+      expect(mopts.people.every((p: { companyId: string | null }) => p.companyId === null)).toBe(true);
+      const prep = { title: 'هماهنگی منتورها', typeId: type('mentoring'), startsAt: at(day, '15:00'), endsAt: at(day, '16:00'), programId: OPEN_PROGRAM, participantIds: [coachId] };
+      await http().post('/mentor/calendar/events').set('Cookie', mentor).send({ ...prep, companyId }).expect(400);
+      const mine = (await http().post('/mentor/calendar/events').set('Cookie', mentor).send(prep).expect(201)).body;
+      expect(mine).toMatchObject({ canManage: true, organizer: { id: mentorId } });
+      await http().post(`/mentor/calendar/events/${cls.id}/cancel`).set('Cookie', mentor).send({ reason: 'منتور نمی‌تواند لغو کند.', version: 1 }).expect(403);
+      expect((await http().get('/mentor/calendar/upcoming').set('Cookie', mentor).expect(200)).body.map((e: { id: string }) => e.id)).toEqual(expect.arrayContaining([cls.id, mine.id]));
+
+      // Evaluator shares the mentor workspace; council has its own calendar.
+      view = (await http().get(`/mentor/calendar?${range}`).set('Cookie', evaluator).expect(200)).body;
+      expect(view.events.map((e: { id: string }) => e.id)).toEqual([evalSession.id]);
+      view = (await http().get(`/council/calendar?${range}`).set('Cookie', council).expect(200)).body;
+      expect(view.events.map((e: { id: string }) => e.id)).toEqual([evalSession.id]);
+      await http().get(`/council/calendar?${range}`).set('Cookie', mentor).expect(403);
+
+      // Company: its own events and tasks; never other companies, their people or internal notes.
+      view = (await http().get(`/workspace/company/calendar?${range}`).set('Cookie', own).expect(200)).body;
+      expect(view.events.map((e: { id: string }) => e.id)).toEqual([cls.id]);
+      expect(view).toMatchObject({ canCreate: true, canManageTypes: false });
+      const seen = (await http().get(`/workspace/company/calendar/events/${cls.id}`).set('Cookie', own).expect(200)).body;
+      expect(seen).toMatchObject({ notes: '', canManage: false, conflicts: [], participants: { companies: [] } });
+      expect(seen.participants.people.map((p: { id: string }) => p.id).sort()).toEqual([mentorId, memberOf(companyId)].sort());
+      expect(JSON.stringify(seen)).not.toContain(otherId);
+      await http().get(`/workspace/company/calendar/events/${evalSession.id}`).set('Cookie', own).expect(404);
+      const otherView = (await http().get(`/workspace/company/calendar/events/${cls.id}`).set('Cookie', other).expect(200)).body;
+      expect(otherView.company).toBeNull();
+      expect(otherView.participants.companies.map((c: { id: string }) => c.id)).toEqual([otherId]);
+
+      // A participant plans its own team meeting with its coach; nothing outside its company.
+      const copts = (await http().get('/workspace/company/calendar/options').set('Cookie', own).expect(200)).body;
+      expect(copts.companies.map((c: { id: string }) => c.id)).toEqual([companyId]);
+      expect(copts.people.some((p: { companyId: string | null }) => p.companyId && p.companyId !== companyId)).toBe(false);
+      const team = { title: 'جلسه‌ی داخلی تیم', typeId: type('other'), startsAt: at(day, '17:00'), endsAt: at(day, '18:00'), programId: OPEN_PROGRAM, companyId, participantIds: [coachId] };
+      await http().post('/workspace/company/calendar/events').set('Cookie', own).send({ ...team, companyId: otherId }).expect(400);
+      await http().post('/workspace/company/calendar/events').set('Cookie', own).send({ ...team, responsibleId: coachId }).expect(400);
+      await http().post('/workspace/company/calendar/events').set('Cookie', own).send({ ...team, companyIds: [otherId] }).expect(400);
+      const planned = (await http().post('/workspace/company/calendar/events').set('Cookie', own).send(team).expect(201)).body;
+      expect(planned).toMatchObject({ canManage: true, company: { id: companyId } });
+      view = (await http().get(`/coach/calendar?${range}&companyId=${companyId}`).set('Cookie', coach).expect(200)).body;
+      expect(view.events.map((e: { id: string }) => e.id)).toContain(planned.id);
+      expect((await http().get('/workspace/company/calendar/upcoming').set('Cookie', own).expect(200)).body.map((e: { id: string }) => e.id)).toEqual(expect.arrayContaining([cls.id, planned.id]));
+
+      // An applicant reads but does not plan.
+      const aview = (await http().get(`/workspace/company/calendar?${range}`).set('Cookie', applicant.cookie).expect(200)).body;
+      expect(aview).toMatchObject({ events: [], canCreate: false });
+      await http().post('/workspace/company/calendar/events').set('Cookie', applicant.cookie).send(team).expect(403);
+    });
   });
 
   describe('admission decisions (P-41)', () => {

@@ -118,3 +118,6 @@ export function eventDays(startsAt: string, endsAt: string, from: string, to: st
 }
 
 export const isYmd = (v: string | undefined | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(utc(v));
+
+/** The user's calendar preference (calendar spec §3): Jalali unless they chose Gregorian. */
+export const calendarOf = (me: { preferences?: { calendar?: string } }): CalendarSystem => (me.preferences?.calendar === 'gregorian' ? 'gregorian' : 'jalali');

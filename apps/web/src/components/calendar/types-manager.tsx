@@ -6,7 +6,7 @@ import { LoaderCircle, Plus, Save } from 'lucide-react';
 import { useState } from 'react';
 import { api, type ClientApiError } from '@/lib/client-api';
 import { toPersianDigits } from '@/lib/format';
-import { TONE_DOT } from './board';
+import { TONE_DOT } from './tones';
 
 /** Admin › Calendar › event types (calendar spec §5, §7.5): rename, recolour, archive, add. */
 export function TypesManager({ initial, editable }: { initial: EventTypeView[]; editable: boolean }) {

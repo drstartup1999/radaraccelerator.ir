@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { api, type ClientApiError } from '@/lib/client-api';
 import { formatJalaliDateTime } from '@/lib/format';
-import { TONE_DOT } from './board';
+import { TONE_DOT } from './tones';
 import { spanText, type CalendarSystem } from './dates';
 import { CALENDAR_API, editEventHref, eventHref, type CalendarKind } from './paths';
 
@@ -77,7 +77,7 @@ export function EventDetail({ kind, event, cal }: { kind: CalendarKind; event: C
             {e.conflicts.map((c, i) => (
               <li key={`${c.id}-${i}`}>
                 {c.id ? <Link href={eventHref(kind, c.id)} className="font-medium text-link hover:underline">{c.title}</Link> : <span className="font-medium text-text-strong">{c.title}</span>}
-                <span className="block text-[13px] text-muted">{spanText(c.startsAt, c.endsAt, cal)}{c.shared.length ? ` · مشترک: ${c.shared.join('، ')}` : ''}</span>
+                <span className="block text-[13px] text-muted">{spanText(c.startsAt, c.endsAt, cal)}{c.shared.length ? `، مشترک: ${c.shared.join('، ')}` : ''}</span>
               </li>
             ))}
           </ul>
@@ -141,7 +141,7 @@ export function EventDetail({ kind, event, cal }: { kind: CalendarKind; event: C
               {e.history.map((h, i) => (
                 <li key={i} className="border-s-2 border-border ps-3">
                   <div className="text-sm font-medium text-text-strong">{EVENT_CHANGE_LABELS[h.kind]}</div>
-                  <div className="text-[13px] text-muted">{formatJalaliDateTime(new Date(h.at))} · {h.by}</div>
+                  <div className="text-[13px] text-muted">{formatJalaliDateTime(new Date(h.at))}، {h.by}</div>
                   {h.reason ? <div className="mt-1 text-[13px]">دلیل: {h.reason}</div> : null}
                   {h.details.length ? (
                     <ul className="mt-1 space-y-1 text-[13px] text-muted">

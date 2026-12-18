@@ -35,14 +35,15 @@ import { ProgramsService } from '../programs/programs.module.js';
  * means being able to change it.
  * - admin: every event; `manage` (programs.manage) creates and changes any event.
  * - coach: events of their programs (other coaches' too) and platform-wide events; changes what they organize or lead.
- * - staff (mentor, evaluator, council): events they organize, lead or attend.
+ * - staff (mentor, evaluator, council): events they organize, lead or attend; plan staff-only events in their programs (P-48).
  * - member (company): events of their company or that invite them; sees only their own company's people.
+ *   `write` (communication module active, i.e. participant) lets them plan their own company's events (P-48).
  */
 export type CalendarScope =
   | { kind: 'admin'; userId: string; manage: boolean }
   | { kind: 'coach'; userId: string; programIds: string[] }
-  | { kind: 'staff'; userId: string }
-  | { kind: 'member'; userId: string; companyIds: string[] };
+  | { kind: 'staff'; userId: string; programIds: string[] }
+  | { kind: 'member'; userId: string; companyIds: string[]; programIds: string[]; write: boolean };
 
 export type Actor = { id: string; ip: string | null };
 
@@ -62,6 +63,8 @@ type EventRow = Prisma.CalendarEventGetPayload<{ include: { type: true; particip
 const DAY = 86_400_000;
 const ADMIN_LABEL = 'مدیر';
 const MEMBER_LABEL = 'عضو شرکت';
+/** History lines a company never sees: internal notes and lists that can name other companies or their people. */
+const MEMBER_HIDDEN_DETAILS = new Set(['یادداشت', 'شرکت', 'شرکت‌کنندگان', 'شرکت‌های دعوت‌شده']);
 
 const uniq = <T>(xs: Iterable<T>) => [...new Set(xs)];
 const short = (s: string) => (s.length > 200 ? `${s.slice(0, 200)}…` : s);
@@ -143,21 +146,39 @@ export class CalendarService implements OnModuleInit {
   private canManage(scope: CalendarScope, e: { organizerId: string; responsibleId: string | null; status: string }): boolean {
     if (e.status !== 'scheduled') return false;
     if (scope.kind === 'admin') return scope.manage;
-    if (scope.kind === 'member') return e.organizerId === scope.userId;
+    if (scope.kind === 'member') return scope.write && e.organizerId === scope.userId;
     return e.organizerId === scope.userId || e.responsibleId === scope.userId;
   }
 
   canCreate(scope: CalendarScope): boolean {
     if (scope.kind === 'admin') return scope.manage;
-    if (scope.kind === 'coach') return scope.programIds.length > 0;
-    return false;
+    if (scope.kind === 'member') return scope.write && scope.companyIds.length > 0 && scope.programIds.length > 0;
+    return scope.programIds.length > 0;
   }
 
   /** Programs the scope works in; null = all. */
   private scopePrograms(scope: CalendarScope): string[] | null {
     if (scope.kind === 'admin') return null;
-    if (scope.kind === 'coach') return scope.programIds;
-    return [];
+    return scope.programIds;
+  }
+
+  /** The viewer's own scheduled events from now on, soonest first (dashboard cards). */
+  async upcoming(scope: CalendarScope, take = 5): Promise<CalendarEventItem[]> {
+    const mine: Prisma.CalendarEventWhereInput =
+      scope.kind === 'member' ? this.visible(scope) : { OR: [{ organizerId: scope.userId }, { responsibleId: scope.userId }, { participants: { some: { userId: scope.userId } } }] };
+    const rows = await this.prisma.client.calendarEvent.findMany({
+      where: { AND: [this.visible(scope), mine, { status: 'scheduled', endsAt: { gte: new Date() } }] },
+      include: { type: true, participants: true },
+      orderBy: { startsAt: 'asc' },
+      take,
+    });
+    const from = rows[0]?.startsAt ?? new Date();
+    const to = rows.at(-1)?.endsAt ?? new Date();
+    const [conflicted, names] = await Promise.all([
+      scope.kind === 'member' ? Promise.resolve(new Set<string>()) : this.conflictedIds(rows, from, to),
+      this.names({ programIds: rows.map((r) => r.programId), companyIds: rows.map((r) => r.companyId) }),
+    ]);
+    return rows.map((r) => this.item(scope, r, conflicted.has(r.id), names));
   }
 
   // ─── Reading ───────────────────────────────────────────────────────────────
@@ -183,10 +204,16 @@ export class CalendarService implements OnModuleInit {
       this.types(),
       this.filters(scope),
       q.tasks && !eventFilter && scope.kind !== 'staff'
-        ? this.tasks.dueBetween({ programIds: q.programId ? (programs === null || programs.includes(q.programId) ? [q.programId] : []) : programs, companyId: q.companyId, from: q.from, to: q.to })
+        ? this.tasks.dueBetween({
+            programIds: q.programId ? (programs === null || programs.includes(q.programId) ? [q.programId] : []) : programs,
+            companyId: scope.kind === 'member' ? scope.companyIds[0] : q.companyId,
+            from: q.from,
+            to: q.to,
+          })
         : Promise.resolve([]),
     ]);
-    const conflicted = await this.conflictedIds(rows, from, to);
+    // Overlaps are a planning signal for staff; a company is not told about other people's schedules.
+    const conflicted = scope.kind === 'member' ? new Set<string>() : await this.conflictedIds(rows, from, to);
     const list = q.conflicts ? rows.filter((r) => conflicted.has(r.id)) : rows;
     const names = await this.names({ programIds: [...list.map((r) => r.programId), ...taskRows.map((t) => t.programId)], companyIds: [...list.map((r) => r.companyId), ...taskRows.map((t) => t.companyId)] });
     return {
@@ -302,12 +329,14 @@ export class CalendarService implements OnModuleInit {
       take: 20,
     });
     const visible = new Set((await this.prisma.client.calendarEvent.findMany({ where: { AND: [this.visible(scope), { id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id));
-    const names = await this.names({ userIds: users, companyIds: companies });
+    const [names, memberships] = await Promise.all([this.names({ userIds: users, companyIds: companies }), this.companies.membershipsFor(users)]);
     const own = scope.kind === 'member' ? new Set(scope.companyIds) : null;
+    // A company never learns the names of other companies' people.
+    const shownUser = (u: string) => !own || !memberships.get(u) || own.has(memberships.get(u)!.id);
     return rows.map((r) => {
       const t = this.ties(r);
       const shared = [
-        ...t.users.filter((u) => users.includes(u)).map((u) => names.users.get(u) ?? '—'),
+        ...t.users.filter((u) => users.includes(u) && shownUser(u)).map((u) => names.users.get(u) ?? '—'),
         ...t.companies.filter((c) => companies.includes(c) && (!own || own.has(c))).map((c) => names.companies.get(c) ?? '—'),
       ];
       // An event the viewer may not open is shown only as busy time.
@@ -327,7 +356,7 @@ export class CalendarService implements OnModuleInit {
       this.names({ programIds: [r.programId], companyIds: [r.companyId, ...invited], userIds: [r.organizerId, r.responsibleId, ...people, ...r.changes.map((c) => c.userId)] }),
       this.companies.membershipsFor(people),
       r.programId ? this.programs.staffOf([r.programId]) : Promise.resolve([]),
-      r.status === 'scheduled' ? this.overlapping(scope, r.startsAt, r.endsAt, ties.users, ties.companies, r.id) : Promise.resolve([]),
+      r.status === 'scheduled' && (scope.kind !== 'member' || this.canManage(scope, r)) ? this.overlapping(scope, r.startsAt, r.endsAt, ties.users, ties.companies, r.id) : Promise.resolve([]),
     ]);
     const own = scope.kind === 'member' ? new Set(scope.companyIds) : null;
     const roleOf = (userId: string) => {
@@ -351,7 +380,7 @@ export class CalendarService implements OnModuleInit {
       conflicts,
       history: r.changes.map((c) => {
         const d = (c.data ?? {}) as { details?: EventChangeDetail[] };
-        return { at: c.createdAt.toISOString(), by: names.users.get(c.userId) ?? '—', kind: c.kind as EventChangeKind, details: own ? (d.details ?? []).filter((x) => x.label !== 'یادداشت') : (d.details ?? []), reason: c.reason };
+        return { at: c.createdAt.toISOString(), by: names.users.get(c.userId) ?? '—', kind: c.kind as EventChangeKind, details: own ? (d.details ?? []).filter((x) => !MEMBER_HIDDEN_DETAILS.has(x.label)) : (d.details ?? []), reason: c.reason };
       }),
       cancelReason: r.cancelReason,
       version: r.version,
@@ -364,11 +393,13 @@ export class CalendarService implements OnModuleInit {
   // ─── Form options and validation ──────────────────────────────────────────
 
   async options(scope: CalendarScope): Promise<EventFormOptions> {
+    if (scope.kind === 'member') return this.memberOptions(scope);
     const programIds = this.scopePrograms(scope);
     const [types, programs, companies, staff, admins] = await Promise.all([
       this.types(),
       scope.kind === 'admin' ? this.programs.options() : this.programs.titles(programIds ?? []).then((m) => [...m].map(([id, title]) => ({ id, title }))),
-      this.companies.enrolled(programIds),
+      // Mentors, evaluators and council members plan staff-only events; sessions with companies come from coaches, admins and (6.4) mentorship requests.
+      scope.kind === 'staff' ? Promise.resolve([] as { id: string; name: string; programIds: string[] }[]) : this.companies.enrolled(programIds),
       this.programs.staffOf(programIds),
       scope.kind === 'admin' ? this.access.userIdsWithRole('admin') : Promise.resolve([] as string[]),
     ]);
@@ -396,6 +427,32 @@ export class CalendarService implements OnModuleInit {
     };
   }
 
+  /** A company plans its own events: its own members and the coaches of its program (P-48). */
+  private async memberOptions(scope: Extract<CalendarScope, { kind: 'member' }>): Promise<EventFormOptions> {
+    const [types, titles, enrolled, staff, members] = await Promise.all([
+      this.types(),
+      this.programs.titles(scope.programIds),
+      this.companies.enrolled(scope.programIds),
+      this.programs.staffOf(scope.programIds),
+      this.companies.members(scope.companyIds),
+    ]);
+    const coaches = await this.staffPeople(staff.filter((s) => s.role === 'coach'));
+    const basics = await this.users.basics(members.map((m) => m.userId));
+    const companies = enrolled.filter((c) => scope.companyIds.includes(c.id));
+    const people: EventFormOptions['people'] = coaches.map((p) => ({ id: p.id, name: p.name, role: p.role, companyId: null, programIds: p.programIds }));
+    for (const m of members) {
+      if (!basics.get(m.userId)?.active || people.some((p) => p.id === m.userId)) continue;
+      people.push({ id: m.userId, name: basics.get(m.userId)!.fullName, role: MEMBER_LABEL, companyId: m.companyId, programIds: scope.programIds });
+    }
+    return {
+      types: types.filter((t) => !t.archived),
+      programs: [...titles].map(([id, name]) => ({ id, name })),
+      companies,
+      people,
+      programRequired: true,
+    };
+  }
+
   /** Checks an input against what this scope may plan; returns the field errors (empty = fine). */
   private async check(scope: CalendarScope, input: EventInput, currentTypeId: string | null): Promise<Record<string, string>> {
     const errors: Record<string, string> = {};
@@ -419,7 +476,11 @@ export class CalendarService implements OnModuleInit {
       else if (p.companyId && !companies.has(p.companyId)) errors.participantIds = 'عضو شرکت فقط وقتی دعوت می‌شود که شرکتش در رویداد باشد.';
       else if (!p.companyId && p.programIds.length && !inProgram(p.programIds) && p.role !== ADMIN_LABEL) errors.participantIds = 'یکی از شرکت‌کنندگان در کادر این برنامه نیست.';
     }
-    if (input.responsibleId) {
+    if (scope.kind === 'member') {
+      if (!input.companyId || !scope.companyIds.includes(input.companyId)) errors.companyId = 'رویداد شرکت باید به شرکت خودتان مربوط باشد.';
+      if (input.responsibleId) errors.responsibleId = 'مسئول رویداد را کوچ یا مدیر تعیین می‌کند.';
+    }
+    if (input.responsibleId && !errors.responsibleId) {
       const p = person(input.responsibleId);
       if (!p || p.companyId) errors.responsibleId = 'مسئول رویداد باید از کادر برنامه یا مدیران باشد.';
       else if (p.programIds.length && !inProgram(p.programIds) && p.role !== ADMIN_LABEL) errors.responsibleId = 'مسئول در کادر این برنامه نیست.';

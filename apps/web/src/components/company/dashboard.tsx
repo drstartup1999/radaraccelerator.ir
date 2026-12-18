@@ -19,7 +19,7 @@ const SHORT: Record<string, string> = { profile: 'پروفایل شرکت', team
  * It shows only what exists for this company; nothing is filled with sample numbers. Tasks, meetings and
  * feedback join as their modules arrive (6.1, 6.4).
  */
-export function CompanyDashboardView({ d, now = new Date() }: { d: CompanyDashboard; now?: Date }) {
+export function CompanyDashboardView({ d, now = new Date(), upcoming }: { d: CompanyDashboard; now?: Date; upcoming?: ReactNode }) {
   const status = LIFECYCLE_POSITION_LABEL[d.position];
   return (
     <div className="space-y-6">
@@ -27,7 +27,7 @@ export function CompanyDashboardView({ d, now = new Date() }: { d: CompanyDashbo
         <p className="text-sm text-muted">{[d.company.name, d.program?.title, status].filter(Boolean).join(' · ')}</p>
         <h1 className="mt-1 text-[26px] font-bold md:text-[30px]">سلام، خوش آمدید</h1>
       </div>
-      {d.position === 'registered' ? <Registered d={d} /> : d.position === 'applicant' ? <Applicant d={d} /> : d.position === 'participant' ? <Participant d={d} now={now} /> : <Graduated d={d} />}
+      {d.position === 'registered' ? <Registered d={d} /> : d.position === 'applicant' ? <Applicant d={d} upcoming={upcoming} /> : d.position === 'participant' ? <Participant d={d} now={now} upcoming={upcoming} /> : <Graduated d={d} />}
     </div>
   );
 }
@@ -225,7 +225,7 @@ function Registered({ d }: { d: CompanyDashboard }) {
   );
 }
 
-function Applicant({ d }: { d: CompanyDashboard }) {
+function Applicant({ d, upcoming }: { d: CompanyDashboard; upcoming?: ReactNode }) {
   return (
     <>
       <StepsHero d={d} />
@@ -239,6 +239,7 @@ function Applicant({ d }: { d: CompanyDashboard }) {
           <StageSteps stages={d.stages} />
         </Card>
         <div className="min-w-0 space-y-6">
+          {upcoming}
           <Coaches d={d} title="کوچ پیگیری‌کننده" />
           <Timeline d={d} />
           <ProfileCard d={d} />
@@ -248,7 +249,7 @@ function Applicant({ d }: { d: CompanyDashboard }) {
   );
 }
 
-function Participant({ d, now }: { d: CompanyDashboard; now: Date }) {
+function Participant({ d, now, upcoming }: { d: CompanyDashboard; now: Date; upcoming?: ReactNode }) {
   const p = d.program;
   const start = p?.startsOn ? new Date(`${p.startsOn}T00:00:00+03:30`) : null;
   const end = p?.endsOn ? new Date(`${p.endsOn}T00:00:00+03:30`) : null;
@@ -284,6 +285,7 @@ function Participant({ d, now }: { d: CompanyDashboard; now: Date }) {
           {d.roadmap ? <RoadmapCard r={d.roadmap} /> : <StatePanel icon={<Building2 aria-hidden />} title="نقشه‌ی راه برنامه" description="فازها، اهداف و نقاط عطف شما همین‌جا نشان داده می‌شوند؛ کوچ برنامه آن‌ها را برایتان تعریف می‌کند." />}
         </Card>
         <div className="min-w-0 space-y-6">
+          {upcoming}
           {d.tasks ? <TasksCard t={d.tasks} r={d.reports} /> : null}
           {d.learning ? <LearningCard l={d.learning} /> : null}
           <Coaches d={d} />
