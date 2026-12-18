@@ -18,12 +18,12 @@ import { api, apiUpload, type ClientApiError } from '@/lib/client-api';
 import { formatBytes, formatJalaliDate, toPersianDigits } from '@/lib/format';
 
 const ICONS = { pdf: FileText, image: ImageIcon, word: FileText, excel: FileSpreadsheet, powerpoint: Presentation } as const;
-const TONE: Record<CompanyDocumentSource, 'neutral' | 'primary' | 'warning' | 'success'> = { company: 'neutral', application: 'primary', draft: 'warning', condition: 'success', task: 'primary' };
+const TONE: Record<CompanyDocumentSource, 'neutral' | 'primary' | 'warning' | 'success'> = { company: 'neutral', application: 'primary', draft: 'warning', condition: 'success', task: 'primary', report: 'primary' };
 const FILTERS: { key: 'all' | CompanyDocumentSource; label: string }[] = [
   { key: 'all', label: 'همه' },
   { key: 'company', label: 'مدارک شرکت' },
   { key: 'application', label: 'درخواست پذیرش' },
-  { key: 'task', label: 'وظایف' },
+  { key: 'task', label: 'وظایف و گزارش‌ها' },
 ];
 const href = (id: string) => `/api/workspace/company/files/${id}`;
 const day = (iso: string) => formatJalaliDate(new Date(iso), { day: 'numeric', month: 'long', year: 'numeric' });
@@ -82,8 +82,8 @@ export function DocumentsScreen({ initial }: { initial: CompanyDocumentsView }) 
     }
   };
 
-  const shown = view.documents.filter((d) => filter === 'all' || d.source === filter || (filter === 'application' && (d.source === 'draft' || d.source === 'condition')));
-  const count = (k: (typeof FILTERS)[number]['key']) => view.documents.filter((d) => k === 'all' || d.source === k || (k === 'application' && (d.source === 'draft' || d.source === 'condition'))).length;
+  const shown = view.documents.filter((d) => filter === 'all' || d.source === filter || (filter === 'application' && (d.source === 'draft' || d.source === 'condition')) || (filter === 'task' && d.source === 'report'));
+  const count = (k: (typeof FILTERS)[number]['key']) => view.documents.filter((d) => k === 'all' || d.source === k || (k === 'application' && (d.source === 'draft' || d.source === 'condition')) || (k === 'task' && d.source === 'report')).length;
   const rules = `${COMPANY_DOC_KINDS.map((k) => FILE_KIND_LABELS[k].split(' ')[0]).join('، ')} · هر فایل تا ${toPersianDigits(String(COMPANY_DOC_MAX_MB))} مگابایت`;
 
   return (

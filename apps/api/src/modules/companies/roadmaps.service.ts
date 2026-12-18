@@ -3,10 +3,12 @@ import type { CompanyProgramView, MonitoringPage, MonitoringRow, RoadmapOp, Staf
 import type { Prisma } from '@radar/db';
 import { PrismaService } from '../../core/prisma.service.js';
 import { RoadmapService, type RoadmapOwner } from '../acceleration/roadmap.service.js';
+import { ReportService } from '../acceleration/report.service.js';
 import { TaskService } from '../acceleration/task.service.js';
 import { AccessService } from '../access/access.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ProgramsService } from '../programs/programs.module.js';
+import { reportOwners, reviewQueue } from './report-helpers.js';
 
 type Actor = { id: string; ip: string | null };
 /** Accepted companies: active participants and graduates (read-only). */
@@ -26,6 +28,7 @@ export class CompanyRoadmapsService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly tasks: TaskService,
+    private readonly reports: ReportService,
   ) {}
 
   private async coachPrograms(userId: string) {
@@ -46,14 +49,32 @@ export class CompanyRoadmapsService {
     for (const e of list) {
       if (e.subStatus === 'active') await this.roadmaps.ensure(this.owner(e, titles.get(e.programId) ?? ''), true);
     }
-    const [summaries, tasks, reviews] = await Promise.all([this.roadmaps.summaries(list.map((e) => e.id)), this.tasks.summaries(list.map((e) => e.id)), this.tasks.awaitingReview(ids, 6)]);
+    const [summaries, tasks, reports, reviews] = await Promise.all([
+      this.roadmaps.summaries(list.map((e) => e.id)),
+      this.tasks.summaries(list.map((e) => e.id)),
+      reportOwners(this.prisma, list).then((o) => this.reports.summaries(o)),
+      reviewQueue(this.prisma, this.tasks, this.reports, ids, 6),
+    ]);
     const rows: MonitoringRow[] = list.map((e) => {
       const s = summaries.get(e.id);
       const t = tasks.get(e.id)?.counts;
-      return { companyId: e.companyId, companyName: e.company.name, programId: e.programId, programTitle: titles.get(e.programId) ?? '—', graduated: e.subStatus === 'graduated', currentPhase: s?.currentPhase ?? null, progress: s?.progress ?? null, updatedAt: s?.updatedAt ?? null, awaitingReview: t?.submitted ?? 0, overdueTasks: t?.overdue ?? 0 };
+      const r = reports.get(e.id)?.counts;
+      return {
+        companyId: e.companyId,
+        companyName: e.company.name,
+        programId: e.programId,
+        programTitle: titles.get(e.programId) ?? '—',
+        graduated: e.subStatus === 'graduated',
+        currentPhase: s?.currentPhase ?? null,
+        progress: s?.progress ?? null,
+        updatedAt: s?.updatedAt ?? null,
+        awaitingReview: (t?.submitted ?? 0) + (r?.submitted ?? 0),
+        overdueTasks: t?.overdue ?? 0,
+        overdueReports: r?.overdue ?? 0,
+      };
     });
-    const names = new Map(list.map((e) => [e.companyId, e.company.name]));
-    return { rows, programs, awaitingReview: reviews.items.filter((r) => names.has(r.companyId)).map((r) => ({ ...r, companyName: names.get(r.companyId)! })) };
+    const names = new Set(list.map((e) => e.companyId));
+    return { rows, programs, awaitingReview: reviews.items.filter((r) => names.has(r.companyId)) };
   }
 
   private owner(e: { id: string; companyId: string; programId: string }, programTitle: string): RoadmapOwner {

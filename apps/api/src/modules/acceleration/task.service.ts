@@ -153,7 +153,7 @@ export class TaskService {
       this.prisma.client.task.findMany({ where, include: { submissions: { orderBy: { number: 'desc' }, take: 1 } }, orderBy: { updatedAt: 'asc' }, take }),
       this.prisma.client.task.count({ where }),
     ]);
-    return { total, items: rows.map((t) => ({ taskId: t.id, title: t.title, companyId: t.companyId, submittedAt: (t.submissions[0]?.submittedAt ?? t.updatedAt).toISOString(), number: t.submissions[0]?.number ?? 1 })) };
+    return { total, items: rows.map((t) => ({ kind: 'task' as const, id: t.id, title: t.title, companyId: t.companyId, submittedAt: (t.submissions[0]?.submittedAt ?? t.updatedAt).toISOString(), number: t.submissions[0]?.number ?? 1 })) };
   }
 
   /** Waiting-for-review count per enrollment. */

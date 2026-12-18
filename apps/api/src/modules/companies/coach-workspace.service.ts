@@ -18,7 +18,9 @@ import {
   type PersonalNote,
 } from '@radar/contracts';
 import type { Prisma } from '@radar/db';
+import { ReportService } from '../acceleration/report.service.js';
 import { TaskService } from '../acceleration/task.service.js';
+import { reviewQueue } from './report-helpers.js';
 import { PrismaService } from '../../core/prisma.service.js';
 import { ApplicationsService } from '../admission/applications.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -68,6 +70,7 @@ export class CoachWorkspaceService {
     private readonly audit: AuditService,
     private readonly admission: CoachAdmissionService,
     private readonly tasks: TaskService,
+    private readonly reports: ReportService,
   ) {}
 
   private async scope(userId: string) {
@@ -160,8 +163,8 @@ export class CoachWorkspaceService {
       this.applications.recentSubmitted(programIds, 5),
       this.notes(userId),
     ]);
-    const reviews = await this.tasks.awaitingReview(programIds, 5);
-    const companies = await this.prisma.client.company.findMany({ where: { id: { in: [...recent.map((a) => a.companyId), ...reviews.items.map((r) => r.companyId)] } }, select: { id: true, name: true } });
+    const reviews = await reviewQueue(this.prisma, this.tasks, this.reports, programIds, 5);
+    const companies = await this.prisma.client.company.findMany({ where: { id: { in: recent.map((a) => a.companyId) } }, select: { id: true, name: true } });
     const names = new Map(companies.map((c) => [c.id, c.name]));
     return {
       you: { fullName: me.get(userId)?.fullName ?? '' },
@@ -172,7 +175,7 @@ export class CoachWorkspaceService {
         .map((a) => ({ company: { id: a.companyId, name: names.get(a.companyId)! }, programTitle: titles.get(a.programId) ?? '—', submittedAt: a.submittedAt!.toISOString() })),
       notes,
       programs,
-      awaitingReview: reviews.items.map((r) => ({ ...r, companyName: names.get(r.companyId) ?? '—' })),
+      awaitingReview: reviews.items,
       reviewCount: reviews.total,
     };
   }

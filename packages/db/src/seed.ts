@@ -106,6 +106,26 @@ const TEST_BUSINESS_FORM: FormDefinition = {
   ],
 };
 
+/** Test company-report form (6.1c): admins pick it for a program's reporting activities. Real questions come from hamed. */
+const REPORT_TEMPLATE_ID = '00000000-0000-4000-8200-000000000061';
+const REPORT_VERSION_ID = '00000000-0000-4000-8200-000000000062';
+const TEST_REPORT_FORM: FormDefinition = {
+  scoring: { min: 1, max: 5 },
+  sections: [
+    {
+      id: 'rpprog',
+      title: '[آزمایشی] پیشرفت این دوره',
+      description: '[جای‌گذار] پرسش‌های واقعی گزارش را مدیر در فرم‌ساز تعریف می‌کند.',
+      fields: [
+        { id: 'rpdone', type: 'long_text', label: '[آزمایشی] کارهای انجام‌شده در این دوره', required: true, maxLength: 3000 },
+        { id: 'rpblock', type: 'long_text', label: '[آزمایشی] چالش‌ها و موانع', required: true, maxLength: 3000 },
+        { id: 'rpleads', type: 'number', label: '[آزمایشی] تعداد مشتریان بالقوه‌ی تازه', required: false, min: 0, max: 100000 },
+        { id: 'rpdocs', type: 'file', label: '[آزمایشی] مستندات پشتیبان', required: false, fileKinds: ['pdf', 'image', 'word', 'excel'], maxFiles: 5, maxSizeMb: 10 },
+      ],
+    },
+  ],
+};
+
 /** Test council evaluation form for the open test call (5.4): accept from 4, conditional from 3. Real parameters come from hamed. */
 const COUNCIL_TEMPLATE_ID = '00000000-0000-4000-8200-000000000051';
 const COUNCIL_VERSION_ID = '00000000-0000-4000-8200-000000000052';
@@ -320,6 +340,17 @@ async function main() {
     update: {},
   });
   await prisma.admissionStage.updateMany({ where: { programId: UPCOMING_PROGRAM_ID, kind: 'council', formVersionId: null }, data: { formVersionId: COUNCIL_VERSION_ID, acceptScore: 4, conditionalScore: 3 } });
+
+  await prisma.formTemplate.upsert({
+    where: { id: REPORT_TEMPLATE_ID },
+    create: { id: REPORT_TEMPLATE_ID, name: '[آزمایشی] فرم گزارش ماهانه‌ی شرکت', purpose: 'company_report', description: '[جای‌گذار] فرم نمونه برای آزمایش؛ فرم واقعی را مدیر می‌سازد.', draft: TEST_REPORT_FORM },
+    update: {},
+  });
+  await prisma.formVersion.upsert({
+    where: { id: REPORT_VERSION_ID },
+    create: { id: REPORT_VERSION_ID, templateId: REPORT_TEMPLATE_ID, number: 1, definition: TEST_REPORT_FORM, note: 'نسخه‌ی آزمایشی' },
+    update: {},
+  });
 
   for (const [i, f] of SEED_FAQ.entries()) {
     await prisma.faqItem.upsert({

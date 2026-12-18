@@ -151,6 +151,8 @@ export interface MonitoringRow {
   awaitingReview: number;
   /** Tasks past their due date while the company still owes work. */
   overdueTasks: number;
+  /** Report periods past their due day and not sent (P-44). */
+  overdueReports: number;
 }
 export interface MonitoringPage {
   rows: MonitoringRow[];

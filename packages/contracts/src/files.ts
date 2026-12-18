@@ -65,13 +65,14 @@ export function cleanFileName(raw: string): string {
 export const COMPANY_DOC_KINDS: readonly FileKind[] = FILE_KINDS;
 export const COMPANY_DOC_MAX_MB = DEFAULT_UPLOAD_MB;
 
-export type CompanyDocumentSource = 'company' | 'application' | 'draft' | 'condition' | 'task';
+export type CompanyDocumentSource = 'company' | 'application' | 'draft' | 'condition' | 'task' | 'report';
 export const COMPANY_DOCUMENT_SOURCE_LABELS: Record<CompanyDocumentSource, string> = {
   company: 'مدرک شرکت',
   application: 'درخواست ارسال‌شده',
   draft: 'پیش‌نویس درخواست',
   condition: 'شرط پذیرش',
   task: 'وظیفه‌ی برنامه',
+  report: 'گزارش دوره‌ای',
 };
 
 export interface CompanyDocument extends FileMeta {

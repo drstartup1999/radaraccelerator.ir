@@ -1509,7 +1509,7 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       // The coach sees it waiting, asks for a revision, then accepts.
       const mon = (await http().get('/coach/monitoring').set('Cookie', coach).expect(200)).body;
       expect(mon.rows.find((r: { companyId: string }) => r.companyId === companyId)).toMatchObject({ awaitingReview: 1 });
-      expect(mon.awaitingReview.some((r: { taskId: string }) => r.taskId === task.id)).toBe(true);
+      expect(mon.awaitingReview.some((r: { id: string }) => r.id === task.id)).toBe(true);
       expect((await http().get('/coach/dashboard').set('Cookie', coach).expect(200)).body.reviewCount).toBeGreaterThan(0);
       await http().get(`${tasksUrl}/${task.id}/files/${work.id}`).set('Cookie', coach).expect(200);
       const sub = sent.submissionsList[0].id;
@@ -1539,6 +1539,88 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       await http().post(`${tasksUrl}/${own.id}/cancel`).set('Cookie', cookie).send({ reason: 'تلاش شرکت برای لغو.' }).expect(403);
       const actions = (await prisma.client.auditLog.findMany({ where: { entityId: companyId, action: { startsWith: 'task.' } } })).map((a) => a.action);
       expect(new Set(actions)).toEqual(new Set(['task.assigned', 'task.updated', 'task.submitted', 'task.reviewed', 'task.cancelled']));
+    });
+
+    it('reports (P-44): the admin schedules reporting, the company fills and sends, the coach asks for a revision and accepts', async () => {
+      const admin = await signIn('09000000021');
+      const coach = await signIn('09000000011');
+      const base = `/admin/programs/${OPEN_PROGRAM}/reports`;
+      const day = (n: number) => new Date(Date.now() + 3.5 * 3_600_000 + n * 86_400_000).toISOString().slice(0, 10);
+      const r0 = (await http().get(base).set('Cookie', admin).expect(200)).body;
+      expect(r0).toMatchObject({ editable: true, activities: [] });
+      const form = r0.forms.find((f: { purpose: string }) => f.purpose === 'company_report');
+      expect(form).toBeDefined();
+      const reminders = { enabled: true, daysBefore: 3, repeat: true, intervalDays: 2, count: 3, notifyCoachOverdue: true, stopOn: null };
+      const monthly = { title: 'گزارش ماهانه‌ی پیشرفت', description: 'پیشرفت ماه را گزارش کنید.', formVersionId: form.latest.versionId, submitter: 'any', schedule: { kind: 'recurring', firstDueOn: day(5), every: 'month', endOn: day(200) }, reminders };
+      const once = { title: 'گزارش میان‌دوره', formVersionId: form.latest.versionId, submitter: 'owner', schedule: { kind: 'once', dueOn: day(30) }, reminders: { ...reminders, repeat: false } };
+      await http().put(base).set('Cookie', coach).send({ activities: [monthly], version: r0.version }).expect(403);
+      await http().put(base).set('Cookie', admin).send({ activities: [{ ...monthly, formVersionId: '00000000-0000-4000-8200-000000000052' }], version: r0.version }).expect(400);
+      await http().put(base).set('Cookie', admin).send({ activities: [{ ...monthly, schedule: { ...monthly.schedule, endOn: day(1) } }], version: r0.version }).expect(400);
+      let saved = (await http().put(base).set('Cookie', admin).send({ activities: [monthly, once], version: r0.version }).expect(200)).body;
+      expect(saved.activities).toMatchObject([{ title: 'گزارش ماهانه‌ی پیشرفت', periods: 7, reports: 0, form: { name: form.name } }, { submitter: 'owner', periods: 1, reminders: { count: 1 } }]);
+
+      const { cookie, companyId } = await accepted();
+      const list = (await http().get('/workspace/company/reports').set('Cookie', cookie).expect(200)).body;
+      expect(list).toMatchObject({ state: 'active', counts: { due: 2 }, upcoming: [{ activityTitle: 'گزارش ماهانه‌ی پیشرفت', dueOn: expect.any(String) }] });
+      const row = list.reports.find((r: { activityTitle: string }) => r.activityTitle === 'گزارش ماهانه‌ی پیشرفت');
+      expect(row).toMatchObject({ status: 'not_started', period: 1, periods: 7, reportId: null });
+      const key = `${row.activityId}~${row.dueOn}`;
+      const url = `/workspace/company/reports/${key}`;
+      let rep = (await http().get(url).set('Cookie', cookie).expect(200)).body;
+      expect(rep).toMatchObject({ canEdit: true, lockedReason: null, version: null, form: { definition: { sections: [{ fields: expect.any(Array) }] } } });
+      // A future period is not open; an unknown key is not found.
+      const upcomingKey = `${row.activityId}~${list.upcoming[0].dueOn}`;
+      await http().get(`/workspace/company/reports/${upcomingKey}`).set('Cookie', cookie).expect(404);
+      await http().get('/workspace/company/reports/nope').set('Cookie', cookie).expect(404);
+
+      // Draft, stale save, file, incomplete send, complete send.
+      rep = (await http().put(url).set('Cookie', cookie).send({ answers: { rpdone: 'دو نمایشگاه رفتیم.', other1: 'x' }, version: null }).expect(200)).body;
+      expect(rep).toMatchObject({ status: 'draft', answers: { rpdone: 'دو نمایشگاه رفتیم.' } });
+      expect(rep.answers).not.toHaveProperty('other1');
+      await http().put(url).set('Cookie', cookie).send({ answers: {}, version: null }).expect(409);
+      await http().post(`${url}/files`).query({ field: 'rpdone', name: 'x.pdf' }).set('Cookie', cookie).set('Content-Type', 'application/octet-stream').send(pdf).expect(400);
+      const file = (await http().post(`${url}/files`).query({ field: 'rpdocs', name: 'بازدید.pdf' }).set('Cookie', cookie).set('Content-Type', 'application/octet-stream').send(pdf).expect(201)).body;
+      const bad = await http().post(`${url}/submit`).set('Cookie', cookie).send({ answers: { rpdone: 'دو نمایشگاه رفتیم.', rpdocs: [file.id] }, version: rep.version }).expect(400);
+      expect(bad.body.fields).toHaveProperty('rpblock');
+      rep = (await http().get(url).set('Cookie', cookie).expect(200)).body;
+      const answers = { rpdone: 'دو نمایشگاه رفتیم.', rpblock: 'ترخیص نمونه‌ها کند بود.', rpleads: 4, rpdocs: [file.id] };
+      rep = (await http().post(`${url}/submit`).set('Cookie', cookie).send({ answers, version: rep.version }).expect(200)).body;
+      expect(rep).toMatchObject({ status: 'submitted', canEdit: false, submissionsList: [{ number: 1, answers: { rpleads: 4 }, review: null }], files: { [file.id]: { name: 'بازدید.pdf' } } });
+      await http().put(url).set('Cookie', cookie).send({ answers, version: rep.version }).expect(409);
+      const other = await accepted();
+      await http().get(`/coach/monitoring/${other.companyId}/reports/${key}`).set('Cookie', coach).expect(200);
+      expect((await http().get(`/coach/monitoring/${other.companyId}/reports/${key}`).set('Cookie', coach).expect(200)).body.status).toBe('not_started');
+
+      // Coach: queue, revision with feedback, resubmission, final outcome.
+      const mon = (await http().get('/coach/monitoring').set('Cookie', coach).expect(200)).body;
+      expect(mon.awaitingReview.some((r: { kind: string; id: string }) => r.kind === 'report' && r.id === key)).toBe(true);
+      const staffUrl = `/coach/monitoring/${companyId}/reports`;
+      expect((await http().get(staffUrl).set('Cookie', coach).expect(200)).body).toMatchObject({ configured: true, counts: { submitted: 1, due: 1 } });
+      await http().get(`${staffUrl}/${key}/files/${file.id}`).set('Cookie', coach).expect(200);
+      const sub = rep.submissionsList[0].id;
+      await http().post(`${staffUrl}/${key}/review`).set('Cookie', coach).send({ submissionId: sub, verdict: 'revision' }).expect(400);
+      await http().post(`${staffUrl}/${key}/review`).set('Cookie', cookie).send({ submissionId: sub, verdict: 'accepted' }).expect(403);
+      let staff = (await http().post(`${staffUrl}/${key}/review`).set('Cookie', coach).send({ submissionId: sub, verdict: 'revision', feedback: 'نتیجه‌ی نمایشگاه‌ها را با عدد بنویسید.' }).expect(200)).body;
+      expect(staff.status).toBe('revision');
+      rep = (await http().get(url).set('Cookie', cookie).expect(200)).body;
+      expect(rep).toMatchObject({ status: 'revision', canEdit: true, answers: { rpleads: 4 }, submissionsList: [{ review: { verdict: 'revision', feedback: 'نتیجه‌ی نمایشگاه‌ها را با عدد بنویسید.' } }] });
+      rep = (await http().post(`${url}/submit`).set('Cookie', cookie).send({ answers: { ...answers, rpdone: 'دو نمایشگاه رفتیم و ۱۲ تماس گرفتیم.' }, version: rep.version }).expect(200)).body;
+      expect(rep.submissionsList.map((s: { number: number }) => s.number)).toEqual([2, 1]);
+      staff = (await http().post(`${staffUrl}/${key}/review`).set('Cookie', coach).send({ submissionId: rep.submissionsList[0].id, verdict: 'accepted', feedback: '' }).expect(200)).body;
+      expect(staff.status).toBe('accepted');
+      await http().put(url).set('Cookie', cookie).send({ answers, version: staff.version }).expect(409);
+
+      // Dashboard, documents, archiving an activity and the audit trail.
+      const dash = (await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body;
+      expect(dash.reports).toMatchObject({ owed: 1, overdue: 0, next: { title: 'گزارش میان‌دوره' } });
+      const docs = (await http().get('/workspace/company/documents').set('Cookie', cookie).expect(200)).body;
+      expect(docs.documents.filter((d: { source: string }) => d.source === 'report')).toMatchObject([{ id: file.id, record: { href: `/workspace/tasks/reports/${key}` } }]);
+      saved = (await http().put(base).set('Cookie', admin).send({ activities: [{ ...monthly, id: saved.activities[0].id }], version: saved.version }).expect(200)).body;
+      expect(saved.activities).toMatchObject([{ reports: 1 }]);
+      expect((await http().get('/workspace/company/reports').set('Cookie', cookie).expect(200)).body.reports).toHaveLength(1);
+      const actions = (await prisma.client.auditLog.findMany({ where: { entityId: companyId, action: { startsWith: 'report.' } } })).map((a) => a.action);
+      expect(actions.sort()).toEqual(['report.reviewed', 'report.reviewed', 'report.submitted', 'report.submitted']);
+      expect(await prisma.client.auditLog.count({ where: { entityId: OPEN_PROGRAM, action: 'program.reports_updated' } })).toBe(2);
     });
   });
 

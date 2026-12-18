@@ -283,7 +283,7 @@ function Participant({ d, now }: { d: CompanyDashboard; now: Date }) {
           {d.roadmap ? <RoadmapCard r={d.roadmap} /> : <StatePanel icon={<Building2 aria-hidden />} title="نقشه‌ی راه برنامه" description="فازها، اهداف و نقاط عطف شما همین‌جا نشان داده می‌شوند؛ کوچ برنامه آن‌ها را برایتان تعریف می‌کند." />}
         </Card>
         <div className="min-w-0 space-y-6">
-          {d.tasks ? <TasksCard t={d.tasks} /> : null}
+          {d.tasks ? <TasksCard t={d.tasks} r={d.reports} /> : null}
           <Coaches d={d} />
           <Timeline d={d} />
         </div>
@@ -320,12 +320,12 @@ function Graduated({ d }: { d: CompanyDashboard }) {
   );
 }
 
-function TasksCard({ t }: { t: NonNullable<CompanyDashboard['tasks']> }) {
+function TasksCard({ t, r }: { t: NonNullable<CompanyDashboard['tasks']>; r: CompanyDashboard['reports'] }) {
   const owed = t.open + t.revision;
   return (
     <Card className="p-5">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-lg font-semibold"><ListChecks className="size-5 text-muted" aria-hidden /> وظایف</h2>
+        <h2 className="flex items-center gap-2 text-lg font-semibold"><ListChecks className="size-5 text-muted" aria-hidden /> وظایف و گزارش‌ها</h2>
         <Link href="/workspace/tasks" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-link hover:underline">همه <ArrowLeft className="size-4" aria-hidden /></Link>
       </div>
       <p className="mt-1 text-sm text-muted">
@@ -338,6 +338,13 @@ function TasksCard({ t }: { t: NonNullable<CompanyDashboard['tasks']> }) {
           <div className="text-[13px] text-muted">قدم بعدی</div>
           <div className="mt-0.5 font-medium text-text-strong">{t.next.title}</div>
           <div className={cn('text-[13px]', t.overdue ? 'text-danger' : 'text-muted')}>{t.next.dueOn ? `مهلت ${day(t.next.dueOn)}` : 'بدون مهلت'}{t.overdue ? ` · ${n(t.overdue)} مورد از مهلت گذشته` : ''}</div>
+        </Link>
+      ) : null}
+      {r?.next ? (
+        <Link href={`/workspace/tasks/reports/${r.next.key}`} className="mt-3 block rounded-control bg-surface-2 px-3.5 py-3 hover:bg-surface-2/70">
+          <div className="text-[13px] text-muted">گزارش دوره‌ای بعدی{r.owed > 1 ? ` · ${n(r.owed)} گزارش منتظر شماست` : ''}</div>
+          <div className="mt-0.5 font-medium text-text-strong">{r.next.title}</div>
+          <div className={cn('text-[13px]', r.overdue ? 'text-danger' : 'text-muted')}>مهلت {day(r.next.dueOn)}{r.overdue ? ` · ${n(r.overdue)} گزارش از مهلت گذشته` : ''}</div>
         </Link>
       ) : null}
     </Card>
