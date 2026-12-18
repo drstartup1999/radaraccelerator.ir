@@ -15,7 +15,7 @@ export function CompanyTasks({ v }: { v: CompanyTasksView }) {
   const c = v.counts;
   return (
     <div className="space-y-6">
-      {v.state === 'archived' ? <Alert tone="info" title="فقط‌خواندنی">برنامه‌ی شما به پایان رسیده است؛ وظایف و تحویل‌ها به‌عنوان سابقه نگه داشته می‌شوند.</Alert> : null}
+      {v.state === 'archived' ? <Alert tone="info" title="بایگانی، فقط مشاهده">برنامه‌ی شما به پایان رسیده است؛ وظایف و تحویل‌ها به‌عنوان سابقه نگه داشته می‌شوند.</Alert> : null}
       {c.revision ? <Alert tone="warning" title={`${n(c.revision)} وظیفه نیاز به اصلاح دارد`}>بازخورد کوچ را در صفحه‌ی هر وظیفه بخوانید و نسخه‌ی اصلاح‌شده را بفرستید.</Alert> : null}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile label="برای انجام" value={n(c.open + c.revision)} hint={c.revision ? `${n(c.revision)} مورد نیاز به اصلاح` : 'وظایفی که باید بفرستید'} />
