@@ -5,6 +5,7 @@ import type { EnrollmentSummary } from './admin-companies.js';
 import type { AnswerValue, FormDefinition } from './forms.js';
 import type { CompanyProfile } from './company-workspace.js';
 import type { CompanyDocument } from './files.js';
+import type { CoachAdmissionView } from './evaluations.js';
 
 /**
  * Coach workspace (Coach spec §3.1–3.2, P-37). Coaches work as one team: every coach sees every company
@@ -116,6 +117,8 @@ export interface CoachCompanyDetail {
     answers: Record<string, AnswerValue>;
   } | null;
   documents: CompanyDocument[];
+  /** Admission stages, internal results and follow-up requests of the latest submitted application (5.2). */
+  admission: CoachAdmissionView | null;
   notes: CompanyNote[];
   activity: { at: string; label: string; by: string | null }[];
 }

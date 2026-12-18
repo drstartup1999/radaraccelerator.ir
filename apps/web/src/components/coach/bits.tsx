@@ -22,3 +22,13 @@ export function joinNames(names: string[]): string {
   if (names.length < 2) return names[0] ?? '';
   return `${names.slice(0, -1).join('، ')} و ${names.at(-1)}`;
 }
+
+export const COACH_ADMISSION = `${COACH_BASE}/admission`;
+export const coachEvaluationHref = (id: string) => `${COACH_ADMISSION}/evaluations/${id}`;
+
+/** «۴٫۲ از ۵» */
+export function scoreText(score: number | null, scale: { min: number; max: number } | null): string {
+  if (score === null) return '—';
+  const v = score.toLocaleString('fa-IR', { maximumFractionDigits: 2 });
+  return scale ? `${v} از ${scale.max.toLocaleString('fa-IR')}` : v;
+}

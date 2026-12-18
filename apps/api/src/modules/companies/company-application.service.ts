@@ -1,6 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import {
-  ADMISSION_STAGE_LABELS,
   answerFileIds,
   applicantForm,
   DEFAULT_UPLOAD_MB,
@@ -23,6 +22,7 @@ import { PrismaService } from '../../core/prisma.service.js';
 import { AccessService } from '../access/access.service.js';
 import { AdmissionService } from '../admission/admission.service.js';
 import { ApplicationsService, type ApplicationRow } from '../admission/applications.service.js';
+import { EvaluationsService } from '../admission/evaluations.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { FilesService } from '../files/files.service.js';
 import { UserDirectoryService } from '../identity/user-directory.service.js';
@@ -50,6 +50,7 @@ export class CompanyApplicationService {
     private readonly users: UserDirectoryService,
     private readonly audit: AuditService,
     private readonly files: FilesService,
+    private readonly evaluations: EvaluationsService,
   ) {}
 
   /** Registered companies whose profile module is fully active may start, edit and submit (P-33). */
@@ -109,13 +110,14 @@ export class CompanyApplicationService {
 
   private async detail(row: ApplicationRow, live: Snapshot): Promise<ApplicationDetail> {
     const submitted = row.status === 'submitted';
-    const [window, form, stages, people, enrollment] = await Promise.all([
+    const [window, form, stages, people, enrollment, requests] = await Promise.all([
       this.programs.applicationWindow(row.programId),
       // A draft follows the program's current form; a submitted application keeps the version it was sent with.
       submitted ? this.applications.formVersion(row.formVersionId) : this.applications.programForm(row.programId),
-      this.admission.enabledStages(row.programId),
+      this.evaluations.companyStages(row),
       this.users.basics([row.updatedById, row.submittedById].filter((x): x is string => !!x)),
       row.enrollmentId ? this.prisma.client.enrollment.findUnique({ where: { id: row.enrollmentId }, include: { history: { orderBy: { at: 'desc' }, take: 12 } } }) : null,
+      submitted ? this.programs.titles([row.programId]).then((t) => this.evaluations.requests({ applicationId: row.id }, t)) : [],
     ]);
     const snap = submitted ? (this.snapshotOf(row.profileSnapshot) ?? live) : live;
     const person = (id: string | null) => (id && people.get(id) ? { id, fullName: people.get(id)!.fullName } : null);
@@ -149,9 +151,17 @@ export class CompanyApplicationService {
       updatedBy: person(row.updatedById),
       submittedAt: row.submittedAt?.toISOString() ?? null,
       submittedBy: person(row.submittedById),
-      stages: stages.map((k) => ({ kind: k, label: ADMISSION_STAGE_LABELS[k].label })),
+      stages,
       history,
+      requests,
     };
+  }
+
+  /** Any member answers an open follow-up request from the program's staff (§3.3 B.3); the answer is then read-only. */
+  async replyRequest(actor: Actor, requestId: string, body: string): Promise<ApplicationPage> {
+    const { m } = await this.who(actor.id);
+    await this.evaluations.replyRequest(actor, m.companyId, requestId, body);
+    return this.page(actor.id);
   }
 
   /** Starts a draft for an open program that has a published form. */

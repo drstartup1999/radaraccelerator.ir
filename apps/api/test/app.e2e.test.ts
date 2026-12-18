@@ -1130,4 +1130,103 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
     expect(after.current).toBeNull();
     expect(after.openPrograms.some((p: { id: string }) => p.id === OPEN_PROGRAM)).toBe(true);
   });
+  async function appliedCompany() {
+    const { cookie } = await readyCompany();
+    await completeProfile(cookie);
+    const d = (await http().post('/workspace/company/application').set('Cookie', cookie).send({ programId: OPEN_PROGRAM }).expect(201)).body.current;
+    const saved = (await http().put(`/workspace/company/application/${d.id}`).set('Cookie', cookie).send({ answers, expectedUpdatedAt: d.updatedAt }).expect(200)).body;
+    await http().post(`/workspace/company/application/${d.id}/submit`).set('Cookie', cookie).send({ expectedUpdatedAt: saved.updatedAt }).expect(201);
+    return { cookie, applicationId: d.id as string };
+  }
+  type Stage = { kind: string; state: string; evaluation: { id: string; score: number | null; passed: boolean | null; status: string } | null };
+
+  it('coaches evaluate their stages in order; scores stay internal (P-38)', async () => {
+    const coach = await signIn('09000000011');
+    const other = await signIn('09000000031'); // coach of the main program only
+    const { cookie, applicationId } = await appliedCompany();
+    const todo = (await http().get('/coach/admission').set('Cookie', coach).expect(200)).body;
+    const row = todo.rows.find((r: { applicationId: string }) => r.applicationId === applicationId);
+    expect(row).toMatchObject({ current: { kind: 'cv_review', state: 'current' }, actionable: true, doneCount: 1 });
+    await http().get('/coach/admission').set('Cookie', cookie).expect(403);
+    await http().post(`/coach/admission/applications/${applicationId}/evaluations`).set('Cookie', other).send({ stage: 'cv_review' }).expect(404);
+    // Only the current stage can be evaluated.
+    await http().post(`/coach/admission/applications/${applicationId}/evaluations`).set('Cookie', coach).send({ stage: 'initial_interview' }).expect(400);
+    const { id } = (await http().post(`/coach/admission/applications/${applicationId}/evaluations`).set('Cookie', coach).send({ stage: 'cv_review' }).expect(201)).body;
+    expect((await http().post(`/coach/admission/applications/${applicationId}/evaluations`).set('Cookie', coach).send({ stage: 'cv_review' }).expect(201)).body.id).toBe(id);
+    const ev = (await http().get(`/coach/admission/evaluations/${id}`).set('Cookie', coach).expect(200)).body;
+    expect(ev).toMatchObject({ editable: true, status: 'draft', stage: 'cv_review' });
+    expect(ev.application.answers.whyjoin).toBeTruthy();
+    await http().get(`/coach/admission/evaluations/${id}`).set('Cookie', other).expect(404);
+    // Incomplete: criteria and the comment are required.
+    const bad = await http().post(`/coach/admission/evaluations/${id}/submit`).set('Cookie', coach).send({ expectedUpdatedAt: ev.updatedAt }).expect(400);
+    expect(Object.keys(bad.body.fields)).toEqual(expect.arrayContaining(['cvexp', 'comment']));
+    const saved = (await http().put(`/coach/admission/evaluations/${id}`).set('Cookie', coach).send({ answers: { cvexp: 5, cvexport: 4, cvdocs: 3, ghost: 1 }, comment: 'تیم باتجربه و محصول آماده.', expectedUpdatedAt: ev.updatedAt }).expect(200)).body;
+    await http().put(`/coach/admission/evaluations/${id}`).set('Cookie', coach).send({ answers: {}, comment: '', expectedUpdatedAt: ev.updatedAt }).expect(409);
+    const done = (await http().post(`/coach/admission/evaluations/${id}/submit`).set('Cookie', coach).send({ expectedUpdatedAt: saved.updatedAt }).expect(201)).body;
+    expect(done).toMatchObject({ status: 'submitted', score: 4.2, passScore: 3, passed: true, editable: false });
+    expect(done.answers.ghost).toBeUndefined();
+    // Frozen.
+    await http().put(`/coach/admission/evaluations/${id}`).set('Cookie', coach).send({ answers: {}, comment: 'x', expectedUpdatedAt: saved.updatedAt }).expect(409);
+
+    const company = (await http().get(`/coach/companies/${done.company.id}`).set('Cookie', coach).expect(200)).body;
+    const stages: Stage[] = company.admission.stages;
+    expect(stages.map((s) => s.state)).toEqual(['done', 'done', 'current', 'upcoming']);
+    expect(stages[1]!.evaluation).toMatchObject({ score: 4.2, passed: true });
+    expect(company.activity[0].label).toContain('ارزیابی');
+    // The company sees where it is, never a score or a cut-off.
+    const page = (await http().get('/workspace/company/application').set('Cookie', cookie).expect(200)).body;
+    expect(page.current.stages.map((s: { state: string }) => s.state)).toEqual(['done', 'done', 'current', 'upcoming']);
+    const leaked = JSON.stringify(page) + JSON.stringify((await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body);
+    expect(leaked).not.toMatch(/score|passed|تیم باتجربه/);
+    const audit = await prisma.client.auditLog.findFirst({ where: { entityId: applicationId, action: 'evaluation.submitted' } });
+    expect(audit?.actorId).toBeTruthy();
+  });
+
+  it('a score under the cut-off holds the application for the admin; the company still sees it in review (P-38)', async () => {
+    const coach = await signIn('09000000011');
+    const { cookie, applicationId } = await appliedCompany();
+    const { id } = (await http().post(`/coach/admission/applications/${applicationId}/evaluations`).set('Cookie', coach).send({ stage: 'cv_review' }).expect(201)).body;
+    const ev = (await http().get(`/coach/admission/evaluations/${id}`).set('Cookie', coach).expect(200)).body;
+    const saved = (await http().put(`/coach/admission/evaluations/${id}`).set('Cookie', coach).send({ answers: { cvexp: 1, cvexport: 2, cvdocs: 3 }, comment: 'مدارک و تجربه کافی نیست.', expectedUpdatedAt: ev.updatedAt }).expect(200)).body;
+    const done = (await http().post(`/coach/admission/evaluations/${id}/submit`).set('Cookie', coach).send({ expectedUpdatedAt: saved.updatedAt }).expect(201)).body;
+    expect(done).toMatchObject({ score: 1.8, passed: false });
+    const held = (await http().get('/coach/admission').query({ filter: 'held' }).set('Cookie', coach).expect(200)).body;
+    expect(held.rows.find((r: { applicationId: string }) => r.applicationId === applicationId).current.state).toBe('held');
+    await http().post(`/coach/admission/applications/${applicationId}/evaluations`).set('Cookie', coach).send({ stage: 'initial_interview' }).expect(400);
+    const page = (await http().get('/workspace/company/application').set('Cookie', cookie).expect(200)).body;
+    expect(page.current.stages.map((s: { state: string }) => s.state)).toEqual(['done', 'current', 'upcoming', 'upcoming']);
+  });
+
+  it('a draft evaluation can be discarded and is private to its author (P-38)', async () => {
+    const coach = await signIn('09000000011');
+    const { applicationId } = await appliedCompany();
+    const { id } = (await http().post(`/coach/admission/applications/${applicationId}/evaluations`).set('Cookie', coach).send({ stage: 'cv_review' }).expect(201)).body;
+    const ev = (await http().get(`/coach/admission/evaluations/${id}`).set('Cookie', coach).expect(200)).body;
+    const mine = (await http().get('/coach/admission').query({ filter: 'all' }).set('Cookie', coach).expect(200)).body;
+    expect(mine.myDrafts.some((d: { id: string }) => d.id === id)).toBe(true);
+    await http().post(`/coach/admission/evaluations/${id}/discard`).set('Cookie', coach).send({ expectedUpdatedAt: ev.updatedAt }).expect(201);
+    await http().get(`/coach/admission/evaluations/${id}`).set('Cookie', coach).expect(404);
+  });
+
+  it('follow-up requests reach the company, which answers once; coaches close them (§3.3 B.3)', async () => {
+    const coach = await signIn('09000000011');
+    const { cookie, applicationId } = await appliedCompany();
+    await http().post(`/coach/admission/applications/${applicationId}/requests`).set('Cookie', coach).send({ body: 'کوتاه' }).expect(400);
+    const view = (await http().post(`/coach/admission/applications/${applicationId}/requests`).set('Cookie', coach).send({ body: 'لطفاً گواهی ثبت شرکت را بارگذاری کنید.' }).expect(201)).body;
+    const req = view.requests[0];
+    expect(req).toMatchObject({ status: 'open', reply: null });
+    const dash = (await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body;
+    expect(dash.openRequests).toBe(1);
+    expect(dash.steps.some((s: { key: string }) => s.key === 'requests')).toBe(true);
+    const page = (await http().get('/workspace/company/application').set('Cookie', cookie).expect(200)).body;
+    expect(page.current.requests[0]).toMatchObject({ id: req.id, body: 'لطفاً گواهی ثبت شرکت را بارگذاری کنید.', status: 'open' });
+    const other = await appliedCompany();
+    await http().post(`/workspace/company/application/requests/${req.id}/reply`).set('Cookie', other.cookie).send({ body: 'نه' }).expect(404);
+    const after = (await http().post(`/workspace/company/application/requests/${req.id}/reply`).set('Cookie', cookie).send({ body: 'در بخش مدارک بارگذاری شد.' }).expect(201)).body;
+    expect(after.current.requests[0]).toMatchObject({ status: 'answered', reply: { body: 'در بخش مدارک بارگذاری شد.' } });
+    await http().post(`/workspace/company/application/requests/${req.id}/reply`).set('Cookie', cookie).send({ body: 'دوباره' }).expect(404);
+    const closed = (await http().post(`/coach/admission/applications/${applicationId}/requests/${req.id}/close`).set('Cookie', coach).expect(201)).body;
+    expect(closed.requests[0].status).toBe('closed');
+    expect((await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body.openRequests).toBe(0);
+  });
 });

@@ -63,8 +63,77 @@ model Application {
   submittedAt     DateTime?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
+  evaluations     Evaluation[]
+  infoRequests    InfoRequest[]
 
   @@unique([companyId, programId])
   @@index([programId, status])
   @@map("applications")
+}
+
+enum EvaluationStatus {
+  draft
+  submitted
+}
+
+/// One staff evaluation of an application at one admission stage (Coach spec §3.3 B, P-38). The evaluator who
+/// starts it owns the draft; submitting freezes answers, score and the stage's cut-off as they were then.
+/// Internal: never shown to the company. Users are referenced by id only (identity module).
+model Evaluation {
+  id            String           @id @default(uuid()) @db.Uuid
+  applicationId String           @db.Uuid
+  programId     String           @db.Uuid
+  companyId     String           @db.Uuid
+  stage         AdmissionStageKind
+  /// Published FormVersion (forms module) of the stage when the evaluation started.
+  formVersionId String           @db.Uuid
+  evaluatorId   String           @db.Uuid
+  status        EvaluationStatus @default(draft)
+  answers       Json
+  comment       String           @default("")
+  /// Weighted score on the form's scale, set on submit. Null for psychological findings.
+  score         Decimal?         @db.Decimal(6, 2)
+  /// The stage's cut-off at submission (snapshot) and whether the score reached it.
+  passScore     Decimal?         @db.Decimal(6, 2)
+  passed        Boolean?
+  submittedAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  application   Application      @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+
+  @@unique([applicationId, stage])
+  @@index([programId, status])
+  @@index([evaluatorId, status])
+  @@map("evaluations")
+}
+
+enum InfoRequestStatus {
+  open
+  answered
+  closed
+}
+
+/// Follow-up request for missing documents or information (Coach spec §3.3 B.3). Written by program staff for
+/// the applicant company; the company answers in its workspace and staff close it once it is complete.
+model InfoRequest {
+  id            String            @id @default(uuid()) @db.Uuid
+  applicationId String            @db.Uuid
+  programId     String            @db.Uuid
+  companyId     String            @db.Uuid
+  body          String
+  status        InfoRequestStatus @default(open)
+  requestedById String            @db.Uuid
+  replyBody     String?
+  repliedById   String?           @db.Uuid
+  repliedAt     DateTime?
+  closedById    String?           @db.Uuid
+  closedAt      DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  application   Application       @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+
+  @@index([applicationId, createdAt])
+  @@index([companyId, status])
+  @@index([programId, status])
+  @@map("info_requests")
 }

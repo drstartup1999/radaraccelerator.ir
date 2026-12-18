@@ -22,6 +22,7 @@ import { PrismaService } from '../../core/prisma.service.js';
 import { AccessService } from '../access/access.service.js';
 import { AdmissionService } from '../admission/admission.service.js';
 import { ApplicationsService } from '../admission/applications.service.js';
+import { EvaluationsService } from '../admission/evaluations.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { UserDirectoryService } from '../identity/user-directory.service.js';
 import { ProgramsService } from '../programs/programs.module.js';
@@ -45,6 +46,7 @@ export class CompanyWorkspaceService {
     private readonly admission: AdmissionService,
     private readonly applications: ApplicationsService,
     private readonly audit: AuditService,
+    private readonly evaluations: EvaluationsService,
   ) {}
 
   /** The user's active membership, or 403. */
@@ -229,9 +231,15 @@ export class CompanyWorkspaceService {
       enrollment ? this.admission.enabledStages(enrollment.programId) : [],
       enrollment ? this.prisma.client.enrollment.findUnique({ where: { id: enrollment.enrollmentId }, include: { history: { orderBy: { at: 'desc' }, take: 8 }, coaches: { where: { untilAt: null } } } }) : null,
       position === 'registered' ? this.programs.publicPrograms('current') : [],
-      position === 'registered' ? this.applications.forCompany(m.companyId) : [],
+      position === 'registered' || position === 'applicant' ? this.applications.forCompany(m.companyId) : [],
     ]);
-    const draft = apps.find((a) => a.status === 'draft');
+    // Where the company is in admission: from the submitted application of its current program (names only, P-38).
+    const sent = enrollment ? apps.find((a) => a.status === 'submitted' && a.programId === enrollment.programId) : undefined;
+    const [stageStates, openRequests] = await Promise.all([
+      sent ? this.evaluations.companyStages(sent) : null,
+      sent ? this.evaluations.openRequestCounts([sent.id]).then((c) => c.get(sent.id) ?? 0) : 0,
+    ]);
+    const draft = position === 'registered' ? apps.find((a) => a.status === 'draft') : undefined;
     const draftTitle = draft ? (await this.programs.titles([draft.programId])).get(draft.programId) : null;
     const coachIds = row?.coaches.map((c) => c.coachUserId) ?? [];
     const coaches = [...(await this.users.basics(coachIds)).values()].filter((c) => c.active).map((c) => ({ id: c.id, fullName: c.fullName }));
@@ -249,6 +257,9 @@ export class CompanyWorkspaceService {
     } else if (position === 'applicant') {
       steps.push(
         { key: 'submitted', done: true, title: 'درخواست شما ارسال شد', text: 'مراحل پذیرش این برنامه به ترتیب انجام می‌شود و نتیجه‌ی هر مرحله به شما اعلام می‌شود.', cta: null },
+        ...(openRequests
+          ? [{ key: 'requests', done: false, title: 'به درخواست تکمیلی پاسخ دهید', text: `کارشناسان پذیرش ${openRequests.toLocaleString('fa-IR')} درخواست مدرک یا اطلاعات تکمیلی فرستاده‌اند.`, cta: { label: 'دیدن و پاسخ دادن', href: `${BASE}/company/application#requests` } }]
+          : []),
         { key: 'follow', done: false, title: 'درخواست را پیگیری کنید', text: 'زمان مصاحبه‌ها و درخواست‌های مدرک تکمیلی همین‌جا و در اعلان‌ها می‌آید.', cta: { label: 'پیگیری وضعیت درخواست', href: `${BASE}/company/application` } },
       );
     }
@@ -265,7 +276,10 @@ export class CompanyWorkspaceService {
       completion,
       teamCount,
       program: program ? { id: program.id, title: program.title, slug: program.path, startsOn: program.startsOn, endsOn: program.endsOn, applyUntil: program.applyUntil } : null,
-      stages: stages.map((k) => ({ kind: k, label: ADMISSION_STAGE_LABELS[k].label })),
+      stages:
+        stageStates ??
+        stages.map((k, i) => ({ kind: k, label: ADMISSION_STAGE_LABELS[k].label, state: position === 'participant' || position === 'graduated' ? ('done' as const) : i === 0 ? ('current' as const) : ('upcoming' as const) })),
+      openRequests,
       coaches,
       openPrograms: open.filter((p) => p.applicationOpen).map((p) => ({ id: p.id, title: p.title, slug: p.path, applyUntil: p.applyUntil })),
       history,

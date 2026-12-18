@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { AnswerList } from '@/components/company/application';
 import { formatBytes, formatJalaliDate, formatNumber, toPersianDigits } from '@/lib/format';
 import { COACH_COMPANIES, CoachStatusBadge, coachFileBase, joinNames } from './bits';
+import { AdmissionPanel } from './admission-panel';
 import { CompanyNotes } from './company-notes';
 
 const ICONS = { pdf: FileText, image: ImageIcon, word: FileText, excel: FileSpreadsheet, powerpoint: Presentation } as const;
@@ -95,6 +96,7 @@ export function CoachCompanyOverview({ c }: { c: CoachCompanyDetail }) {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="min-w-0 space-y-6">
+          {c.admission ? <AdmissionPanel initial={c.admission} /> : null}
           {c.application?.form ? (
             <AnswerList
               form={c.application.form.definition}

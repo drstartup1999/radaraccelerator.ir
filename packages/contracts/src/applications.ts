@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { LifecyclePosition } from './access.js';
 import type { AdmissionStageKind } from './admission.js';
+import type { InfoRequest } from './evaluations.js';
 import type { CompanyProfile, MemberRole, profileCompletion } from './company-workspace.js';
 import type { FileMeta } from './files.js';
 import { allFields, validateAnswers, type AnswerValue, type Answers, type FormDefinition } from './forms.js';
@@ -92,9 +93,11 @@ export interface ApplicationDetail {
   updatedBy: { id: string; fullName: string } | null;
   submittedAt: string | null;
   submittedBy: { id: string; fullName: string } | null;
-  /** Admission stages of the program, in order (names only, never scores). */
-  stages: { kind: AdmissionStageKind; label: string }[];
+  /** Admission stages of the program, in order, and where the application is (names only, never scores, P-38). */
+  stages: { kind: AdmissionStageKind; label: string; state: 'done' | 'current' | 'upcoming' }[];
   history: { at: string; label: string }[];
+  /** Follow-up requests from the program's staff for missing documents or information. */
+  requests: InfoRequest[];
 }
 
 export interface ApplicationPage {

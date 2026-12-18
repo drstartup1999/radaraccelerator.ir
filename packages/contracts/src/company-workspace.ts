@@ -213,8 +213,10 @@ export interface CompanyDashboard {
     endsOn: string | null;
     applyUntil: string | null;
   } | null;
-  /** Admission stages of the program, in order, as the company may see them (names only, never scores). */
-  stages: { kind: string; label: string }[];
+  /** Admission stages of the program, in order, as the company may see them (names only, never scores, P-38). */
+  stages: { kind: string; label: string; state: 'done' | 'current' | 'upcoming' }[];
+  /** Follow-up requests from staff still waiting for the company's answer. */
+  openRequests: number;
   coaches: { id: string; fullName: string }[];
   /** Programs open for applications (shown at level 1). */
   openPrograms: { id: string; title: string; slug: string; applyUntil: string | null }[];
