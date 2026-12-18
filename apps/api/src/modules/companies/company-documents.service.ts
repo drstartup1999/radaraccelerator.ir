@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { COMPANY_DOC_KINDS, COMPANY_DOC_MAX_MB, WORKSPACE_BASE_PATH, type CompanyDocument, type CompanyDocumentsView, type FileMeta } from '@radar/contracts';
+import { REPORT_FILE_PURPOSE, ReportService } from '../acceleration/report.service.js';
 import { TASK_RESOURCE_PURPOSE, TASK_SUBMISSION_PURPOSE, TaskService } from '../acceleration/task.service.js';
 import { AccessService } from '../access/access.service.js';
 import { ApplicationsService } from '../admission/applications.service.js';
@@ -40,6 +41,7 @@ export class CompanyDocumentsService {
     private readonly files: FilesService,
     private readonly audit: AuditService,
     private readonly tasks: TaskService,
+    private readonly reports: ReportService,
   ) {}
 
   private async who(userId: string) {
@@ -72,6 +74,7 @@ export class CompanyDocumentsService {
     ]);
     const label = (programId: string) => `درخواست «${titles.get(programId) ?? 'برنامه'}»`;
     const taskOf = await this.tasks.titlesOfLinked(all.filter((f) => f.purpose === TASK_RESOURCE_PURPOSE || f.purpose === TASK_SUBMISSION_PURPOSE).flatMap((f) => (f.linked ? [f.linked] : [])));
+    const reportOf = await this.reports.titlesOfLinked(all.filter((f) => f.purpose === REPORT_FILE_PURPOSE).flatMap((f) => (f.linked ? [f.linked] : [])));
 
     const documents: CompanyDocument[] = [];
     for (const f of all) {
@@ -85,6 +88,10 @@ export class CompanyDocumentsService {
         // Files of a task (the coach's attachments and the company's submissions); unsent uploads are not shown.
         const t = f.linked ? taskOf.get(f.linked.id) : undefined;
         if (t) documents.push({ ...base, source: 'task', record: { label: `وظیفه‌ی «${t.title}»`, href: `${WORKSPACE_BASE_PATH.company}/tasks/${t.taskId}` }, canDelete: false });
+      } else if (f.purpose === REPORT_FILE_PURPOSE) {
+        // Files of a sent report; drafts and unsent uploads are not shown.
+        const r = f.linked ? reportOf.get(f.linked.id) : undefined;
+        if (r) documents.push({ ...base, source: 'report', record: { label: `گزارش «${r.title}»`, href: `${WORKSPACE_BASE_PATH.company}/tasks/reports/${r.key}` }, canDelete: false });
       } else if (f.purpose === 'application') {
         const app = f.linked?.type === 'application' ? appById.get(f.linked.id) : undefined;
         if (app) documents.push({ ...base, source: 'application', record: { label: label(app.programId), href: APPLICATION_HREF }, canDelete: false });

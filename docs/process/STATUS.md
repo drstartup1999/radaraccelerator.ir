@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۶ — شتاب‌دهی |
-| نقطه‌ی بازبینی فعلی | ۶.۱ب — وظایف برنامه، وظیفه‌ی کوچ، تحویل و بازخورد؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/6.1b-tasks` |
-| نقطه‌ی قبلی | ۶.۱الف ادغام شد ([PR #24](https://github.com/drstartup1999/radaraccelerator.ir/pull/24)) |
-| نقطه‌ی بعدی | ۶.۱ج — گزارش‌های دوره‌ای (ساختار گزارش و یادآور در برنامه با فرم «گزارش شرکت»، ارسال شرکت، بازخورد و بازبینی کوچ) |
+| نقطه‌ی بازبینی فعلی | ۶.۱ج — گزارش‌های دوره‌ای (زمان‌بندی و یادآور، ارسال شرکت، بررسی کوچ)؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/6.1c-reports` |
+| نقطه‌ی قبلی | ۶.۱ب ادغام شد ([PR #26](https://github.com/drstartup1999/radaraccelerator.ir/pull/26)، ff23389) |
+| نقطه‌ی بعدی | ۶.۲ — مرکز آموزش (دوره‌ها، درس‌ها، پخش ویدئو، آزمون) |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۶.۱ج ساخته شد
+
+- قراردادها: `reports.ts` (ارسال‌کننده، تکرار هفتگی/ماهانه/فصلی شمسی، `reportPeriods`، `reportRemindersSchema` و `reminderOffsets`، `reportActivitySchema`، `programReportsSchema`، `reportSaveSchema`، `reportReviewSchema`، نماهای `ReportRow`، `ReportView`، `CompanyReportsView`، `CompanyReportDetail`، `StaffReportsView`، `StaffReportDetail`، کلید گزارش `activityId~dueOn`). `TaskAwaitingReview` حالا `kind` و `id` دارد و صف بررسی کوچ وظایف و گزارش‌ها را با هم نشان می‌دهد (`mergeReviewQueues`). `MonitoringRow.overdueReports`، `CompanyDashboard.reports`، منبع مدرک «report».
+- داده (`acceleration.prisma`): `report_activities` (بایگانی به‌جای حذف)، `company_reports` (یکتا برای فعالیت × عضویت × مهلت؛ نسخه‌ی فرم هنگام شروع ثابت می‌شود)، `report_submissions`. Migration `20261218230000_reports`. Seed یک فرم آزمایشی «گزارش شرکت» دارد.
+- API: `ReportService` (سرویس عمومی acceleration) و `ProgramReportsAdminService`: `GET/PUT /admin/programs/:id/reports`. در companies: `CompanyReportsService`، `report-helpers.ts` (روز شروع بدهی گزارش از تاریخچه‌ی چرخه‌ی عمر، صف مشترک بررسی). کوچ: `GET /coach/monitoring/:companyId/reports`، `GET .../:key`، `POST .../:key/review`، `GET .../:key/files/:fileId`. شرکت: `GET /workspace/company/reports`، `GET/PUT /workspace/company/reports/:key`، `POST .../:key/files?field=`، `POST .../:key/submit`. Audit: `report.submitted`، `report.reviewed`، `program.reports_updated`.
+- وب: `/admin/programs/<id>/reports` و کارت «گزارش‌های دوره‌ای»؛ زبانه‌ی «گزارش‌ها» در پایش هر شرکت (`/coach/monitoring/<companyId>/reports` و جزئیات با بررسی)؛ زبانه‌های «وظایف / گزارش‌های دوره‌ای» برای شرکت‌کننده، `/workspace/tasks/reports` و `/workspace/tasks/reports/<key>` (فرم با پیش‌نویس، ارسال، اصلاح، سابقه). گزارش بعدی در کارت وظایف داشبورد.
+- تست: سناریوی کامل P-44 در تست‌های API، `reports.test.ts` در قراردادها، سناریوهای `reports` (۳ سناریو + تصویرها)، اسکرین‌شات‌ها در `docs/reviews/6.1c/`.
 
 ## آن‌چه در ۶.۱ب ساخته شد
 

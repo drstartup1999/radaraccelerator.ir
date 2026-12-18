@@ -43,6 +43,14 @@ export class FormsService {
     );
   }
 
+  /** The purpose of each known published version's template. */
+  async purposes(versionIds: string[]): Promise<Map<string, FormPurpose>> {
+    const ids = [...new Set(versionIds)];
+    if (!ids.length) return new Map();
+    const rows = await this.prisma.client.formVersion.findMany({ where: { id: { in: ids } }, select: { id: true, template: { select: { purpose: true } } } });
+    return new Map(rows.map((r) => [r.id, r.template.purpose as FormPurpose]));
+  }
+
   /** One published version with its template name, for the places that render it. Null when unknown or invalid. */
   async version(versionId: string): Promise<{ id: string; name: string; number: number; definition: FormDefinition } | null> {
     const v = await this.prisma.client.formVersion.findUnique({ where: { id: versionId }, include: { template: { select: { name: true } } } });

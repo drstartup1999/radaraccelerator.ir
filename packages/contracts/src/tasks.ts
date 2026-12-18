@@ -244,9 +244,11 @@ export interface StaffTaskDetail extends TaskView {
   changes: TaskChangeView[];
 }
 
-/** A submission waiting for a coach (coach dashboard and monitoring list). */
+/** A task or report submission waiting for a coach (coach dashboard and monitoring list). */
 export interface TaskAwaitingReview {
-  taskId: string;
+  kind: 'task' | 'report';
+  /** Task id, or the report key (activity~due day). */
+  id: string;
   title: string;
   companyId: string;
   companyName: string;
@@ -282,4 +284,9 @@ export function sortTasks<T extends Pick<TaskRow, 'status' | 'dueOn' | 'overdue'
       (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999') ||
       b.createdAt.localeCompare(a.createdAt),
   );
+}
+
+/** Oldest-first merge of the task and report review queues. */
+export function mergeReviewQueues(a: { items: TaskAwaitingReview[]; total: number }, b: { items: TaskAwaitingReview[]; total: number }, take: number) {
+  return { total: a.total + b.total, items: [...a.items, ...b.items].sort((x, y) => x.submittedAt.localeCompare(y.submittedAt)).slice(0, take) };
 }

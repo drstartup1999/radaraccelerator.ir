@@ -64,6 +64,7 @@ export function MonitoringList({ data }: { data: MonitoringPage }) {
                         {r.graduated ? <Badge tone="neutral">فارغ‌التحصیل</Badge> : null}
                         {r.awaitingReview ? <Badge tone="primary" dot>{n(r.awaitingReview)} تحویل در انتظار بررسی</Badge> : null}
                         {r.overdueTasks ? <Badge tone="danger">{n(r.overdueTasks)} وظیفه‌ی عقب‌افتاده</Badge> : null}
+                        {r.overdueReports ? <Badge tone="danger">{n(r.overdueReports)} گزارش عقب‌افتاده</Badge> : null}
                       </div>
                       <div className="mt-0.5 text-sm text-muted">{r.programTitle}{r.currentPhase ? ` · فاز فعلی: ${r.currentPhase}` : ''}</div>
                     </div>

@@ -225,6 +225,8 @@ export interface CompanyDashboard {
   roadmap: { currentPhase: string | null; phases: number; progress: RoadmapProgress } | null;
   /** A participant's tasks at a glance (6.1b, P-43): what it owes and the nearest deadline. */
   tasks: { open: number; revision: number; submitted: number; overdue: number; next: { id: string; title: string; dueOn: string | null } | null } | null;
+  /** Periodic reports the participant owes (P-44): not sent or to revise, overdue, and the nearest one. */
+  reports: { owed: number; overdue: number; next: { key: string; title: string; dueOn: string } | null } | null;
   coaches: { id: string; fullName: string }[];
   /** Programs open for applications (shown at level 1). */
   openPrograms: { id: string; title: string; slug: string; applyUntil: string | null }[];
