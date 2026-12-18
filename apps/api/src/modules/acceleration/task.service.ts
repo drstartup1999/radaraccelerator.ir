@@ -156,6 +156,26 @@ export class TaskService {
     return { total, items: rows.map((t) => ({ kind: 'task' as const, id: t.id, title: t.title, companyId: t.companyId, submittedAt: (t.submissions[0]?.submittedAt ?? t.updatedAt).toISOString(), number: t.submissions[0]?.number ?? 1 })) };
   }
 
+  /**
+   * Tasks with a due date in a Tehran-day range, for the calendar (6.3, P-47). Cancelled tasks are left out.
+   * `programIds` null = every program; `companyId` narrows to one company.
+   */
+  async dueBetween(input: { programIds: string[] | null; companyId?: string; from: string; to: string; take?: number }): Promise<{ id: string; title: string; dueOn: string; status: string; companyId: string; programId: string }[]> {
+    if (input.programIds && !input.programIds.length) return [];
+    const rows = await this.prisma.client.task.findMany({
+      where: {
+        ...(input.programIds ? { programId: { in: input.programIds } } : {}),
+        ...(input.companyId ? { companyId: input.companyId } : {}),
+        status: { not: 'cancelled' },
+        dueOn: { gte: new Date(`${input.from}T00:00:00Z`), lte: new Date(`${input.to}T00:00:00Z`) },
+      },
+      select: { id: true, title: true, dueOn: true, status: true, companyId: true, programId: true },
+      orderBy: [{ dueOn: 'asc' }, { createdAt: 'asc' }],
+      take: input.take ?? 500,
+    });
+    return rows.map((r) => ({ id: r.id, title: r.title, dueOn: ymd(r.dueOn)!, status: r.status, companyId: r.companyId, programId: r.programId }));
+  }
+
   /** Waiting-for-review count per enrollment. */
   async awaitingByEnrollment(enrollmentIds: string[]): Promise<Map<string, number>> {
     if (!enrollmentIds.length) return new Map();

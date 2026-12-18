@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۶ — شتاب‌دهی |
-| نقطه‌ی بازبینی فعلی | ۶.۲ب — آزمون پایان درس، پیشرفت آموزشی در داشبورد شرکت و پایش کوچ؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/6.2b-quizzes` |
-| نقطه‌ی قبلی | ۶.۲الف ادغام شد ([PR #28](https://github.com/drstartup1999/radaraccelerator.ir/pull/28)، cdc087e) |
-| نقطه‌ی بعدی | ۶.۳ — تقویم یکپارچه‌ی شمسی و میلادی |
+| نقطه‌ی بازبینی فعلی | ۶.۳الف — تقویم یکپارچه برای مدیر و کوچ؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/6.3-calendar` |
+| نقطه‌ی قبلی | ۶.۲ب ادغام شد ([PR #29](https://github.com/drstartup1999/radaraccelerator.ir/pull/29)، 051b2ee) |
+| نقطه‌ی بعدی | ۶.۳ب — تقویم شرکت، منتور/ارزیاب و شورا و رویدادهای پیش رو در داشبوردها |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۶.۳الف ساخته شد
+
+- قراردادها (`calendar.ts`): `CALENDAR_LIMITS`، منطقه‌های زمانی و `zonedInstant`/`zonedParts`، `SYSTEM_EVENT_TYPES` (ده نوع مشخصات)، `EVENT_TONES`، `eventInputSchema` (با `acknowledgeConflicts`، `reason`، `version`)، `eventCancelSchema`، `eventCompleteSchema`، `calendarQuerySchema` و نماهای `CalendarView`، `CalendarEventDetail`، `EventFormOptions`.
+- داده (`calendar.prisma`): `event_types`، `calendar_events` (با `version`، `rescheduled`، `source`)، `event_participants` (فرد یا شرکت)، `event_changes`. Migration `20261219040000_calendar`. نوع‌های اصلی هنگام راه‌اندازی API ساخته می‌شوند.
+- API: `CalendarModule` با `CalendarService` (دامنه‌ی دید `admin`/`coach`/`staff`/`member`، بازه با پرچم هم‌پوشانی و مهلت وظایف از `TaskService.dueBetween`، جزئیات، گزینه‌های فرم، ساخت/ویرایش/تغییر زمان/لغو/برگزاری با کنترل نسخه، `subscribe` برای اعلان‌ها). مسیرها `/admin/calendar` و `/coach/calendar`. سرویس‌های عمومی تازه: `CompaniesService.names/enrolled/members/companiesOf`، `ProgramsService.staffOf`. Audit: `event.*`، `event_type.*`.
+- وب: `components/calendar/` (`board.tsx`، `event-form.tsx`، `event-detail.tsx`، `types-manager.tsx`، `dates.ts`، `pages.tsx`). مسیرها `/admin/programs/calendar` (+ `new`، `<id>`، `<id>/edit`، `types`) و `/coach/meetings` (+ `new`، `<id>`، `<id>/edit`).
+- تست: سناریوی P-47 در تست‌های API، پروژه‌ی Playwright `calendar`، اسکرین‌شات‌ها در `docs/reviews/6.3/`. پاک‌سازی محلی: `delete from calendar_events where title like '[آزمایشی]%'`.
 
 ## آن‌چه در ۶.۲ب ساخته شد
 
@@ -242,7 +250,7 @@
 
 ## قدم بعدی دقیقاً چیست
 
-1. ۶.۳ را روی شاخه‌ی `checkpoint/6.3-calendar` بساز: تقویم یکپارچه (شمسی پیش‌فرض، میلادی اختیاری) که رویدادها را از ماژول‌های دیگر فقط از راه سرویس عمومی یا رویداد دامنه می‌گیرد (مهلت وظایف و گزارش‌ها، نقاط عطف نقشه‌ی راه، تاریخ‌های برنامه)، با نمای ماه/هفته/فهرست برای هر فضای کاری و دسترسی از موتور قابلیت. مشخصات: Global features › Unified Calendar.
+1. ۶.۳ب را روی شاخه‌ی `checkpoint/6.3b-calendar` بساز: دامنه‌های `member` و `staff` در `CalendarService` آماده‌اند. تقویم شرکت (رویدادهای خود شرکت و مهلت وظایفش، بدون نام شرکت‌های دیگر و یادداشت داخلی)، تقویم منتور/ارزیاب و شورا (رویدادهایی که در آن‌ها شرکت دارند)، کارت «رویدادهای پیش رو» در داشبوردهای شرکت، کوچ، منتور و شورا. مشخصات: `docs/specs/11-global-calendar.md` §۷.
 2. اگر hamed پروژه‌ی گردو را ساخت: طبق `docs/deployment/gerdoo.md` محیط Staging را راه بینداز و لینک بده.
 3. اگر لوگوی SVG رسید، فایل‌ها با بخش فایل‌ها بارگذاری و در «هویت بصری» نشان داده می‌شوند.
 

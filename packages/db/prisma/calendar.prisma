@@ -1,0 +1,91 @@
+// Module: calendar — one store of scheduled events for every workspace (Global spec «Unified Calendar»; 6.3, P-47).
+// Tasks are not stored here: the calendar shows them beside events through the acceleration module's service.
+
+/// A kind of event (coaching session, interview, class…). System types come from the spec and can be renamed but not removed.
+model EventType {
+  id        String    @id @default(uuid()) @db.Uuid
+  /// Stable key of a system type (workflows schedule by key); null for types an admin added.
+  key       String?   @unique
+  label     String
+  /// Design-token tone: primary | accent | success | warning | danger | neutral
+  tone      String
+  sortOrder Int       @default(0)
+  archivedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  events CalendarEvent[]
+
+  @@map("event_types")
+}
+
+/// One scheduled event. Never deleted: cancelling keeps it with its reason; every change is in event_changes.
+model CalendarEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  title         String
+  description   String    @default("")
+  typeId        String    @db.Uuid
+  startsAt      DateTime
+  endsAt        DateTime
+  /// IANA zone the event was planned in (display and entry); instants are UTC.
+  timezone      String    @default("Asia/Tehran")
+  location      String    @default("")
+  meetingUrl    String?
+  programId     String?   @db.Uuid
+  companyId     String?   @db.Uuid
+  organizerId   String    @db.Uuid
+  responsibleId String?   @db.Uuid
+  relatedLabel  String    @default("")
+  /// Set when a workflow scheduled it: { module, kind, id }.
+  source        Json?
+  notes         String    @default("")
+  /// scheduled | completed | cancelled
+  status        String    @default("scheduled")
+  cancelReason  String?
+  rescheduled   Int       @default(0)
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  type         EventType          @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  participants EventParticipant[]
+  changes      EventChange[]
+
+  @@index([startsAt, endsAt])
+  @@index([programId, startsAt])
+  @@index([companyId, startsAt])
+  @@map("calendar_events")
+}
+
+/// Who attends: a person (staff or company member) or a whole company team.
+model EventParticipant {
+  id        String  @id @default(uuid()) @db.Uuid
+  eventId   String  @db.Uuid
+  userId    String? @db.Uuid
+  companyId String? @db.Uuid
+
+  event CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@unique([eventId, companyId])
+  @@index([userId])
+  @@index([companyId])
+  @@map("event_participants")
+}
+
+/// History of an event: created, updated, rescheduled (with reason), cancelled, completed.
+model EventChange {
+  id        String   @id @default(uuid()) @db.Uuid
+  eventId   String   @db.Uuid
+  userId    String   @db.Uuid
+  kind      String
+  /// { before, after } of the changed fields.
+  data      Json     @default("{}")
+  reason    String?
+  createdAt DateTime @default(now())
+
+  event CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, createdAt])
+  @@map("event_changes")
+}

@@ -1,0 +1,13 @@
+/** Calendar routes per workspace; plain module so server components can use them. */
+export type CalendarKind = 'admin' | 'coach';
+
+export const CALENDAR_HOME: Record<CalendarKind, string> = { admin: '/admin/programs/calendar', coach: '/coach/meetings' };
+export const CALENDAR_API: Record<CalendarKind, string> = { admin: '/admin/calendar', coach: '/coach/calendar' };
+export const EVENT_TYPES_HREF = '/admin/programs/calendar/types';
+
+export const eventHref = (kind: CalendarKind, id: string) => `${CALENDAR_HOME[kind]}/${id}`;
+export const editEventHref = (kind: CalendarKind, id: string) => `${eventHref(kind, id)}/edit`;
+export const newEventHref = (kind: CalendarKind, day?: string) => `${CALENDAR_HOME[kind]}/new${day ? `?date=${day}` : ''}`;
+/** Where a task shown in the calendar opens. */
+export const taskHref = (kind: CalendarKind, t: { id: string; company: { id: string } }) =>
+  kind === 'coach' ? `/coach/monitoring/${t.company.id}/tasks/${t.id}` : `/admin/companies/${t.company.id}`;
