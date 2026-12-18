@@ -5,6 +5,7 @@ import { notFound, redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { BackLink } from '@/components/admin/users/bits';
 import { AdminProgramsTabs } from '@/components/learning/bits';
+import { CoachMeetingsTabs, CommunicationTabs, MentorSessionsTabs } from '@/components/mentorship/tabs';
 import { GatePage } from '@/components/workspace/gate-page';
 import { companyNextStep, requireModule } from '@/components/workspace/workspace-route';
 import { getCalendar, getCalendarEvent, getCalendarOptions } from '@/lib/server-api';
@@ -67,7 +68,7 @@ export async function CalendarHome({ kind, search }: { kind: CalendarKind; searc
     const { item } = await requireModule('company', 'company.communication', ['active', 'limited', 'locked']);
     if (item.state === 'locked') return <GatePage item={item} next={await companyNextStep()} />;
   }
-  const { me, item } = await gate(kind);
+  const { me, item, nav } = await gate(kind);
   const cal = calOf(me);
   const mode: CalendarMode = (VIEWS as readonly string[]).includes(search.view ?? '') ? (search.view as CalendarMode) : 'month';
   const anchor = isYmd(search.date) ? search.date : today();
@@ -93,6 +94,10 @@ export async function CalendarHome({ kind, search }: { kind: CalendarKind; searc
     <div className="space-y-6">
       <Header kind={kind} actions={actions} />
       {kind === 'admin' ? <AdminProgramsTabs active="calendar" /> : null}
+      {kind === 'company' ? <CommunicationTabs active="calendar" mentors={item.state === 'active'} /> : null}
+      {kind === 'coach' ? <CoachMeetingsTabs active="calendar" /> : null}
+      {/* Evaluators share this calendar but have no mentoring module (P-48). */}
+      {kind === 'mentor' && nav.items.some((i) => i.key === 'mentor.sessions' && i.state === 'active') ? <MentorSessionsTabs active="calendar" /> : null}
       {kind === 'company' && item.state === 'limited' ? (
         <Alert tone="info" title="فقط مشاهده">جلسه‌ها و مصاحبه‌های مربوط به شرکت شما این‌جا دیده می‌شوند؛ ساختن رویداد برای شرکت‌های پذیرفته‌شده‌ی در حال اجرای برنامه است.</Alert>
       ) : null}

@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView, ProgramTasksView, StaffTasksView, StaffTaskDetail, CompanyTasksView, CompanyTaskDetail, ProgramReportsView, StaffReportsView, StaffReportDetail, CompanyReportsView, CompanyReportDetail, LibraryView, AdminCoursesView, AdminCourseView, CompanyLearningView, CompanyResourcesView, CompanyCourseView, CompanyLessonView, StaffLearningView, CalendarView, CalendarEventDetail, CalendarEventItem, EventFormOptions, EventTypeView } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView, ProgramTasksView, StaffTasksView, StaffTaskDetail, CompanyTasksView, CompanyTaskDetail, ProgramReportsView, StaffReportsView, StaffReportDetail, CompanyReportsView, CompanyReportDetail, LibraryView, AdminCoursesView, AdminCourseView, CompanyLearningView, CompanyResourcesView, CompanyCourseView, CompanyLessonView, StaffLearningView, CalendarView, CalendarEventDetail, CalendarEventItem, EventFormOptions, EventTypeView, CompanyMentorshipView, MentorshipRequestView, MentorshipRequestRow, MentorProfileView, MentorshipSummary, MentorCard } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -25,7 +25,9 @@ async function apiGet<T>(path: string): Promise<T> {
     const body = (await res.json().catch(() => null)) as { message?: string } | null;
     throw new ApiError(res.status, body?.message ?? res.statusText);
   }
-  return (await res.json()) as T;
+  // Nest sends an empty body for a null result.
+  const text = await res.text();
+  return (text ? JSON.parse(text) : null) as T;
 }
 
 export async function getMe(): Promise<Me | null> {
@@ -483,4 +485,48 @@ export async function getCalendarEvent(api: string, id: string): Promise<Calenda
 
 export function getEventTypes(): Promise<EventTypeView[]> {
   return apiGet<EventTypeView[]>('/admin/calendar/types');
+}
+
+// ─── Mentorship (6.4a, P-49) ──────────────────────────────────────────────────
+
+async function orNullOn404<T>(p: Promise<T>): Promise<T | null> {
+  try {
+    return await p;
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
+    throw e;
+  }
+}
+
+export function getCompanyMentorship(): Promise<CompanyMentorshipView> {
+  return apiGet<CompanyMentorshipView>('/workspace/company/mentorship');
+}
+
+/** `api` is the workspace's mentorship base; null when the request is not visible. Mentors get the company context too. */
+export function getMentorshipRequest<T extends MentorshipRequestView = MentorshipRequestView>(api: string, id: string): Promise<T | null> {
+  return orNullOn404(apiGet<T>(`${api}/requests/${encodeURIComponent(id)}`));
+}
+
+export function getMentorshipRequests(api: string, status?: string): Promise<MentorshipRequestRow[]> {
+  return apiGet<MentorshipRequestRow[]>(`${api}/requests${status ? `?status=${encodeURIComponent(status)}` : ''}`);
+}
+
+export function getMentorProfile(): Promise<MentorProfileView | null> {
+  return apiGet<MentorProfileView | null>('/mentor/mentorship/profile');
+}
+
+export function getMentorshipSummary(): Promise<MentorshipSummary> {
+  return apiGet<MentorshipSummary>('/mentor/mentorship/summary');
+}
+
+export function getMentorCompanies(): Promise<MentorshipRequestRow[]> {
+  return apiGet<MentorshipRequestRow[]>('/mentor/mentorship/companies');
+}
+
+export function getCoachMentors(): Promise<MentorCard[]> {
+  return apiGet<MentorCard[]>('/coach/mentorship/mentors');
+}
+
+export function getCoachMentorshipCompanies(): Promise<{ id: string; name: string; programId: string }[]> {
+  return apiGet<{ id: string; name: string; programId: string }[]>('/coach/mentorship/companies');
 }

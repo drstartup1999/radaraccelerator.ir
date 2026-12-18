@@ -88,8 +88,8 @@ export const SYSTEM_EVENT_TYPES = [
 ] as const satisfies readonly { key: string; label: string; tone: EventTone }[];
 
 const text = (label: string, min: number, max: number) =>
-  z.string().trim().min(min, `${label} دست‌کم ${min} نویسه است.`).max(max, `${label} حداکثر ${max} نویسه است.`);
-const optionalText = (label: string, max: number) => z.string().trim().max(max, `${label} حداکثر ${max} نویسه است.`).optional().default('');
+  z.string().trim().min(min, `${label} دست‌کم ${min.toLocaleString('fa-IR')} نویسه است.`).max(max, `${label} حداکثر ${max.toLocaleString('fa-IR')} نویسه است.`);
+const optionalText = (label: string, max: number) => z.string().trim().max(max, `${label} حداکثر ${max.toLocaleString('fa-IR')} نویسه است.`).optional().default('');
 const optionalId = z.union([z.uuid(), z.literal(''), z.null()]).optional().transform((v) => (v ? v : null));
 const version = z.number().int().min(1);
 

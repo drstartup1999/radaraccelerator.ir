@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۶ — شتاب‌دهی |
-| نقطه‌ی بازبینی فعلی | ۶.۳ب — تقویم شرکت، منتور/ارزیاب و شورا و کارت جلسات پیش رو؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/6.3b-calendar` |
-| نقطه‌ی قبلی | ۶.۳الف ادغام شد ([PR #30](https://github.com/drstartup1999/radaraccelerator.ir/pull/30)، 1252415) |
-| نقطه‌ی بعدی | ۶.۴ — منتورینگ، جلسات و شرکا (ارتباطات شرکت، شرکت‌ها و تخصیص‌های منتور، درخواست منتورینگ، گزارش جلسه) |
+| نقطه‌ی بازبینی فعلی | ۶.۴الف — منتورینگ (P-49)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/6.4-mentoring` |
+| نقطه‌ی قبلی | ۶.۳ب ادغام شد ([PR #31](https://github.com/drstartup1999/radaraccelerator.ir/pull/31)، 16bded3) |
+| نقطه‌ی بعدی | ۶.۴ب — فهرست شرکا (Company §13.5 «Partner Directory»: مدیر شرکا را ثبت می‌کند، شرکت می‌بیند و درخواست معرفی می‌فرستد)؛ بعد ۶.۴ج ارتباطات و صورت‌جلسه‌ها، سپس ۶.۵ |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۶.۴الف ساخته شد
+
+- قراردادها (`mentorship.ts`): `MENTORSHIP_LIMITS`، `mentorProfileSchema`، وضعیت‌ها و منبع درخواست (شرکت/کوچ)، `mentorshipRequestSchema`، `mentorshipRecommendSchema`، `mentorshipDecisionSchema` (رد با دلیل)، `mentorshipSessionSchema`، `MENTORSHIP_REPORT_FIELDS` و `mentorshipReportSchema`، نماهای `MentorCard`، `MentorshipRequestRow/View`، `MentorCompanyView`، `MentorshipSummary`، `CompanyMentorshipView`.
+- داده (`mentorship.prisma`): `mentor_profiles`، `mentorship_requests` (با `version`)، `mentorship_reports` (یکتا برای هر رویداد). Migration `20261219060000_mentorship`.
+- API: `MentorshipModule` (`MentorshipService`)؛ از companies: `participation`، `briefing`، `participants`؛ از calendar: `schedule` و `bySource`. مسیرها: `/workspace/company/mentorship` (GET، POST `requests`، GET `requests/:id`)، `/mentor/mentorship` (`profile`، `summary`، `requests`، `companies`، `requests/:id`، `decision`، `sessions`، `sessions/:eventId/report`)، `/coach/mentorship` (`requests`، `mentors`، `companies`، `recommendations`، `requests/:id`، `recommend`، `decision`، `sessions`).
+- وب: `components/mentorship/` (`paths.ts`، `tabs.tsx`، `bits.tsx`، `forms.tsx`، `request-detail.tsx`، `pages.tsx`). مسیرها: شرکت `/workspace/communication/mentors` و `/workspace/communication/mentorship` (+ `<id>`)؛ منتور `/mentor/sessions/requests` (+ `<id>`)، `/mentor/companies`، `/mentor/profile`؛ کوچ `/coach/meetings/mentorship` (+ `<id>`، `new`)، `/coach/meetings/mentors`. زبانه‌ها روی تقویم هر سه فضا؛ کارت «منتورینگ» در داشبورد منتور.
+- تست: سناریوی P-49 در تست‌های API (۱۲۹/۱۲۹)، پروژه‌ی Playwright `mentorship`، اسکرین‌شات‌ها در `docs/reviews/6.4a/`. پاک‌سازی محلی پیش از تصویر: `delete from mentorship_reports; delete from mentorship_requests;`.
 
 ## آن‌چه در ۶.۳ب ساخته شد
 

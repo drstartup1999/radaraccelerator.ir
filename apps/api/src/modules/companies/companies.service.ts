@@ -61,6 +61,35 @@ export class CompaniesService {
     return this.prisma.client.companyMember.findMany({ where: { companyId: { in: [...new Set(companyIds)] }, inviteStatus: 'active' }, select: { userId: true, companyId: true } });
   }
 
+  /**
+   * The company's accepted enrollment (participant or graduated), optionally only in these programs; null when it
+   * has none. `since` is when the company became a participant.
+   */
+  async participation(companyId: string, programIds?: readonly string[]): Promise<{ enrollmentId: string; companyId: string; programId: string; graduated: boolean; since: Date } | null> {
+    const e = await this.prisma.client.enrollment.findFirst({
+      where: { companyId, level: 'accepted', subStatus: { in: ['active', 'graduated'] }, ...(programIds ? { programId: { in: [...programIds] } } : {}) },
+      orderBy: [{ subStatus: 'asc' }, { updatedAt: 'desc' }],
+    });
+    if (!e) return null;
+    const h = await this.prisma.client.lifecycleHistory.findFirst({ where: { enrollmentId: e.id, toState: { startsWith: 'accepted:' } }, orderBy: { at: 'asc' }, select: { at: true } });
+    return { enrollmentId: e.id, companyId, programId: e.programId, graduated: e.subStatus === 'graduated', since: h?.at ?? e.createdAt };
+  }
+
+  /** What a mentor of an active mentorship may know of a company (Mentor §3.2): basics and team, no contact details. */
+  async briefing(companyId: string): Promise<{ name: string; sector: string | null; city: string | null; products: string | null; exportStatus: string | null; team: { userId: string; title: string | null }[] } | null> {
+    const c = await this.prisma.client.company.findUnique({ where: { id: companyId }, include: { members: { where: { inviteStatus: 'active' }, select: { userId: true, title: true }, orderBy: { createdAt: 'asc' } } } });
+    if (!c) return null;
+    const p = (c.profile ?? {}) as { city?: string | null; products?: string | null; exportStatus?: string | null };
+    return { name: c.name, sector: c.sector, city: p.city ?? null, products: p.products ?? null, exportStatus: p.exportStatus ?? null, team: c.members };
+  }
+
+  /** Companies taking part now (accepted, not graduated) in these programs, by name. */
+  async participants(programIds: readonly string[]): Promise<{ id: string; name: string; programId: string }[]> {
+    if (!programIds.length) return [];
+    const rows = await this.prisma.client.enrollment.findMany({ where: { programId: { in: [...programIds] }, level: 'accepted', subStatus: 'active' }, select: { programId: true, company: { select: { id: true, name: true } } } });
+    return rows.map((r) => ({ id: r.company.id, name: r.company.name, programId: r.programId })).sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+  }
+
   /** Companies a user is an active member of. */
   async companiesOf(userId: string): Promise<string[]> {
     const rows = await this.prisma.client.companyMember.findMany({ where: { userId, inviteStatus: 'active' }, select: { companyId: true } });

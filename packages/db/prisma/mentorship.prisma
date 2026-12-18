@@ -1,0 +1,68 @@
+/// Mentorship (6.4a, P-49; Mentor §3.2–3.4, Company §13.5 C–F, Coach §3.5 B).
+
+/// A mentor's professional profile (Mentor §4): shown in the mentor directory.
+model MentorProfile {
+  userId          String   @id @db.Uuid
+  headline        String
+  bio             String   @default("")
+  expertise       String[]
+  background      String   @default("")
+  experienceYears Int?
+  languages       String[]
+  available       Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("mentor_profiles")
+}
+
+/// A mentorship request; exactly three statuses (pending, approved, rejected). Approved = an active mentorship.
+model MentorshipRequest {
+  id              String              @id @default(uuid()) @db.Uuid
+  enrollmentId    String              @db.Uuid
+  companyId       String              @db.Uuid
+  programId       String              @db.Uuid
+  /// Null while the company waits for a coach's recommendation.
+  mentorId        String?             @db.Uuid
+  topic           String
+  need            String
+  source          String
+  requestedById   String              @db.Uuid
+  recommendedById String?             @db.Uuid
+  recommendNote   String              @default("")
+  status          String              @default("pending")
+  decidedById     String?             @db.Uuid
+  decidedAt       DateTime?
+  rejectReason    String?
+  version         Int                 @default(1)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  reports         MentorshipReport[]
+
+  @@index([companyId, createdAt])
+  @@index([mentorId, status])
+  @@index([programId, status])
+  @@map("mentorship_requests")
+}
+
+/// The mentor's report of one session (a calendar event of the mentorship). Kept apart from admission evaluations.
+model MentorshipReport {
+  id              String            @id @default(uuid()) @db.Uuid
+  requestId       String            @db.Uuid
+  request         MentorshipRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  eventId         String            @unique @db.Uuid
+  authorId        String            @db.Uuid
+  issues          String
+  recommendations String
+  opportunities   String            @default("")
+  risks           String            @default("")
+  nextSteps       String
+  followUp        String            @default("")
+  followUpDone    Boolean           @default(false)
+  version         Int               @default(1)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([requestId])
+  @@map("mentorship_reports")
+}

@@ -509,6 +509,38 @@ export class CalendarService implements OnModuleInit {
     return this.detail(scope, id);
   }
 
+  /**
+   * For other modules' workflows (e.g. a mentorship session): the caller has already checked who may plan it.
+   * Same overlap warning, history and audit as the calendar form; `source` links the event back to its record.
+   */
+  async schedule(actor: Actor, input: Omit<EventInput, 'typeId'> & { typeKey: string }, source: { module: string; id: string }): Promise<string> {
+    const type = await this.prisma.client.eventType.findUnique({ where: { key: input.typeKey } });
+    if (!type) throw new BadRequestException('نوع رویداد پیدا نشد.');
+    const full: EventInput = { ...input, typeId: type.id };
+    const ties = this.inputTies(full);
+    if (!full.acknowledgeConflicts) await this.refuseOnConflict({ kind: 'admin', userId: actor.id, manage: true }, new Date(full.startsAt), new Date(full.endsAt), ties.users, ties.companies);
+    const id = await this.prisma.client.$transaction(async (tx) => {
+      const ev = await tx.calendarEvent.create({
+        data: { ...this.fields(full), organizerId: actor.id, source: source as unknown as Prisma.InputJsonValue, participants: { create: [...full.participantIds.map((userId) => ({ userId })), ...full.companyIds.map((companyId) => ({ companyId }))] } },
+      });
+      await tx.eventChange.create({ data: { eventId: ev.id, userId: actor.id, kind: 'created', data: {} } });
+      return ev.id;
+    });
+    await this.after(actor, 'created', id, full, { source });
+    return id;
+  }
+
+  /** Events another module scheduled for one of its records, oldest first, as this scope sees them. */
+  async bySource(scope: CalendarScope, source: { module: string; id: string }): Promise<CalendarEventItem[]> {
+    const rows = await this.prisma.client.calendarEvent.findMany({
+      where: { AND: [{ source: { path: ['module'], equals: source.module } }, { source: { path: ['id'], equals: source.id } }] },
+      include: { type: true, participants: true },
+      orderBy: { startsAt: 'asc' },
+    });
+    const names = await this.names({ programIds: rows.map((r) => r.programId), companyIds: rows.map((r) => r.companyId) });
+    return rows.map((r) => this.item(scope, r, false, names));
+  }
+
   async update(scope: CalendarScope, actor: Actor, id: string, input: EventInput): Promise<CalendarEventDetail> {
     const r = await this.managed(scope, id, input.version);
     const errors = await this.check(scope, input, r.typeId);
