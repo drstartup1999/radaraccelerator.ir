@@ -17,7 +17,10 @@ describe('admission stage progress (P-38)', () => {
     expect(s).toEqual(['done', 'held', 'upcoming', 'upcoming']);
     expect(s.map(companyStageState)).toEqual(['done', 'current', 'upcoming', 'upcoming']);
   });
-  it('the council stage is never closed by a stage evaluation', () => expect(stageStates(stages([{ passed: true }, { passed: true }, { passed: true }]), true)).toEqual(['done', 'done', 'done', 'current']));
+  it('the council stage stays current until its result exists (P-40)', () => {
+    expect(stageStates(stages([{ passed: true }, { passed: true }]), true)).toEqual(['done', 'done', 'done', 'current']);
+    expect(stageStates(stages([{ passed: true }, { passed: true }, { passed: true }]), true)).toEqual(['done', 'done', 'done', 'done']);
+  });
 });
 
 describe('evaluation rules', () => {
