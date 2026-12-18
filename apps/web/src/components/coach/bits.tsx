@@ -32,3 +32,6 @@ export function scoreText(score: number | null, scale: { min: number; max: numbe
   const v = score.toLocaleString('fa-IR', { maximumFractionDigits: 2 });
   return scale ? `${v} از ${scale.max.toLocaleString('fa-IR')}` : v;
 }
+
+export const COACH_MONITORING = `${COACH_BASE}/monitoring`;
+export const coachMonitoringHref = (companyId: string) => `${COACH_MONITORING}/${companyId}`;

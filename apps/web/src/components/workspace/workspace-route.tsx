@@ -61,7 +61,7 @@ export async function requireModule(ws: WorkspaceKey, navKey: string, allow: rea
  * The company's actual next step (Company spec §15.B–C: the CTA goes to the next incomplete step, not the
  * dashboard). Taken from the dashboard's own step list; the optional team step is never "the" next step.
  */
-async function companyNextStep(): Promise<NextStep | null> {
+export async function companyNextStep(): Promise<NextStep | null> {
   const dash = await getCompanyDashboard().catch(() => null);
   const step = dash?.steps.find((s) => !s.done && s.cta && s.key !== 'team');
   return step?.cta ? { title: step.title, text: step.text, cta: step.cta } : null;

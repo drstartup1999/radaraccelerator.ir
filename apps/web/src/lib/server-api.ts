@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -345,4 +345,20 @@ export function getProgramApplicants(programId: string, q: { filter?: string; q?
 
 export function getProgramApplicant(programId: string, applicationId: string): Promise<AdminApplicantDetail> {
   return apiGet<AdminApplicantDetail>(`/admin/programs/${encodeURIComponent(programId)}/applicants/${encodeURIComponent(applicationId)}`);
+}
+
+export function getProgramRoadmap(programId: string): Promise<ProgramRoadmapView> {
+  return apiGet<ProgramRoadmapView>(`/admin/programs/${encodeURIComponent(programId)}/roadmap`);
+}
+
+export function getCoachMonitoring(q: { q?: string; program?: string }): Promise<MonitoringPage> {
+  return apiGet<MonitoringPage>(`/coach/monitoring${qs(q)}`);
+}
+
+export function getCoachRoadmap(companyId: string): Promise<StaffRoadmapView> {
+  return apiGet<StaffRoadmapView>(`/coach/monitoring/${encodeURIComponent(companyId)}`);
+}
+
+export function getCompanyProgram(): Promise<CompanyProgramView> {
+  return apiGet<CompanyProgramView>('/workspace/company/program');
 }

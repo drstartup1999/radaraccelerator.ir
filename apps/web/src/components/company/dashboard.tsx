@@ -280,7 +280,7 @@ function Participant({ d, now }: { d: CompanyDashboard; now: Date }) {
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
         <Card className="min-w-0">
-          <StatePanel icon={<Building2 aria-hidden />} title="نقشه‌ی راه و وظایف برنامه" description="فازهای برنامه، وظایف و جلسه‌های پیش رو همین‌جا نشان داده می‌شوند؛ کوچ شما آن‌ها را برایتان تعریف می‌کند." />
+          {d.roadmap ? <RoadmapCard r={d.roadmap} /> : <StatePanel icon={<Building2 aria-hidden />} title="نقشه‌ی راه برنامه" description="فازها، اهداف و نقاط عطف شما همین‌جا نشان داده می‌شوند؛ کوچ برنامه آن‌ها را برایتان تعریف می‌کند." />}
         </Card>
         <div className="min-w-0 space-y-6">
           <Coaches d={d} />
@@ -316,5 +316,34 @@ function Graduated({ d }: { d: CompanyDashboard }) {
         </div>
       </div>
     </>
+  );
+}
+
+function RoadmapCard({ r }: { r: NonNullable<CompanyDashboard['roadmap']> }) {
+  const p = r.progress;
+  const pct = p.milestones.total ? Math.round((p.milestones.done / p.milestones.total) * 100) : 0;
+  return (
+    <div className="p-5 md:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold">نقشه‌ی راه شما</h2>
+          <p className="mt-0.5 text-sm text-muted">{r.currentPhase ? `فاز فعلی: ${r.currentPhase}` : `${n(r.phases)} فاز`}</p>
+        </div>
+        <Link href="/workspace/program" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-link hover:underline">دیدن نقشه‌ی راه <ArrowLeft className="size-4" aria-hidden /></Link>
+      </div>
+      <ProgressBar value={pct} label={`نقاط عطف: ${n(p.milestones.done)} از ${n(p.milestones.total)}`} className="mt-4" />
+      <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-control bg-surface-2 px-3.5 py-3">
+          <dt className="text-[13px] text-muted">نقطه‌ی عطف بعدی</dt>
+          <dd className="mt-0.5 font-medium text-text-strong">{p.next ? p.next.title : 'همه انجام شده‌اند'}</dd>
+          {p.next?.dueOn ? <dd className="text-[13px] text-muted">مهلت {day(p.next.dueOn)}</dd> : null}
+        </div>
+        <div className="rounded-control bg-surface-2 px-3.5 py-3">
+          <dt className="text-[13px] text-muted">اهداف محقق‌شده</dt>
+          <dd className="mt-0.5 font-medium text-text-strong">{n(p.objectives.done)} از {n(p.objectives.total)}</dd>
+          {p.milestones.overdue ? <dd className="text-[13px] text-danger">{n(p.milestones.overdue)} نقطه‌ی عطف از مهلت گذشته</dd> : null}
+        </div>
+      </dl>
+    </div>
   );
 }

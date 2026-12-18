@@ -1,4 +1,5 @@
 import type { CompanyDecision } from './decisions.js';
+import type { RoadmapProgress } from './roadmap.js';
 import { z } from 'zod';
 import type { LifecyclePosition } from './access.js';
 import { mobileSchema, toAsciiDigits } from './auth.js';
@@ -220,6 +221,8 @@ export interface CompanyDashboard {
   openRequests: number;
   /** The announced admission decision of the program (P-41). */
   decision: CompanyDecision | null;
+  /** A participant's roadmap at a glance (6.1, P-42); null before acceptance or until it exists. */
+  roadmap: { currentPhase: string | null; phases: number; progress: RoadmapProgress } | null;
   coaches: { id: string; fullName: string }[];
   /** Programs open for applications (shown at level 1). */
   openPrograms: { id: string; title: string; slug: string; applyUntil: string | null }[];

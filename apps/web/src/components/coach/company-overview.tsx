@@ -4,13 +4,13 @@ import {
   type CoachCompanyDetail,
   type FileMeta,
 } from '@radar/contracts';
-import { Avatar, Badge, Card } from '@radar/ui';
-import { ChevronRight, Download, FileSpreadsheet, FileText, History, ImageIcon, Phone, Presentation, Tag } from 'lucide-react';
+import { Avatar, Badge, buttonVariants, Card } from '@radar/ui';
+import { ChevronRight, Download, FileSpreadsheet, FileText, History, ImageIcon, Phone, MapPinned, Presentation, Tag } from 'lucide-react';
 import Link from 'next/link';
 import { AnswerList } from '@/components/company/application';
 import { ProfileFacts } from '@/components/company/profile-facts';
 import { formatBytes, formatJalaliDate, formatNumber, toPersianDigits } from '@/lib/format';
-import { COACH_COMPANIES, CoachStatusBadge, coachFileBase, joinNames } from './bits';
+import { COACH_COMPANIES, CoachStatusBadge, coachFileBase, coachMonitoringHref, joinNames } from './bits';
 import { AdmissionPanel } from './admission-panel';
 import { CompanyNotes } from './company-notes';
 
@@ -58,6 +58,11 @@ export function CoachCompanyOverview({ c }: { c: CoachCompanyDetail }) {
             </div>
             <p className="mt-1 text-[15px] text-muted">{[p.sector, p.city, `${formatNumber(c.members.length)} عضو`].filter(Boolean).join(' · ')}</p>
           </div>
+          {current.status === 'active' || current.status === 'graduated' ? (
+            <Link href={coachMonitoringHref(c.id)} className={buttonVariants({ variant: 'secondary' })}>
+              <MapPinned className="size-4" aria-hidden /> نقشه‌ی راه
+            </Link>
+          ) : null}
         </div>
         <dl className="mt-5 grid grid-cols-1 gap-4 border-t border-border pt-4 text-[14.5px] sm:grid-cols-3">
           <div className="min-w-0">
