@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { CoachDashboard } from '@radar/contracts';
 import { Avatar, Card, StatTile } from '@radar/ui';
 import { Activity, ArrowLeft, Building2, ChevronLeft, FileInput, Inbox, UserCheck } from 'lucide-react';
@@ -16,7 +17,7 @@ function programLine(programs: CoachDashboard['programs']): string {
 }
 
 /** Coach dashboard (§3.1): what needs attention first, then the coach's own companies, quick notes beside. */
-export function CoachDashboardView({ d }: { d: CoachDashboard }) {
+export function CoachDashboardView({ d, upcoming }: { d: CoachDashboard; upcoming?: ReactNode }) {
   const tiles = [
     { label: 'همه‌ی شرکت‌ها', value: d.stats.total, href: COACH_COMPANIES },
     { label: 'در پذیرش', value: d.stats.admission, href: `${COACH_COMPANIES}?status=admission` },
@@ -102,6 +103,7 @@ export function CoachDashboardView({ d }: { d: CoachDashboard }) {
         </div>
 
         <div className="min-w-0 space-y-6">
+          {upcoming}
           <ReviewQueue items={d.awaitingReview} total={d.reviewCount} />
           <Card className="p-5">
             <h2 className="text-lg font-semibold">دسترسی سریع</h2>

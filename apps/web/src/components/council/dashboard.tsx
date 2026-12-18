@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { CouncilDashboard } from '@radar/contracts';
 import { Avatar, Card, StatTile } from '@radar/ui';
 import { ChevronLeft, Gavel } from 'lucide-react';
@@ -9,7 +10,7 @@ import { COUNCIL_ADMISSION, councilApplicantHref } from './bits';
 const day = (iso: string) => formatJalaliDate(new Date(iso), { day: 'numeric', month: 'long' });
 
 /** Strategic Council dashboard (Council spec §3.1): applicants waiting for the member first, then recent results. */
-export function CouncilDashboardView({ d }: { d: CouncilDashboard }) {
+export function CouncilDashboardView({ d, upcoming }: { d: CouncilDashboard; upcoming?: ReactNode }) {
   const tiles = [
     { label: 'منتظر ارزیابی شما', value: d.counts.todo, href: COUNCIL_ADMISSION },
     { label: 'منتظر اعضای دیگر', value: d.counts.waiting, href: `${COUNCIL_ADMISSION}?filter=waiting` },
@@ -68,6 +69,7 @@ export function CouncilDashboardView({ d }: { d: CouncilDashboard }) {
           )}
         </Card>
         <div className="min-w-0 space-y-6">
+          {upcoming}
           <Card>
             <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
               <h2 className="text-lg font-semibold">آخرین نتیجه‌ها</h2>

@@ -6,6 +6,7 @@ import {
   eventInputSchema,
   eventTypeInputSchema,
   type CalendarEventDetail,
+  type CalendarEventItem,
   type CalendarView,
   type EventFormOptions,
   type EventTypeView,
@@ -14,6 +15,7 @@ import type { z } from 'zod';
 import { clientIp, CurrentUser, type RadarRequest, type SessionUser } from '../../core/http.js';
 import { AccessService } from '../access/access.service.js';
 import { RequireCapability } from '../access/capability.guard.js';
+import { CompaniesService } from '../companies/companies.service.js';
 import { ProgramsService } from '../programs/programs.module.js';
 import { CalendarService, type CalendarScope } from './calendar.service.js';
 
@@ -25,6 +27,7 @@ export class CalendarScopes {
   constructor(
     private readonly access: AccessService,
     private readonly programs: ProgramsService,
+    private readonly companies: CompaniesService,
   ) {}
 
   async admin(userId: string): Promise<CalendarScope> {
@@ -33,6 +36,20 @@ export class CalendarScopes {
 
   async coach(userId: string): Promise<CalendarScope> {
     return { kind: 'coach', userId, programIds: (await this.programs.staffPrograms(userId, 'coach')).map((p) => p.id) };
+  }
+
+  /** Mentors, evaluators and council members: the programs they serve in under these roles. */
+  async staff(userId: string, roles: ('mentor' | 'evaluator' | 'council')[]): Promise<CalendarScope> {
+    const lists = await Promise.all(roles.map((r) => this.programs.staffPrograms(userId, r)));
+    return { kind: 'staff', userId, programIds: [...new Set(lists.flat().map((p) => p.id))] };
+  }
+
+  /** Company member: their company and current program; planning only while «ارتباطات و منتورینگ» is active (participant). */
+  async member(userId: string): Promise<CalendarScope> {
+    const [{ enrollment }, nav, companies] = await Promise.all([this.access.context(userId, 'company'), this.access.navigation(userId, 'company'), this.companies.membershipsFor([userId])]);
+    const company = companies.get(userId);
+    const state = nav.items.find((i) => i.key === 'company.communication')?.state;
+    return { kind: 'member', userId, companyIds: company ? [company.id] : [], programIds: enrollment ? [enrollment.programId] : [], write: state === 'active' };
   }
 }
 
@@ -104,49 +121,100 @@ export class AdminCalendarController {
   }
 }
 
-/** Coach › Meetings & coordination › Calendar (Coach §3.5 A; calendar spec §7.2). */
-@Controller('coach/calendar')
-@RequireCapability('coach.meetings')
-export class CoachCalendarController {
+/**
+ * The same event routes for every workspace that is not admin; each subclass says which capability opens it
+ * and whose scope it reads with. Seeing an event never means being able to change it (spec §8).
+ */
+@Injectable()
+abstract class WorkspaceCalendar {
   constructor(
-    private readonly calendar: CalendarService,
-    private readonly scopes: CalendarScopes,
+    protected readonly calendar: CalendarService,
+    protected readonly scopes: CalendarScopes,
   ) {}
+
+  protected abstract scope(userId: string): Promise<CalendarScope>;
 
   @Get()
   async view(@CurrentUser() user: SessionUser, @Query({ schema: calendarQuerySchema }) q: z.output<typeof calendarQuerySchema>): Promise<CalendarView> {
-    return this.calendar.view(await this.scopes.coach(user.id), q);
+    return this.calendar.view(await this.scope(user.id), q);
+  }
+
+  @Get('upcoming')
+  async upcoming(@CurrentUser() user: SessionUser): Promise<CalendarEventItem[]> {
+    return this.calendar.upcoming(await this.scope(user.id));
   }
 
   @Get('options')
   async options(@CurrentUser() user: SessionUser): Promise<EventFormOptions> {
-    return this.calendar.options(await this.scopes.coach(user.id));
+    return this.calendar.options(await this.scope(user.id));
   }
 
   @Get('events/:id')
   async detail(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string): Promise<CalendarEventDetail> {
-    return this.calendar.detail(await this.scopes.coach(user.id), id);
+    return this.calendar.detail(await this.scope(user.id), id);
   }
 
   @Post('events')
   async create(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Body({ schema: eventInputSchema }) body: z.output<typeof eventInputSchema>): Promise<CalendarEventDetail> {
-    return this.calendar.create(await this.scopes.coach(user.id), actor(user, req), body);
+    return this.calendar.create(await this.scope(user.id), actor(user, req), body);
   }
 
   @Put('events/:id')
   async update(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: eventInputSchema }) body: z.output<typeof eventInputSchema>): Promise<CalendarEventDetail> {
-    return this.calendar.update(await this.scopes.coach(user.id), actor(user, req), id, body);
+    return this.calendar.update(await this.scope(user.id), actor(user, req), id, body);
   }
 
   @Post('events/:id/cancel')
   @HttpCode(200)
   async cancel(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: eventCancelSchema }) body: z.output<typeof eventCancelSchema>): Promise<CalendarEventDetail> {
-    return this.calendar.cancel(await this.scopes.coach(user.id), actor(user, req), id, body);
+    return this.calendar.cancel(await this.scope(user.id), actor(user, req), id, body);
   }
 
   @Post('events/:id/complete')
   @HttpCode(200)
   async complete(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('id', ParseUUIDPipe) id: string, @Body({ schema: eventCompleteSchema }) body: z.output<typeof eventCompleteSchema>): Promise<CalendarEventDetail> {
-    return this.calendar.complete(await this.scopes.coach(user.id), actor(user, req), id, body);
+    return this.calendar.complete(await this.scope(user.id), actor(user, req), id, body);
+  }
+}
+
+/** Coach › Meetings & coordination › Calendar (Coach §3.5 A; calendar spec §7.2). */
+@Controller('coach/calendar')
+@RequireCapability('coach.meetings')
+export class CoachCalendarController extends WorkspaceCalendar {
+  protected scope(userId: string) {
+    return this.scopes.coach(userId);
+  }
+}
+
+/**
+ * Mentor & evaluator calendar (Mentor §3.3; calendar spec §7.3). Mentors and evaluators share the workspace, so it opens
+ * with the dashboard capability; mentors find it under «منتورینگ و جلسات», evaluators from their dashboard (P-48).
+ */
+@Controller('mentor/calendar')
+@RequireCapability('mentor.dashboard')
+export class MentorCalendarController extends WorkspaceCalendar {
+  protected scope(userId: string) {
+    return this.scopes.staff(userId, ['mentor', 'evaluator']);
+  }
+}
+
+/** Strategic council calendar (calendar spec §7.4), opened from the council dashboard; no extra module (P-48). */
+@Controller('council/calendar')
+@RequireCapability('council.dashboard')
+export class CouncilCalendarController extends WorkspaceCalendar {
+  protected scope(userId: string) {
+    return this.scopes.staff(userId, ['council']);
+  }
+}
+
+/**
+ * Company › Communication & mentoring › Meetings (Company §13.5 E; calendar spec §7.1). Applicants and
+ * graduates read (limited); participants also plan their own company's events.
+ */
+@Controller('workspace/company/calendar')
+@RequireCapability('company.communication', 'limited')
+export class CompanyCalendarController extends WorkspaceCalendar {
+  protected scope(userId: string) {
+    return this.scopes.member(userId);
   }
 }

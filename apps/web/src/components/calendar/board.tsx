@@ -1,6 +1,6 @@
 'use client';
 
-import { EVENT_STATUS_LABELS, EVENT_STATUSES, type CalendarEventItem, type CalendarTaskItem, type CalendarView, type EventTone } from '@radar/contracts';
+import { EVENT_STATUS_LABELS, EVENT_STATUSES, type CalendarEventItem, type CalendarTaskItem, type CalendarView } from '@radar/contracts';
 import { Badge, buttonVariants, Card, Checkbox, cn, Select } from '@radar/ui';
 import { CalendarDays, ChevronLeft, ChevronRight, ListChecks, MapPin, SlidersHorizontal, TriangleAlert, Video } from 'lucide-react';
 import Link from 'next/link';
@@ -27,20 +27,10 @@ import {
   type CalendarSystem,
 } from './dates';
 import { eventHref, taskHref, type CalendarKind } from './paths';
+import { TONE_CHIP, TONE_DOT, TONE_EDGE } from './tones';
 
 const n = (v: number) => toPersianDigits(String(v));
 
-/** Event colours come from design tokens by tone (never raw colours). */
-export const TONE_CHIP: Record<EventTone, string> = {
-  primary: 'border-primary bg-primary-soft text-text-strong',
-  accent: 'border-accent bg-accent-soft text-text-strong',
-  success: 'border-success bg-success-soft text-text-strong',
-  warning: 'border-warning bg-warning-soft text-text-strong',
-  danger: 'border-danger bg-danger-soft text-text-strong',
-  neutral: 'border-muted bg-surface-2 text-text-strong',
-};
-export const TONE_EDGE: Record<EventTone, string> = { primary: 'border-s-primary', accent: 'border-s-accent', success: 'border-s-success', warning: 'border-s-warning', danger: 'border-s-danger', neutral: 'border-s-muted' };
-export const TONE_DOT: Record<EventTone, string> = { primary: 'bg-primary', accent: 'bg-accent', success: 'bg-success', warning: 'bg-warning', danger: 'bg-danger', neutral: 'bg-muted' };
 
 type Item = { kind: 'event'; e: CalendarEventItem } | { kind: 'task'; t: CalendarTaskItem };
 
@@ -109,13 +99,13 @@ export function CalendarBoard({ kind, view, mode, anchor, cal }: { kind: Calenda
       </div>
 
       <div className={cn('flex-wrap items-center gap-2 border-b border-border bg-surface-2/40 px-4 py-3', showFilters ? 'flex' : 'hidden lg:flex')}>
-        <FilterSelect label="برنامه" value={params.get('program') ?? ''} onChange={(v) => go({ program: v })} all="همه‌ی برنامه‌ها" options={view.filters.programs} />
-        <FilterSelect label="شرکت" value={params.get('company') ?? ''} onChange={(v) => go({ company: v })} all="همه‌ی شرکت‌ها" options={view.filters.companies} />
-        <FilterSelect label="کوچ، منتور یا ارزیاب" value={params.get('person') ?? ''} onChange={(v) => go({ person: v })} all="همه‌ی افراد" options={view.filters.people.map((p) => ({ id: p.id, name: `${p.name} (${p.roles})` }))} />
+        {view.filters.programs.length ? <FilterSelect label="برنامه" value={params.get('program') ?? ''} onChange={(v) => go({ program: v })} all="همه‌ی برنامه‌ها" options={view.filters.programs} /> : null}
+        {view.filters.companies.length ? <FilterSelect label="شرکت" value={params.get('company') ?? ''} onChange={(v) => go({ company: v })} all="همه‌ی شرکت‌ها" options={view.filters.companies} /> : null}
+        {view.filters.people.length ? <FilterSelect label="کوچ، منتور یا ارزیاب" value={params.get('person') ?? ''} onChange={(v) => go({ person: v })} all="همه‌ی افراد" options={view.filters.people.map((p) => ({ id: p.id, name: `${p.name} (${p.roles})` }))} /> : null}
         <FilterSelect label="نوع رویداد" value={params.get('type') ?? ''} onChange={(v) => go({ type: v })} all="همه‌ی نوع‌ها" options={view.types.filter((t) => !t.archived || params.get('type') === t.id).map((t) => ({ id: t.id, name: t.label }))} />
         <FilterSelect label="وضعیت" value={params.get('status') ?? ''} onChange={(v) => go({ status: v })} all="همه‌ی وضعیت‌ها" options={EVENT_STATUSES.map((s) => ({ id: s, name: EVENT_STATUS_LABELS[s] }))} />
-        <Checkbox label="فقط هم‌پوشانی‌ها" checked={params.get('conflicts') === '1'} onChange={(e) => go({ conflicts: e.target.checked ? '1' : null })} />
-        <Checkbox label="نمایش وظایف" checked={params.get('tasks') !== '0'} onChange={(e) => go({ tasks: e.target.checked ? null : '0' })} />
+        {kind === 'company' ? null : <Checkbox label="فقط هم‌پوشانی‌ها" checked={params.get('conflicts') === '1'} onChange={(e) => go({ conflicts: e.target.checked ? '1' : null })} />}
+        {kind === 'mentor' || kind === 'council' ? null : <Checkbox label="نمایش وظایف" checked={params.get('tasks') !== '0'} onChange={(e) => go({ tasks: e.target.checked ? null : '0' })} />}
         {filtered ? (
           <button type="button" className="min-h-11 px-2 text-sm font-medium text-link hover:underline" onClick={() => go({ program: null, company: null, type: null, person: null, status: null, conflicts: null })}>
             پاک کردن فیلترها

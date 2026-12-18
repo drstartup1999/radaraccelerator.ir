@@ -4,13 +4,13 @@ import { AccessModule } from '../access/access.module.js';
 import { CompaniesModule } from '../companies/companies.service.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProgramsModule } from '../programs/programs.module.js';
-import { AdminCalendarController, CalendarScopes, CoachCalendarController } from './calendar.controller.js';
+import { AdminCalendarController, CalendarScopes, CoachCalendarController, CompanyCalendarController, CouncilCalendarController, MentorCalendarController } from './calendar.controller.js';
 import { CalendarService } from './calendar.service.js';
 
 /** Unified calendar (6.3, P-47): one event store for every workspace. Other modules schedule through CalendarService. */
 @Module({
   imports: [AccessModule, ProgramsModule, IdentityModule, CompaniesModule, AccelerationModule],
-  controllers: [AdminCalendarController, CoachCalendarController],
+  controllers: [AdminCalendarController, CoachCalendarController, MentorCalendarController, CouncilCalendarController, CompanyCalendarController],
   providers: [CalendarService, CalendarScopes],
   exports: [CalendarService],
 })

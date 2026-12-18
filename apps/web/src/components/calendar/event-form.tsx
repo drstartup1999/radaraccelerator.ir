@@ -78,7 +78,7 @@ export function EventForm({ kind, options, event, cal, defaultDay, me }: { kind:
           end: '11:00',
           timezone: DEFAULT_TIMEZONE,
           programId: options.programs.length === 1 && options.programRequired ? options.programs[0]!.id : '',
-          companyId: '',
+          companyId: kind === 'company' && options.companies.length === 1 ? options.companies[0]!.id : '',
           companyIds: [],
           responsibleId: options.people.some((p) => p.id === me && !p.companyId) ? me : '',
           participantIds: [],
@@ -90,6 +90,8 @@ export function EventForm({ kind, options, event, cal, defaultDay, me }: { kind:
           reason: '',
         },
   );
+  /** A company plans only its own events: no other companies, no responsible person, no internal notes (P-48). */
+  const own = kind === 'company';
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [conflicts, setConflicts] = useState<EventConflictView[] | null>(null);
@@ -254,9 +256,11 @@ export function EventForm({ kind, options, event, cal, defaultDay, me }: { kind:
         <Field id="ev-desc" label="شرح" optional error={errors.description}>
           <Textarea id="ev-desc" rows={4} value={d.description} maxLength={CALENDAR_LIMITS.textMax} onChange={(e) => set({ description: e.target.value })} />
         </Field>
-        <Field id="ev-notes" label="یادداشت داخلی" optional hint="شرکت‌ها یادداشت داخلی را نمی‌بینند." error={errors.notes}>
-          <Textarea id="ev-notes" rows={3} value={d.notes} maxLength={CALENDAR_LIMITS.textMax} onChange={(e) => set({ notes: e.target.value })} />
-        </Field>
+        {own ? null : (
+          <Field id="ev-notes" label="یادداشت داخلی" optional hint="شرکت‌ها یادداشت داخلی را نمی‌بینند." error={errors.notes}>
+            <Textarea id="ev-notes" rows={3} value={d.notes} maxLength={CALENDAR_LIMITS.textMax} onChange={(e) => set({ notes: e.target.value })} />
+          </Field>
+        )}
       </Card>
 
       <div className="min-w-0 space-y-6">
@@ -268,12 +272,16 @@ export function EventForm({ kind, options, event, cal, defaultDay, me }: { kind:
               {options.programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
           </Field>
-          <Field id="ev-company" label="شرکت" optional error={errors.companyId}>
-            <Select id="ev-company" value={d.companyId} onChange={(e) => changeCompanies(e.target.value, d.companyIds)}>
-              <option value="">بدون شرکت</option>
-              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-          </Field>
+          {options.companies.length ? (
+            <Field id="ev-company" label="شرکت" required={own} optional={!own} error={errors.companyId}>
+              <Select id="ev-company" value={d.companyId} onChange={(e) => changeCompanies(e.target.value, d.companyIds)}>
+                {own ? null : <option value="">بدون شرکت</option>}
+                {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            </Field>
+          ) : (
+            <p className="text-[13px] text-muted">جلسه‌های شما با شرکت‌ها را کوچ یا مدیر برنامه زمان‌بندی می‌کند؛ این‌جا جلسه‌های کادر برنامه را می‌سازید.</p>
+          )}
           {companies.filter((c) => c.id !== d.companyId).length ? (
             <fieldset>
               <legend className="text-sm font-medium text-text-strong">دعوت از تیم شرکت‌های دیگر <span className="font-normal text-muted">(اختیاری؛ برای کلاس یا جلسه‌ی مشترک)</span></legend>
@@ -286,23 +294,25 @@ export function EventForm({ kind, options, event, cal, defaultDay, me }: { kind:
               </div>
             </fieldset>
           ) : null}
-          <Field id="ev-responsible" label="مسئول رویداد" optional error={errors.responsibleId}>
-            <Select id="ev-responsible" value={d.responsibleId} onChange={(e) => set({ responsibleId: e.target.value })}>
-              <option value="">بدون مسئول</option>
-              {staff.map((p) => <option key={p.id} value={p.id}>{`${p.name} (${p.role})`}</option>)}
-            </Select>
-          </Field>
+          {own ? null : (
+            <Field id="ev-responsible" label="مسئول رویداد" optional error={errors.responsibleId}>
+              <Select id="ev-responsible" value={d.responsibleId} onChange={(e) => set({ responsibleId: e.target.value })}>
+                <option value="">بدون مسئول</option>
+                {staff.map((p) => <option key={p.id} value={p.id}>{`${p.name} (${p.role})`}</option>)}
+              </Select>
+            </Field>
+          )}
           <fieldset>
             <legend className="text-sm font-medium text-text-strong">شرکت‌کنندگان</legend>
             {errors.participantIds ? <p className="text-[13px] text-danger">{errors.participantIds}</p> : null}
-            <p className="mt-2 text-[13px] text-muted">کادر برنامه و مدیران</p>
+            <p className="mt-2 text-[13px] text-muted">{own ? 'کوچ‌های برنامه' : 'کادر برنامه و مدیران'}</p>
             <div className="grid max-h-56 justify-items-start gap-0.5 overflow-y-auto">
               {staff.length ? staff.map((p) => <Checkbox key={p.id} label={`${p.name} · ${p.role}`} checked={d.participantIds.includes(p.id)} onChange={(e) => set({ participantIds: toggle(d.participantIds, p.id, e.target.checked) })} />) : <p className="text-sm text-muted">کسی در کادر این برنامه نیست.</p>}
             </div>
-            <p className="mt-3 text-[13px] text-muted">اعضای شرکت</p>
-            {members.length ? (
+            {options.companies.length ? <p className="mt-3 text-[13px] text-muted">{own ? 'اعضای تیم شما' : 'اعضای شرکت'}</p> : null}
+            {!options.companies.length ? null : members.length ? (
               <div className="grid max-h-56 justify-items-start gap-0.5 overflow-y-auto">
-                {members.map((p) => <Checkbox key={p.id} label={`${p.name} · ${companyName.get(p.companyId!) ?? ''}`} checked={d.participantIds.includes(p.id)} onChange={(e) => set({ participantIds: toggle(d.participantIds, p.id, e.target.checked) })} />)}
+                {members.map((p) => <Checkbox key={p.id} label={own ? p.name : `${p.name} · ${companyName.get(p.companyId!) ?? ''}`} checked={d.participantIds.includes(p.id)} onChange={(e) => set({ participantIds: toggle(d.participantIds, p.id, e.target.checked) })} />)}
               </div>
             ) : (
               <p className="text-sm text-muted">{invited.size ? 'این شرکت عضو فعالی ندارد.' : 'برای دعوت از اعضا، اول شرکت را انتخاب کنید.'}</p>
@@ -316,7 +326,7 @@ export function EventForm({ kind, options, event, cal, defaultDay, me }: { kind:
               {conflicts.map((c, i) => (
                 <li key={`${c.id}-${i}`}>
                   <span className="font-medium text-text-strong">{c.title}</span>
-                  <span className="block text-[13px] text-muted">{spanText(c.startsAt, c.endsAt, cal)}{c.shared.length ? ` · مشترک: ${c.shared.join('، ')}` : ''}</span>
+                  <span className="block text-[13px] text-muted">{spanText(c.startsAt, c.endsAt, cal)}{c.shared.length ? `، مشترک: ${c.shared.join('، ')}` : ''}</span>
                 </li>
               ))}
             </ul>
