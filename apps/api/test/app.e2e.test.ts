@@ -1622,6 +1622,100 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       expect(actions.sort()).toEqual(['report.reviewed', 'report.reviewed', 'report.submitted', 'report.submitted']);
       expect(await prisma.client.auditLog.count({ where: { entityId: OPEN_PROGRAM, action: 'program.reports_updated' } })).toBe(2);
     });
+
+    it('learning center (P-45): the admin builds the library and a course, the company learns and its progress is kept', async () => {
+      const admin = await signIn('09000000021');
+      const coach = await signIn('09000000011');
+      const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.from([0, 0, 2, 0]), Buffer.from('isomiso2'), Buffer.alloc(4096, 1)]);
+      const up = (body: Buffer, q: Record<string, string>, cookie = admin) => http().post('/admin/learning/library').query(q).set('Cookie', cookie).set('Content-Type', 'application/octet-stream').send(body);
+
+      // Library: upload, metadata, video, permissions.
+      await up(pdf, { name: 'x.pdf' }, coach).expect(403);
+      await up(Buffer.from('not a file at all'), { name: 'x.txt' }).expect(400);
+      let lib = (await up(pdf, { name: 'راهنمای اسناد صادراتی.pdf', title: '', category: 'اسناد صادرات' }).expect(201)).body;
+      const doc = lib.resources.find((r: { file: { name: string } }) => r.file.name === 'راهنمای اسناد صادراتی.pdf');
+      expect(doc).toMatchObject({ title: 'راهنمای اسناد صادراتی', category: 'اسناد صادرات', available: true, file: { kind: 'pdf' }, usage: [] });
+      lib = (await up(mp4, { name: 'معرفی بازار.mp4', title: 'ویدئوی معرفی بازار هدف', category: 'بازاریابی' }).expect(201)).body;
+      const video = lib.resources.find((r: { title: string }) => r.title === 'ویدئوی معرفی بازار هدف');
+      expect(video.file.kind).toBe('video');
+      lib = (await up(pdf, { name: 'چک‌لیست.pdf', title: 'چک‌لیست بسته‌بندی', category: 'اسناد صادرات' }).expect(201)).body;
+      const hidden = lib.resources.find((r: { title: string }) => r.title === 'چک‌لیست بسته‌بندی');
+      await http().put(`/admin/learning/library/${doc.id}`).set('Cookie', admin).send({ title: '', description: null, category: 'x', available: true }).expect(400);
+      lib = (await http().put(`/admin/learning/library/${doc.id}`).set('Cookie', admin).send({ title: 'راهنمای اسناد صادراتی', description: 'فهرست اسناد لازم برای اولین محموله.', category: 'اسناد صادرات', available: true }).expect(200)).body;
+      expect(lib.categories).toEqual(expect.arrayContaining(['اسناد صادرات', 'بازاریابی']));
+      // Admin range request on the video answers 206.
+      const part = await http().get(`/admin/learning/library/${video.id}/file`).set('Cookie', admin).set('Range', 'bytes=0-9').expect(206);
+      expect(part.headers['content-range']).toBe(`bytes 0-9/${mp4.length}`);
+
+      // Course: info, lessons, validation, stale saves.
+      const info = { title: 'مبانی صادرات', summary: 'از انتخاب بازار تا اولین محموله.', objectives: ['انتخاب بازار هدف', 'آماده‌کردن اسناد'], status: 'draft', programIds: [OPEN_PROGRAM], version: null };
+      await http().post('/admin/learning/courses').set('Cookie', coach).send(info).expect(403);
+      await http().post('/admin/learning/courses').set('Cookie', admin).send({ ...info, programIds: ['00000000-0000-4000-8000-0000000000ff'] }).expect(400);
+      let course = (await http().post('/admin/learning/courses').set('Cookie', admin).send(info).expect(201)).body;
+      expect(course).toMatchObject({ title: 'مبانی صادرات', status: 'draft', version: 0, lessons: [], editable: true, learners: { started: 0, completed: 0 } });
+      expect(course.library.map((p: { id: string }) => p.id)).toEqual(expect.arrayContaining([doc.id, video.id]));
+      const cUrl = `/admin/learning/courses/${course.id}`;
+      const lessons = [
+        { id: null, title: 'انتخاب بازار هدف', body: 'بازارها را با سه معیار مقایسه کنید.', videoResourceId: video.id, resourceIds: [], minutes: 12 },
+        { id: null, title: 'اسناد صادرات', body: 'اسناد لازم را آماده کنید.', videoResourceId: null, resourceIds: [doc.id, hidden.id], minutes: 8 },
+      ];
+      await http().put(`${cUrl}/lessons`).set('Cookie', admin).send({ lessons: [{ ...lessons[0], videoResourceId: doc.id }], version: 0 }).expect(400);
+      await http().put(`${cUrl}/lessons`).set('Cookie', admin).send({ lessons: [{ ...lessons[1], resourceIds: [video.id] }], version: 0 }).expect(400);
+      await http().put(`${cUrl}/lessons`).set('Cookie', admin).send({ lessons: [{ ...lessons[0], body: '', videoResourceId: null }], version: 0 }).expect(400);
+      course = (await http().put(`${cUrl}/lessons`).set('Cookie', admin).send({ lessons, version: 0 }).expect(200)).body;
+      expect(course.lessons).toMatchObject([{ title: 'انتخاب بازار هدف', videoResourceId: video.id }, { resourceIds: [doc.id, hidden.id] }]);
+      await http().put(`${cUrl}/lessons`).set('Cookie', admin).send({ lessons, version: 0 }).expect(409);
+      lib = (await http().get('/admin/learning/library').set('Cookie', admin).expect(200)).body;
+      expect(lib.resources.find((r: { id: string }) => r.id === doc.id).usage).toMatchObject([{ courseTitle: 'مبانی صادرات', lessonTitle: 'اسناد صادرات' }]);
+
+      // A draft course is invisible; before acceptance only the course list is shown.
+      const { cookie, companyId } = await accepted();
+      expect((await http().get('/workspace/company/learning').set('Cookie', cookie).expect(200)).body.courses.some((c: { id: string }) => c.id === course.id)).toBe(false);
+      course = (await http().put(cUrl).set('Cookie', admin).send({ ...info, status: 'published', version: course.version }).expect(200)).body;
+      await http().put(cUrl).set('Cookie', admin).send({ ...info, status: 'published', version: 0 }).expect(409);
+      const applicant = await signIn('09000000002');
+      const pre = (await http().get('/workspace/company/learning').set('Cookie', applicant).expect(200)).body;
+      expect(pre.state).toBe('preview');
+      await http().get(`/workspace/company/learning/courses/${course.id}`).set('Cookie', applicant).expect(403);
+      await http().get(`/workspace/company/learning/resources/${doc.id}/file`).set('Cookie', applicant).expect(403);
+
+      // Participant: list, course, lesson with video and resources, completion, idempotence.
+      let view = (await http().get('/workspace/company/learning').set('Cookie', cookie).expect(200)).body;
+      expect(view).toMatchObject({ state: 'active', resources: 2 });
+      expect(view.courses.find((c: { id: string }) => c.id === course.id)).toMatchObject({ lessons: 2, done: 0, minutes: 20, hasVideo: true, status: 'not_started', nextLessonId: course.lessons[0].id });
+      const [l1, l2] = course.lessons;
+      const lUrl = (l: { id: string }) => `/workspace/company/learning/courses/${course.id}/lessons/${l.id}`;
+      let lesson = (await http().get(lUrl(l1)).set('Cookie', cookie).expect(200)).body;
+      expect(lesson).toMatchObject({ lesson: { position: 1, total: 2 }, video: { resourceId: video.id }, videoUnavailable: false, canComplete: true, done: null, prev: null, next: { id: l2.id } });
+      const seek = await http().get(`/workspace/company/learning/resources/${video.id}/file`).set('Cookie', cookie).set('Range', 'bytes=100-').expect(206);
+      expect(seek.headers['content-range']).toBe(`bytes 100-${mp4.length - 1}/${mp4.length}`);
+      lesson = (await http().post(`${lUrl(l1)}/complete`).set('Cookie', cookie).expect(200)).body;
+      expect(lesson).toMatchObject({ canComplete: false, done: { by: expect.any(String) } });
+      await http().post(`${lUrl(l1)}/complete`).set('Cookie', cookie).expect(200);
+      // The library withdraws one resource: the lesson shows it as unavailable and its file is closed.
+      await http().post(`/admin/learning/library/${hidden.id}/archive`).set('Cookie', admin).expect(200);
+      lesson = (await http().get(lUrl(l2)).set('Cookie', cookie).expect(200)).body;
+      expect(lesson.resources).toMatchObject([{ id: doc.id, file: { kind: 'pdf' } }, { id: hidden.id, file: null }]);
+      await http().get(`/workspace/company/learning/resources/${hidden.id}/file`).set('Cookie', cookie).expect(404);
+      await http().get(`/workspace/company/learning/resources/${doc.id}/file`).set('Cookie', cookie).expect(200);
+      const res = (await http().get('/workspace/company/learning/resources').set('Cookie', cookie).expect(200)).body;
+      expect(res.resources.map((r: { id: string }) => r.id)).toEqual([doc.id]);
+      await http().post(`${lUrl(l2)}/complete`).set('Cookie', cookie).expect(200);
+      const cv = (await http().get(`/workspace/company/learning/courses/${course.id}`).set('Cookie', cookie).expect(200)).body;
+      expect(cv).toMatchObject({ status: 'completed', done: 2, lessons: [{ done: { by: expect.any(String) } }, { done: { by: expect.any(String) } }] });
+
+      // Removing a lesson some company completed archives it (history kept); the course still counts the rest.
+      course = (await http().get(cUrl).set('Cookie', admin).expect(200)).body;
+      expect(course.learners).toEqual({ started: 1, completed: 1 });
+      course = (await http().put(`${cUrl}/lessons`).set('Cookie', admin).send({ lessons: [{ ...lessons[0], id: l1.id }], version: course.version }).expect(200)).body;
+      expect(course.lessons).toHaveLength(1);
+      expect(await prisma.client.lesson.count({ where: { id: l2.id, archivedAt: { not: null } } })).toBe(1);
+      await http().get(lUrl(l2)).set('Cookie', cookie).expect(404);
+      const actions = (await prisma.client.auditLog.findMany({ where: { action: { in: ['lesson.completed', 'course.completed'] }, data: { path: ['courseId'], equals: course.id } } })).map((a) => a.action).sort();
+      expect(actions).toEqual(['course.completed', 'lesson.completed']);
+      expect(await prisma.client.auditLog.count({ where: { entityId: course.id, action: { startsWith: 'course.' } } })).toBe(4);
+      expect(companyId).toBeTruthy();
+    });
   });
 
   describe('admission decisions (P-41)', () => {

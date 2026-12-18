@@ -5,7 +5,7 @@ import {
   type FileMeta,
 } from '@radar/contracts';
 import { Avatar, Badge, buttonVariants, Card } from '@radar/ui';
-import { ChevronRight, Download, FileSpreadsheet, FileText, History, ImageIcon, Phone, MapPinned, Presentation, Tag } from 'lucide-react';
+import { ChevronRight, Download, FileSpreadsheet, FileText, Film, History, ImageIcon, Phone, MapPinned, Presentation, Tag } from 'lucide-react';
 import Link from 'next/link';
 import { AnswerList } from '@/components/company/application';
 import { ProfileFacts } from '@/components/company/profile-facts';
@@ -14,7 +14,7 @@ import { COACH_COMPANIES, CoachStatusBadge, coachFileBase, coachMonitoringHref, 
 import { AdmissionPanel } from './admission-panel';
 import { CompanyNotes } from './company-notes';
 
-const ICONS = { pdf: FileText, image: ImageIcon, word: FileText, excel: FileSpreadsheet, powerpoint: Presentation } as const;
+const ICONS = { pdf: FileText, image: ImageIcon, word: FileText, excel: FileSpreadsheet, powerpoint: Presentation, video: Film } as const;
 const day = (iso: string) => formatJalaliDate(new Date(iso), { day: 'numeric', month: 'long', year: 'numeric' });
 const dayTime = (iso: string) => formatJalaliDate(new Date(iso), { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 

@@ -1,16 +1,18 @@
-import type { CompanyProgramView } from '@radar/contracts';
+import type { CompanyLearningView, CompanyProgramView } from '@radar/contracts';
 import { Alert, Badge, buttonVariants, Card, StatePanel } from '@radar/ui';
 import { ArrowLeft, BookOpen, Lock, MapPinned, Target } from 'lucide-react';
 import Link from 'next/link';
 import { dayRange } from '@/components/admin/programs/bits';
+import { CompanyProgramTabs } from '@/components/learning/bits';
+import { LearningCenter } from '@/components/learning/company-learning';
 import { RoadmapPhases, RoadmapSummary } from '@/components/roadmap/board';
 import type { NextStep } from '@/components/workspace/gate-page';
 import { toPersianDigits } from '@/lib/format';
 
 const n = (v: number) => toPersianDigits(String(v));
 
-/** Company › Program & Learning (Company spec §13.3): the roadmap; the learning center follows in 6.2. */
-export function CompanyProgram({ v, next }: { v: CompanyProgramView; next?: NextStep | null }) {
+/** Company › Program & Learning (Company spec §13.3): the roadmap (A) and the learning center (B, 6.2a). */
+export function CompanyProgram({ v, next, learning }: { v: CompanyProgramView; next?: NextStep | null; learning: CompanyLearningView | null }) {
   const range = v.program ? dayRange(v.program.startsOn, v.program.endsOn) : null;
   return (
     <div className="space-y-6">
@@ -18,10 +20,15 @@ export function CompanyProgram({ v, next }: { v: CompanyProgramView; next?: Next
         <h1 className="text-2xl font-bold md:text-[28px]">برنامه و آموزش</h1>
         <p className="mt-1 text-muted">{v.program ? [v.program.title, range].filter(Boolean).join(' · ') : 'نقشه‌ی راه برنامه‌ی شتاب‌دهی، دوره‌ها و منابع آموزشی.'}</p>
       </div>
+      {v.state === 'preview' ? null : <CompanyProgramTabs active="program" resources={learning?.resources} />}
       {v.state === 'preview' ? <Preview v={v} next={next ?? null} /> : <Roadmap v={v} />}
-      <Card className="min-w-0">
-        <StatePanel icon={<BookOpen aria-hidden />} title="مرکز آموزش" description={v.state === 'preview' ? 'دوره‌ها، درس‌ها و منابع آموزشی برنامه بعد از پذیرش باز می‌شوند.' : 'دوره‌ها، درس‌ها و منابع آموزشی برنامه به‌زودی همین‌جا اضافه می‌شوند.'} />
-      </Card>
+      {learning ? (
+        <LearningCenter v={learning} />
+      ) : (
+        <Card role="alert" className="min-w-0">
+          <StatePanel icon={<BookOpen aria-hidden />} title="مرکز آموزش بارگذاری نشد" description="اتصال را بررسی کنید و صفحه را دوباره باز کنید." />
+        </Card>
+      )}
     </div>
   );
 }

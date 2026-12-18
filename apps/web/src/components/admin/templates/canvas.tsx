@@ -1,6 +1,6 @@
 'use client';
 
-import { DEFAULT_UPLOAD_MB, FILE_KIND_LABELS, FILE_KINDS, FIELD_TYPE_LABELS, FIELD_TYPES, FORM_LIMITS, MAX_UPLOAD_MB, newFormId, type FieldType, type FormDefinition, type FormField, type FormSection } from '@radar/contracts';
+import { DEFAULT_UPLOAD_MB, DOCUMENT_FILE_KINDS, FILE_KIND_LABELS, FIELD_TYPE_LABELS, FIELD_TYPES, FORM_LIMITS, MAX_UPLOAD_MB, newFormId, type FieldType, type FormDefinition, type FormField, type FormSection } from '@radar/contracts';
 import { Badge, Button, Card, Checkbox, Dialog, Field, Input, Select, Switch, Textarea, cn } from '@radar/ui';
 import { ArrowDown, ArrowUp, ChevronDown, CircleAlert, Copy, LayoutList, Plus, Trash2, X } from 'lucide-react';
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
@@ -414,13 +414,13 @@ function TypeSettings({ field: f, update, err, editable, id }: { field: FormFiel
         <fieldset aria-describedby={err('fileKinds') ? `${id}-kinds-error` : undefined}>
           <legend className="mb-1.5 text-sm font-medium text-text-strong">نوع فایل‌های مجاز</legend>
           <div className="grid gap-x-6 sm:grid-cols-2">
-            {FILE_KINDS.map((k) => (
+            {DOCUMENT_FILE_KINDS.map((k) => (
               <Checkbox
                 key={k}
                 label={FILE_KIND_LABELS[k]}
                 checked={kinds.includes(k)}
                 disabled={!editable}
-                onChange={(e) => update((x) => (x.fileKinds = e.target.checked ? FILE_KINDS.filter((y) => y === k || (x.fileKinds ?? []).includes(y)) : (x.fileKinds ?? []).filter((y) => y !== k)))}
+                onChange={(e) => update((x) => (x.fileKinds = e.target.checked ? DOCUMENT_FILE_KINDS.filter((y) => y === k || (x.fileKinds ?? []).includes(y)) : (x.fileKinds ?? []).filter((y) => y !== k)))}
               />
             ))}
           </div>

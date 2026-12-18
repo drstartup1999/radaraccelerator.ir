@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۶ — شتاب‌دهی |
-| نقطه‌ی بازبینی فعلی | ۶.۱ج — گزارش‌های دوره‌ای (زمان‌بندی و یادآور، ارسال شرکت، بررسی کوچ)؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/6.1c-reports` |
-| نقطه‌ی قبلی | ۶.۱ب ادغام شد ([PR #26](https://github.com/drstartup1999/radaraccelerator.ir/pull/26)، ff23389) |
-| نقطه‌ی بعدی | ۶.۲ — مرکز آموزش (دوره‌ها، درس‌ها، پخش ویدئو، آزمون) |
+| نقطه‌ی بازبینی فعلی | ۶.۲الف — مرکز آموزش (کتابخانه‌ی منابع، دوره‌ها و درس‌ها، پخش ویدئو، پیشرفت شرکت)؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/6.2a-learning` |
+| نقطه‌ی قبلی | ۶.۱ج ادغام شد ([PR #27](https://github.com/drstartup1999/radaraccelerator.ir/pull/27)، ad44193) |
+| نقطه‌ی بعدی | ۶.۲ب — آزمون‌های دوره، پیشرفت آموزشی در داشبورد شرکت و پایش کوچ |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۶.۲الف ساخته شد
+
+- قراردادها: `learning.ts` (`LEARNING_LIMITS`، `LIBRARY_KINDS`، `VIDEO_MAX_MB`=۲۰۰، وضعیت دوره پیش‌نویس/منتشرشده/بایگانی، `libraryResourceSchema`، `courseInfoSchema`، `lessonInputSchema`، `courseLessonsSchema`، نماهای `LibraryView`، `AdminCoursesView`، `AdminCourseView`، `CompanyLearningView`، `CompanyCourseView`، `CompanyLessonView`، `CompanyResourcesView`). `files.ts`: نوع فایل «video» (MP4، WebM) فقط برای کتابخانه؛ فرم‌ها و مدارک شرکت با `DOCUMENT_FILE_KINDS` می‌مانند.
+- داده (`learning.prisma`): `library_resources` (فایل در ماژول فایل‌ها با مالک «library»؛ جایگزینی فایل شناسه را نگه می‌دارد، برداشتن نرم است)، `courses` (با `version`)، `course_programs`، `lessons` (درس دارای پیشرفت بایگانی می‌شود نه حذف)، `lesson_resources`، `lesson_completions` (برای هر Enrollment، با عضوی که ثبت کرد). Migration `20261219000000_learning`.
+- API: ماژول `LearningModule` با `LearningService` (سرویس عمومی) و `/admin/learning/library` (GET، POST بارگذاری تا ۲۰۰ مگابایت برای ویدئو، PUT `:id`، POST `:id/file` جایگزینی، POST `:id/archive`، GET `:id/file`) و `/admin/learning/courses` (GET، POST، GET/PUT `:id`، PUT `:id/lessons`). در companies: `CompanyLearningService` و `/workspace/company/learning` (GET، `resources`، `resources/:id/file`، `courses/:courseId`، `courses/:courseId/lessons/:lessonId`، POST `.../complete`). فایل‌ها با `sendStored` و Range (۲۰۶) برای جابه‌جایی در ویدئو؛ پراکسی وب سرآیندهای Range را عبور می‌دهد. Audit: `library.*`، `course.created/updated/lessons_updated`، `lesson.completed`، `course.completed`.
+- وب: زبانه‌های «برنامه‌ها / دوره‌های آموزشی / کتابخانه‌ی منابع» در مدیریت؛ `/admin/programs/learning` (+ `new` و `<courseId>`)، `/admin/programs/library`. شرکت: «مرکز آموزش» در `/workspace/program` (پیش‌نمایش فهرست دوره‌ها قبل از پذیرش)، `/workspace/program/courses/<id>`، `/workspace/program/courses/<id>/<lessonId>` (ویدئو، متن، منابع، «این درس را تمام کردم»)، `/workspace/program/resources`.
+- تست: سناریوی کامل P-45 در تست‌های API (۱۲۵/۱۲۵)، سناریوهای `learning` (۳ سناریو + تصویرها، ویدئوی آزمایشی `apps/web/e2e/fixtures/sample-video.mp4`)، اسکرین‌شات‌ها در `docs/reviews/6.2a/`. ۶.۲ به دو نقطه تقسیم شد: آزمون‌ها در ۶.۲ب.
 
 ## آن‌چه در ۶.۱ج ساخته شد
 

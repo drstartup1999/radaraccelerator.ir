@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FILE_KINDS, MAX_UPLOAD_MB } from './files.js';
+import { DOCUMENT_FILE_KINDS, MAX_UPLOAD_MB } from './files.js';
 
 /**
  * Form & assessment builder (Admin spec §4.5) and reusable templates (§10.5).
@@ -78,7 +78,7 @@ export const formFieldSchema = z
     /** Choice fields. */
     options: z.array(fieldOptionSchema).max(FORM_LIMITS.options).optional(),
     /** File fields: accepted kinds, how many files, and the size limit per file (P-35). */
-    fileKinds: z.array(z.enum(FILE_KINDS)).max(FILE_KINDS.length).optional(),
+    fileKinds: z.array(z.enum(DOCUMENT_FILE_KINDS)).max(DOCUMENT_FILE_KINDS.length).optional(),
     maxFiles: z.number().int().min(1, 'دست‌کم یک فایل.').max(10, 'حداکثر ۱۰ فایل.').optional(),
     maxSizeMb: z.number().int().min(1, 'دست‌کم ۱ مگابایت.').max(MAX_UPLOAD_MB, `حداکثر ${MAX_UPLOAD_MB.toLocaleString('fa-IR')} مگابایت.`).optional(),
     /** Score fields: share of this criterion in the weighted average. */
