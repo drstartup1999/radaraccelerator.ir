@@ -6,9 +6,28 @@ import type { Prisma } from '@radar/db';
 import { fileTypeFromBuffer } from 'file-type';
 import { APP_CONFIG, type AppConfig } from '../../core/config.js';
 import { PrismaService } from '../../core/prisma.service.js';
-import { createStorage, type FileStorage } from './storage.js';
+import { createStorage, type ByteRange, type FileStorage } from './storage.js';
 
-export type FileOwner = { type: 'company'; id: string };
+/** Company files belong to one company; library files to the shared educational library (6.2a, P-45). */
+export type FileOwner = { type: 'company'; id: string } | { type: 'library'; id: typeof LIBRARY_OWNER_ID };
+export const LIBRARY_OWNER_ID = '00000000-0000-4000-8000-00000000000a';
+export const LIBRARY_OWNER = { type: 'library', id: LIBRARY_OWNER_ID } as const;
+
+/** Parses a single "bytes=a-b" Range header against a file size; null when absent or unusable (send the whole file). */
+export function parseRange(header: string | undefined, size: number): ByteRange | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? '');
+  if (!m || (!m[1] && !m[2]) || size <= 0) return null;
+  let start: number;
+  let end: number;
+  if (!m[1]) {
+    start = Math.max(0, size - Number(m[2]));
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  }
+  return start <= end && start < size ? { start, end } : null;
+}
 type Row = Prisma.StoredFileGetPayload<object>;
 
 /** Malware scanning hook (global spec: "malware-scan hook"). No scanner is connected yet (P-35). */
@@ -101,8 +120,26 @@ export class FilesService {
 
   /** Opens a file for an authorized download. The caller has already decided the reader may see this owner's files. */
   async open(owner: FileOwner, id: string): Promise<{ meta: FileMeta; mime: string; stream: Readable }> {
+    const row = await this.row(owner, id);
+    return { meta: toMeta(row), mime: row.mime, stream: await this.storage.get(row.storageKey) };
+  }
+
+  /** Like open, for media players: honours one byte range (HTTP 206) so a video can seek without downloading it all. */
+  async openRange(owner: FileOwner, id: string, rangeHeader: string | undefined): Promise<{ meta: FileMeta; mime: string; stream: Readable; range: ByteRange | null }> {
+    const row = await this.row(owner, id);
+    const range = parseRange(rangeHeader, row.size);
+    return { meta: toMeta(row), mime: row.mime, range, stream: await this.storage.get(row.storageKey, range ?? undefined) };
+  }
+
+  /** Metadata of one file of an owner, or null. */
+  async meta(owner: FileOwner, id: string): Promise<FileMeta | null> {
+    const row = await this.prisma.client.storedFile.findFirst({ where: { id, ownerType: owner.type, ownerId: owner.id } });
+    return row ? toMeta(row) : null;
+  }
+
+  private async row(owner: FileOwner, id: string): Promise<Row> {
     const row = await this.prisma.client.storedFile.findFirst({ where: { id, ownerType: owner.type, ownerId: owner.id, OR: [{ deletedAt: null }, { linkedId: { not: null } }] } });
     if (!row) throw new NotFoundException('فایل پیدا نشد.');
-    return { meta: toMeta(row), mime: row.mime, stream: await this.storage.get(row.storageKey) };
+    return row;
   }
 }

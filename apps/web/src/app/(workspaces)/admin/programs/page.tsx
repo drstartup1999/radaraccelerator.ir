@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { PROGRAMS_BASE } from '@/components/admin/programs/bits';
 import { ProgramFilters } from '@/components/admin/programs/program-filters';
 import { ProgramList } from '@/components/admin/programs/program-list';
+import { AdminProgramsTabs } from '@/components/learning/bits';
 import { requireModule } from '@/components/workspace/workspace-route';
 import { formatNumber } from '@/lib/format';
 import { getAdminPrograms } from '@/lib/server-api';
@@ -40,6 +41,7 @@ export default async function AdminProgramsPage({ searchParams }: { searchParams
           </Link>
         ) : null}
       </div>
+      <AdminProgramsTabs active="programs" />
       <Card className="min-w-0 overflow-hidden p-0">
         <ProgramFilters counts={data?.counts ?? null} />
         <div className="border-t border-border">

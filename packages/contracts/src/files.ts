@@ -3,8 +3,12 @@
  * platform; what a file *is* comes from its bytes, never from its name (P-35).
  */
 
-export const FILE_KINDS = ['pdf', 'image', 'word', 'excel', 'powerpoint'] as const;
+/** Office documents and images: what forms, tasks, reports and company documents accept. */
+export const DOCUMENT_FILE_KINDS = ['pdf', 'image', 'word', 'excel', 'powerpoint'] as const;
+/** Every kind the files module stores; video is only accepted by the learning library (6.2a, P-45). */
+export const FILE_KINDS = [...DOCUMENT_FILE_KINDS, 'video'] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
+export type DocumentFileKind = (typeof DOCUMENT_FILE_KINDS)[number];
 
 export const FILE_KIND_LABELS: Record<FileKind, string> = {
   pdf: 'PDF',
@@ -12,6 +16,7 @@ export const FILE_KIND_LABELS: Record<FileKind, string> = {
   word: 'Word (docx)',
   excel: 'Excel (xlsx)',
   powerpoint: 'PowerPoint (pptx)',
+  video: 'ویدئو (MP4، WebM)',
 };
 
 /** Accepted MIME types per kind, as detected from the file's content. */
@@ -21,6 +26,7 @@ export const FILE_KIND_MIMES: Record<FileKind, readonly string[]> = {
   word: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
   excel: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
   powerpoint: ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+  video: ['video/mp4', 'video/webm'],
 };
 
 /** File-name extensions offered by the browser's picker (a hint only; the server checks the content). */
@@ -30,6 +36,7 @@ export const FILE_KIND_EXTENSIONS: Record<FileKind, readonly string[]> = {
   word: ['.docx'],
   excel: ['.xlsx'],
   powerpoint: ['.pptx'],
+  video: ['.mp4', '.webm'],
 };
 
 export function kindOfMime(mime: string): FileKind | null {
@@ -62,7 +69,7 @@ export function cleanFileName(raw: string): string {
 
 // ── Company documents (Company spec §13.2 E, P-36) ───────────────────────────
 /** General company documents accept every office kind, up to the default size. */
-export const COMPANY_DOC_KINDS: readonly FileKind[] = FILE_KINDS;
+export const COMPANY_DOC_KINDS: readonly FileKind[] = DOCUMENT_FILE_KINDS;
 export const COMPANY_DOC_MAX_MB = DEFAULT_UPLOAD_MB;
 
 export type CompanyDocumentSource = 'company' | 'application' | 'draft' | 'condition' | 'task' | 'report';

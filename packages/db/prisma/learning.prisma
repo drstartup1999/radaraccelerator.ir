@@ -1,0 +1,109 @@
+// Module: learning — the educational resource library, courses, lessons and each company's learning progress (6.2a, P-45).
+
+/// A reusable educational file in the central library (Files spec §6). The bytes live in the files module (owner "library").
+/// Courses reference resources; nothing is copied. A replaced file keeps the resource id; the old file stays stored.
+model LibraryResource {
+  id          String    @id @default(uuid()) @db.Uuid
+  fileId      String    @db.Uuid
+  title       String
+  description String?
+  category    String
+  /// false: hidden from learners and from new lessons; existing lessons show it as unavailable.
+  available   Boolean   @default(true)
+  createdById String    @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  /// Withdrawn from the library (soft). References stay and show as unavailable.
+  archivedAt  DateTime?
+
+  lessons LessonResource[]
+
+  @@index([archivedAt, category])
+  @@map("library_resources")
+}
+
+enum CourseStatus {
+  draft
+  published
+  archived
+}
+
+/// A course (Admin spec §4.4). Courses exist on their own and are assigned to programs; participants of those programs learn them.
+model Course {
+  id         String       @id @default(uuid()) @db.Uuid
+  title      String
+  summary    String
+  /// string[]
+  objectives Json         @default("[]")
+  status     CourseStatus @default(draft)
+  /// Bumped on every save of info or lessons; editors send the version they saw (stale → 409).
+  version    Int          @default(0)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  programs CourseProgram[]
+  lessons  Lesson[]
+
+  @@index([status])
+  @@map("courses")
+}
+
+model CourseProgram {
+  courseId  String   @db.Uuid
+  programId String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@id([courseId, programId])
+  @@index([programId])
+  @@map("course_programs")
+}
+
+model Lesson {
+  id              String    @id @default(uuid()) @db.Uuid
+  courseId        String    @db.Uuid
+  position        Int
+  title           String
+  body            String    @default("")
+  minutes         Int?
+  videoResourceId String?   @db.Uuid
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  /// Removed from the course. Kept (with its completions) as learning history.
+  archivedAt      DateTime?
+
+  course      Course             @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  resources   LessonResource[]
+  completions LessonCompletion[]
+
+  @@index([courseId, archivedAt])
+  @@map("lessons")
+}
+
+model LessonResource {
+  lessonId   String @db.Uuid
+  resourceId String @db.Uuid
+  position   Int
+
+  lesson   Lesson          @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  resource LibraryResource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+
+  @@id([lessonId, resourceId])
+  @@index([resourceId])
+  @@map("lesson_resources")
+}
+
+/// A lesson done by a company (progress is per company × program enrollment; the member who marked it is kept).
+model LessonCompletion {
+  enrollmentId String   @db.Uuid
+  lessonId     String   @db.Uuid
+  userId       String   @db.Uuid
+  completedAt  DateTime @default(now())
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+
+  @@id([enrollmentId, lessonId])
+  @@index([lessonId])
+  @@map("lesson_completions")
+}

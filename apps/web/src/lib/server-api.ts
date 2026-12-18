@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView, ProgramTasksView, StaffTasksView, StaffTaskDetail, CompanyTasksView, CompanyTaskDetail, ProgramReportsView, StaffReportsView, StaffReportDetail, CompanyReportsView, CompanyReportDetail } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView, ProgramTasksView, StaffTasksView, StaffTaskDetail, CompanyTasksView, CompanyTaskDetail, ProgramReportsView, StaffReportsView, StaffReportDetail, CompanyReportsView, CompanyReportDetail, LibraryView, AdminCoursesView, AdminCourseView, CompanyLearningView, CompanyResourcesView, CompanyCourseView, CompanyLessonView } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -401,4 +401,51 @@ export function getCompanyReports(): Promise<CompanyReportsView> {
 
 export function getCompanyReport(key: string): Promise<CompanyReportDetail> {
   return apiGet<CompanyReportDetail>(`/workspace/company/reports/${encodeURIComponent(key)}`);
+}
+
+// ── Learning (6.2a, P-45) ────────────────────────────────────────────────────
+
+export function getLearningLibrary(): Promise<LibraryView> {
+  return apiGet<LibraryView>('/admin/learning/library');
+}
+
+export function getAdminCourses(): Promise<AdminCoursesView> {
+  return apiGet<AdminCoursesView>('/admin/learning/courses');
+}
+
+/** null when the course does not exist (404). */
+export async function getAdminCourse(id: string): Promise<AdminCourseView | null> {
+  try {
+    return await apiGet<AdminCourseView>(`/admin/learning/courses/${encodeURIComponent(id)}`);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
+    throw e;
+  }
+}
+
+export function getCompanyLearning(): Promise<CompanyLearningView> {
+  return apiGet<CompanyLearningView>('/workspace/company/learning');
+}
+
+export function getCompanyResources(): Promise<CompanyResourcesView> {
+  return apiGet<CompanyResourcesView>('/workspace/company/learning/resources');
+}
+
+/** null when the course or lesson is not visible to the company (404/400). */
+export async function getCompanyCourse(id: string): Promise<CompanyCourseView | null> {
+  try {
+    return await apiGet<CompanyCourseView>(`/workspace/company/learning/courses/${encodeURIComponent(id)}`);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
+    throw e;
+  }
+}
+
+export async function getCompanyLesson(courseId: string, lessonId: string): Promise<CompanyLessonView | null> {
+  try {
+    return await apiGet<CompanyLessonView>(`/workspace/company/learning/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}`);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return null;
+    throw e;
+  }
 }

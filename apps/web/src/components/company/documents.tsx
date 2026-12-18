@@ -11,13 +11,13 @@ import {
   type CompanyDocumentsView,
 } from '@radar/contracts';
 import { Alert, Badge, Button, Card, Dialog, StatePanel, cn } from '@radar/ui';
-import { Download, FileSpreadsheet, FileText, FolderOpen, ImageIcon, LoaderCircle, Presentation, Trash2, Upload } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, Film, FolderOpen, ImageIcon, LoaderCircle, Presentation, Trash2, Upload } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { api, apiUpload, type ClientApiError } from '@/lib/client-api';
 import { formatBytes, formatJalaliDate, toPersianDigits } from '@/lib/format';
 
-const ICONS = { pdf: FileText, image: ImageIcon, word: FileText, excel: FileSpreadsheet, powerpoint: Presentation } as const;
+const ICONS = { pdf: FileText, image: ImageIcon, word: FileText, excel: FileSpreadsheet, powerpoint: Presentation, video: Film } as const;
 const TONE: Record<CompanyDocumentSource, 'neutral' | 'primary' | 'warning' | 'success'> = { company: 'neutral', application: 'primary', draft: 'warning', condition: 'success', task: 'primary', report: 'primary' };
 const FILTERS: { key: 'all' | CompanyDocumentSource; label: string }[] = [
   { key: 'all', label: 'همه' },
