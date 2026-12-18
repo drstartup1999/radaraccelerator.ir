@@ -49,11 +49,12 @@ export function LessonMeter({ done, total, className }: { done: number; total: n
 }
 
 /** Admin › Programs & activities: programs, courses and the educational library side by side. */
-export function AdminProgramsTabs({ active }: { active: 'programs' | 'courses' | 'library' }) {
+export function AdminProgramsTabs({ active }: { active: 'programs' | 'courses' | 'library' | 'calendar' }) {
   const tabs = [
     { key: 'programs', label: 'برنامه‌ها', href: '/admin/programs' },
     { key: 'courses', label: 'دوره‌های آموزشی', href: '/admin/programs/learning' },
     { key: 'library', label: 'کتابخانه‌ی منابع', href: '/admin/programs/library' },
+    { key: 'calendar', label: 'تقویم', href: '/admin/programs/calendar' },
   ] as const;
   return (
     <nav aria-label="بخش‌های برنامه‌ها و فعالیت‌ها" className="flex gap-1 overflow-x-auto border-b border-border">

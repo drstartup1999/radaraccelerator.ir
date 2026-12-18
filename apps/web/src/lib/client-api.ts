@@ -5,6 +5,8 @@ export interface ClientApiError {
   message: string;
   fields?: Record<string, string>;
   retryAfter?: number;
+  /** The whole error body, for errors that carry more than a message (e.g. calendar conflicts). */
+  body?: unknown;
 }
 
 /** Browser-side call through the same-origin /api proxy. */
@@ -32,6 +34,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
             ? message.message
             : 'خطایی رخ داد. لطفاً دوباره تلاش کنید.',
       fields: body?.fields as Record<string, string> | undefined,
+      body,
       retryAfter: (typeof message === 'object' ? (message as { retryAfter?: number }).retryAfter : undefined) ?? (body?.retryAfter as number | undefined),
     } satisfies ClientApiError;
   }

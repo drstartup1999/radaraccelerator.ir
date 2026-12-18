@@ -5,6 +5,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/bootstrap.js';
+import { tehranYmd, zonedInstant } from '@radar/contracts';
 import { PrismaService } from '../src/core/prisma.service.js';
 
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgresql://radar:radar@localhost:5432/radar_test';
@@ -1772,6 +1773,81 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       await http().put(`/admin/learning/courses/${course.id}/lessons`).set('Cookie', admin).send({ lessons: [{ ...lessons[0], id: l1.id }], version: course.version }).expect(200);
       expect(await prisma.client.lesson.count({ where: { id: l2.id, archivedAt: { not: null } } })).toBe(1);
       expect(await prisma.client.quizAttempt.count({ where: { lessonId: l2.id } })).toBe(2);
+    });
+
+    it('unified calendar (P-47): types, coach and admin events, conflicts, reschedule history, visibility and tasks', async () => {
+      const admin = await signIn('09000000021');
+      const coach = await signIn('09000000011');
+      const mentor = await signIn('09000000012');
+      const types = (await http().get('/admin/calendar/types').set('Cookie', admin).expect(200)).body;
+      expect(types.filter((t: { system: boolean }) => t.system)).toHaveLength(10);
+      const coaching = types.find((t: { key: string }) => t.key === 'coaching');
+      await http().put(`/admin/calendar/types/${coaching.id}`).set('Cookie', admin).send({ label: coaching.label, tone: 'primary', archived: true }).expect(400);
+      await http().post('/admin/calendar/types').set('Cookie', coach).send({ label: 'کارگاه', tone: 'accent' }).expect(403);
+      const withWorkshop = (await http().post('/admin/calendar/types').set('Cookie', admin).send({ label: `کارگاه ${Date.now()}`, tone: 'accent' }).expect(201)).body;
+      expect(withWorkshop.length).toBe(types.length + 1);
+      await http().get('/coach/calendar?from=2027-01-01&to=2027-01-31').set('Cookie', mentor).expect(403);
+
+      const { companyId } = await accepted();
+      const opts = (await http().get('/coach/calendar/options').set('Cookie', coach).expect(200)).body;
+      expect(opts).toMatchObject({ programRequired: true });
+      expect(opts.programs.map((p: { id: string }) => p.id)).toContain(OPEN_PROGRAM);
+      const mentorId = opts.people.find((p: { role: string; programIds: string[] }) => p.role.includes('منتور') && p.programIds.includes(OPEN_PROGRAM)).id;
+      const memberId = opts.people.find((p: { companyId: string | null }) => p.companyId === companyId).id;
+      const coachId = (await prisma.client.user.findUniqueOrThrow({ where: { mobile: '09000000011' } })).id;
+      const at = (day: string, hm: string) => zonedInstant(day, hm, 'Asia/Tehran').toISOString();
+      const day = tehranYmd(new Date(Date.now() + 3 * 86_400_000));
+      const base = { title: 'جلسه‌ی کوچینگ ماهانه', typeId: coaching.id, startsAt: at(day, '10:00'), endsAt: at(day, '11:00'), programId: OPEN_PROGRAM, companyId, responsibleId: coachId, participantIds: [mentorId, memberId], location: 'اتاق بازرگانی اصفهان' };
+
+      const noProgram = await http().post('/coach/calendar/events').set('Cookie', coach).send({ ...base, programId: null }).expect(400);
+      expect(noProgram.body.fields.programId).toBeDefined();
+      await http().post('/coach/calendar/events').set('Cookie', coach).send({ ...base, endsAt: base.startsAt }).expect(400);
+      const firstRes = await http().post('/coach/calendar/events').set('Cookie', coach).send(base);
+      expect(firstRes.status, JSON.stringify(firstRes.body)).toBe(201);
+      const first = firstRes.body;
+      expect(first).toMatchObject({ status: 'scheduled', canManage: true, conflict: false, program: { id: OPEN_PROGRAM }, company: { id: companyId }, version: 1 });
+      expect(first.participants.people.map((p: { id: string }) => p.id).sort()).toEqual([mentorId, memberId].sort());
+
+      // Overlap with the same mentor: warned, then saved on purpose.
+      const clash = { ...base, title: 'جلسه‌ی منتورینگ', companyId: null, participantIds: [mentorId], startsAt: at(day, '10:30'), endsAt: at(day, '12:00') };
+      const warn = await http().post('/coach/calendar/events').set('Cookie', coach).send(clash).expect(409);
+      expect(warn.body).toMatchObject({ code: 'conflict', conflicts: [{ id: first.id, shared: expect.arrayContaining(['کوچ آزمایشی', 'منتور آزمایشی']) }] });
+      const second = (await http().post('/coach/calendar/events').set('Cookie', coach).send({ ...clash, acknowledgeConflicts: true }).expect(201)).body;
+      expect(second.conflict).toBe(true);
+      let view = (await http().get(`/coach/calendar?from=${day}&to=${day}&conflicts=1`).set('Cookie', coach).expect(200)).body;
+      expect(view.events.map((e: { id: string }) => e.id).sort()).toEqual([first.id, second.id].sort());
+
+      // Rescheduling needs a reason and keeps history; an old version is refused.
+      await http().put(`/coach/calendar/events/${second.id}`).set('Cookie', coach).send({ ...clash, startsAt: at(day, '14:00'), endsAt: at(day, '15:00'), version: 1 }).expect(400);
+      const moved = (await http().put(`/coach/calendar/events/${second.id}`).set('Cookie', coach).send({ ...clash, startsAt: at(day, '14:00'), endsAt: at(day, '15:00'), reason: 'هم‌زمانی با جلسه‌ی کوچینگ', version: 1 }).expect(200)).body;
+      expect(moved).toMatchObject({ rescheduled: true, conflict: false, version: 2, history: [{ kind: 'rescheduled', reason: 'هم‌زمانی با جلسه‌ی کوچینگ', details: [{ label: 'زمان', time: true }] }, { kind: 'created' }] });
+      await http().put(`/coach/calendar/events/${second.id}`).set('Cookie', coach).send({ ...clash, title: 'دیگر', version: 1 }).expect(409);
+
+      // A platform-wide admin event: every coach sees it, only its organizer or an admin changes it.
+      const aopts = (await http().get('/admin/calendar/options').set('Cookie', admin).expect(200)).body;
+      expect(aopts.programRequired).toBe(false);
+      const pub = (await http().post('/admin/calendar/events').set('Cookie', admin).send({ ...base, title: 'نشست عمومی', programId: null, companyId: null, participantIds: [], responsibleId: null, startsAt: at(day, '16:00'), endsAt: at(day, '17:00') }).expect(201)).body;
+      view = (await http().get(`/coach/calendar?from=${day}&to=${day}`).set('Cookie', coach).expect(200)).body;
+      expect(view.events.find((e: { id: string }) => e.id === pub.id)).toMatchObject({ canManage: false, program: null });
+      await http().post(`/coach/calendar/events/${pub.id}/cancel`).set('Cookie', coach).send({ reason: 'لغو', version: 1 }).expect(403);
+      await http().post(`/admin/calendar/events/${pub.id}/complete`).set('Cookie', admin).send({ version: 1 }).expect(400);
+
+      // Cancelled events stay, with the reason, and can't change any more.
+      const cancelled = (await http().post(`/coach/calendar/events/${second.id}/cancel`).set('Cookie', coach).send({ reason: 'منتور در سفر است.', version: 2 }).expect(200)).body;
+      expect(cancelled).toMatchObject({ status: 'cancelled', cancelReason: 'منتور در سفر است.', canManage: false });
+      await http().put(`/coach/calendar/events/${second.id}`).set('Cookie', coach).send({ ...clash, version: 3 }).expect(400);
+
+      // Tasks show beside events (never in conflicts), and filters narrow the list.
+      await http().post(`/coach/monitoring/${companyId}/tasks`).set('Cookie', coach).send({ title: 'گزارش بازار', description: 'گزارش کوتاه.', dueOn: day }).expect(201);
+      view = (await http().get(`/admin/calendar?from=${day}&to=${day}&companyId=${companyId}`).set('Cookie', admin).expect(200)).body;
+      expect(view.tasks.map((t: { title: string }) => t.title)).toContain('گزارش بازار');
+      expect(view.events.map((e: { id: string }) => e.id)).toEqual([first.id]);
+      expect(view).toMatchObject({ canCreate: true, canManageTypes: true });
+      view = (await http().get(`/admin/calendar?from=${day}&to=${day}&status=cancelled`).set('Cookie', admin).expect(200)).body;
+      expect(view.tasks).toEqual([]);
+      expect(view.events.map((e: { id: string }) => e.id)).toContain(second.id);
+      const audit = await prisma.client.auditLog.findMany({ where: { entityId: second.id }, select: { action: true } });
+      expect(audit.map((a) => a.action).sort()).toEqual(['event.cancelled', 'event.created', 'event.rescheduled']);
     });
   });
 

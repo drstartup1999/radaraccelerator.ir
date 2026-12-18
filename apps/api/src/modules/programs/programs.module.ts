@@ -67,6 +67,13 @@ export class ProgramsService {
     return rows.map((r) => r.program).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).map((p) => ({ id: p.id, title: p.title }));
   }
 
+  /** Staff of these programs (null = every program), one row per program and role. */
+  async staffOf(programIds: string[] | null): Promise<{ userId: string; programId: string; role: string }[]> {
+    if (programIds && !programIds.length) return [];
+    const rows = await this.prisma.client.programStaff.findMany({ where: programIds ? { programId: { in: programIds } } : {}, select: { userId: true, programId: true, staffRole: true } });
+    return rows.map((r) => ({ userId: r.userId, programId: r.programId, role: r.staffRole }));
+  }
+
   /** Titles of several programs; archived included (history must stay readable). */
   async titles(ids: string[]): Promise<Map<string, string>> {
     if (!ids.length) return new Map();
