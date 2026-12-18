@@ -3,6 +3,7 @@ import type { CompanyProgramView, MonitoringPage, MonitoringRow, RoadmapOp, Staf
 import type { Prisma } from '@radar/db';
 import { PrismaService } from '../../core/prisma.service.js';
 import { RoadmapService, type RoadmapOwner } from '../acceleration/roadmap.service.js';
+import { TaskService } from '../acceleration/task.service.js';
 import { AccessService } from '../access/access.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ProgramsService } from '../programs/programs.module.js';
@@ -24,6 +25,7 @@ export class CompanyRoadmapsService {
     private readonly programs: ProgramsService,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly tasks: TaskService,
   ) {}
 
   private async coachPrograms(userId: string) {
@@ -44,12 +46,14 @@ export class CompanyRoadmapsService {
     for (const e of list) {
       if (e.subStatus === 'active') await this.roadmaps.ensure(this.owner(e, titles.get(e.programId) ?? ''), true);
     }
-    const summaries = await this.roadmaps.summaries(list.map((e) => e.id));
+    const [summaries, tasks, reviews] = await Promise.all([this.roadmaps.summaries(list.map((e) => e.id)), this.tasks.summaries(list.map((e) => e.id)), this.tasks.awaitingReview(ids, 6)]);
     const rows: MonitoringRow[] = list.map((e) => {
       const s = summaries.get(e.id);
-      return { companyId: e.companyId, companyName: e.company.name, programId: e.programId, programTitle: titles.get(e.programId) ?? '—', graduated: e.subStatus === 'graduated', currentPhase: s?.currentPhase ?? null, progress: s?.progress ?? null, updatedAt: s?.updatedAt ?? null };
+      const t = tasks.get(e.id)?.counts;
+      return { companyId: e.companyId, companyName: e.company.name, programId: e.programId, programTitle: titles.get(e.programId) ?? '—', graduated: e.subStatus === 'graduated', currentPhase: s?.currentPhase ?? null, progress: s?.progress ?? null, updatedAt: s?.updatedAt ?? null, awaitingReview: t?.submitted ?? 0, overdueTasks: t?.overdue ?? 0 };
     });
-    return { rows, programs };
+    const names = new Map(list.map((e) => [e.companyId, e.company.name]));
+    return { rows, programs, awaitingReview: reviews.items.filter((r) => names.has(r.companyId)).map((r) => ({ ...r, companyName: names.get(r.companyId)! })) };
   }
 
   private owner(e: { id: string; companyId: string; programId: string }, programTitle: string): RoadmapOwner {
@@ -57,7 +61,7 @@ export class CompanyRoadmapsService {
   }
 
   /** The accepted enrollment of a company in one of the coach's programs; otherwise the company does not exist for them. */
-  private async coachEnrollment(userId: string, companyId: string) {
+  async coachEnrollment(userId: string, companyId: string) {
     const { titles } = await this.coachPrograms(userId);
     const e = await this.prisma.client.enrollment.findFirst({
       where: { companyId, programId: { in: [...titles.keys()] }, ...ACCEPTED },

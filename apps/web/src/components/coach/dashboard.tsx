@@ -1,9 +1,10 @@
 import type { CoachDashboard } from '@radar/contracts';
 import { Avatar, Card, StatTile } from '@radar/ui';
-import { ArrowLeft, Building2, ChevronLeft, FileInput, Inbox, UserCheck } from 'lucide-react';
+import { Activity, ArrowLeft, Building2, ChevronLeft, FileInput, Inbox, UserCheck } from 'lucide-react';
 import Link from 'next/link';
 import { formatJalaliDate, formatNumber } from '@/lib/format';
 import { COACH_COMPANIES, CoachStatusBadge, coachCompanyHref } from './bits';
+import { ReviewQueue } from '@/components/tasks/review-queue';
 import { QuickNotes } from './quick-notes';
 
 const day = (iso: string) => formatJalaliDate(new Date(iso), { day: 'numeric', month: 'long' });
@@ -26,6 +27,7 @@ export function CoachDashboardView({ d }: { d: CoachDashboard }) {
     { label: 'همه‌ی شرکت‌ها', href: COACH_COMPANIES, icon: Building2 },
     { label: 'شرکت‌های من', href: `${COACH_COMPANIES}?mine=1`, icon: UserCheck },
     { label: 'متقاضیان در ارزیابی', href: `${COACH_COMPANIES}?status=admission`, icon: FileInput },
+    { label: 'پایش و پیشرفت', href: '/coach/monitoring', icon: Activity },
   ];
   return (
     <div className="space-y-6">
@@ -100,6 +102,7 @@ export function CoachDashboardView({ d }: { d: CoachDashboard }) {
         </div>
 
         <div className="min-w-0 space-y-6">
+          <ReviewQueue items={d.awaitingReview} total={d.reviewCount} />
           <Card className="p-5">
             <h2 className="text-lg font-semibold">دسترسی سریع</h2>
             <ul className="mt-3 space-y-2">

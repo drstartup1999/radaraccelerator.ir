@@ -113,7 +113,7 @@ export function CoachCompanyOverview({ c }: { c: CoachCompanyDetail }) {
                       <div className="min-w-0 flex-1">
                         <a href={`${coachFileBase(c.id)}/${d.id}`} className="block truncate font-medium text-text-strong hover:underline" dir="auto">{d.name}</a>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
-                          <Badge tone={d.source === 'application' ? 'primary' : 'neutral'}>{d.source === 'application' ? 'درخواست' : 'مدرک شرکت'}</Badge>
+                          <Badge tone={d.source === 'application' ? 'primary' : 'neutral'}>{d.source === 'application' ? 'درخواست' : d.source === 'task' ? 'وظیفه' : 'مدرک شرکت'}</Badge>
                           <span>{formatBytes(d.size)}</span>
                           <span aria-hidden>·</span>
                           <span>{day(d.createdAt)}</span>

@@ -18,11 +18,12 @@ import { api, apiUpload, type ClientApiError } from '@/lib/client-api';
 import { formatBytes, formatJalaliDate, toPersianDigits } from '@/lib/format';
 
 const ICONS = { pdf: FileText, image: ImageIcon, word: FileText, excel: FileSpreadsheet, powerpoint: Presentation } as const;
-const TONE: Record<CompanyDocumentSource, 'neutral' | 'primary' | 'warning' | 'success'> = { company: 'neutral', application: 'primary', draft: 'warning', condition: 'success' };
+const TONE: Record<CompanyDocumentSource, 'neutral' | 'primary' | 'warning' | 'success'> = { company: 'neutral', application: 'primary', draft: 'warning', condition: 'success', task: 'primary' };
 const FILTERS: { key: 'all' | CompanyDocumentSource; label: string }[] = [
   { key: 'all', label: 'همه' },
   { key: 'company', label: 'مدارک شرکت' },
   { key: 'application', label: 'درخواست پذیرش' },
+  { key: 'task', label: 'وظایف' },
 ];
 const href = (id: string) => `/api/workspace/company/files/${id}`;
 const day = (iso: string) => formatJalaliDate(new Date(iso), { day: 'numeric', month: 'long', year: 'numeric' });

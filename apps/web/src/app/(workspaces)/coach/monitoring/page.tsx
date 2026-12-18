@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { COACH_MONITORING } from '@/components/coach/bits';
 import { MonitoringList } from '@/components/coach/monitoring-list';
+import { ReviewQueue } from '@/components/tasks/review-queue';
 import { requireModule } from '@/components/workspace/workspace-route';
 import { formatNumber } from '@/lib/format';
 import { getCoachMonitoring } from '@/lib/server-api';
@@ -17,10 +18,13 @@ export default async function CoachMonitoringPage({ searchParams }: { searchPara
     <div className="space-y-6">
       <div className="min-w-0">
         <h1 className="text-2xl font-bold md:text-[28px]">پایش و پیشرفت</h1>
-        <p className="mt-1 max-w-3xl text-muted">{data ? `${formatNumber(data.rows.length)} شرکت پذیرفته‌شده. ` : ''}نقشه‌ی راه، اهداف و نقاط عطف هر شرکت؛ شما آن را با پیشرفت شرکت تنظیم می‌کنید.</p>
+        <p className="mt-1 max-w-3xl text-muted">{data ? `${formatNumber(data.rows.length)} شرکت پذیرفته‌شده. ` : ''}نقشه‌ی راه، وظایف و تحویل‌های هر شرکت؛ شما آن‌ها را با پیشرفت شرکت تنظیم و بررسی می‌کنید.</p>
       </div>
       {data ? (
-        <MonitoringList data={data} />
+        <>
+          {data.awaitingReview.length ? <ReviewQueue items={data.awaitingReview} /> : null}
+          <MonitoringList data={data} />
+        </>
       ) : (
         <Card role="alert" className="px-6 py-14 text-center">
           <div className="font-semibold text-text-strong">فهرست شرکت‌ها بارگذاری نشد</div>

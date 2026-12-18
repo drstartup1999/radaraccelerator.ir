@@ -223,6 +223,8 @@ export interface CompanyDashboard {
   decision: CompanyDecision | null;
   /** A participant's roadmap at a glance (6.1, P-42); null before acceptance or until it exists. */
   roadmap: { currentPhase: string | null; phases: number; progress: RoadmapProgress } | null;
+  /** A participant's tasks at a glance (6.1b, P-43): what it owes and the nearest deadline. */
+  tasks: { open: number; revision: number; submitted: number; overdue: number; next: { id: string; title: string; dueOn: string | null } | null } | null;
   coaches: { id: string; fullName: string }[];
   /** Programs open for applications (shown at level 1). */
   openPrograms: { id: string; title: string; slug: string; applyUntil: string | null }[];

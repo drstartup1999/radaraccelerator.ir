@@ -18,6 +18,7 @@ import {
   type PersonalNote,
 } from '@radar/contracts';
 import type { Prisma } from '@radar/db';
+import { TaskService } from '../acceleration/task.service.js';
 import { PrismaService } from '../../core/prisma.service.js';
 import { ApplicationsService } from '../admission/applications.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -66,6 +67,7 @@ export class CoachWorkspaceService {
     private readonly files: FilesService,
     private readonly audit: AuditService,
     private readonly admission: CoachAdmissionService,
+    private readonly tasks: TaskService,
   ) {}
 
   private async scope(userId: string) {
@@ -158,7 +160,8 @@ export class CoachWorkspaceService {
       this.applications.recentSubmitted(programIds, 5),
       this.notes(userId),
     ]);
-    const companies = await this.prisma.client.company.findMany({ where: { id: { in: recent.map((a) => a.companyId) } }, select: { id: true, name: true } });
+    const reviews = await this.tasks.awaitingReview(programIds, 5);
+    const companies = await this.prisma.client.company.findMany({ where: { id: { in: [...recent.map((a) => a.companyId), ...reviews.items.map((r) => r.companyId)] } }, select: { id: true, name: true } });
     const names = new Map(companies.map((c) => [c.id, c.name]));
     return {
       you: { fullName: me.get(userId)?.fullName ?? '' },
@@ -169,6 +172,8 @@ export class CoachWorkspaceService {
         .map((a) => ({ company: { id: a.companyId, name: names.get(a.companyId)! }, programTitle: titles.get(a.programId) ?? '—', submittedAt: a.submittedAt!.toISOString() })),
       notes,
       programs,
+      awaitingReview: reviews.items.map((r) => ({ ...r, companyName: names.get(r.companyId) ?? '—' })),
+      reviewCount: reviews.total,
     };
   }
 

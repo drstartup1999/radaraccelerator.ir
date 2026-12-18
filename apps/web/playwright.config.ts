@@ -36,6 +36,7 @@ export default defineConfig({
     { name: 'council-evaluation', testMatch: /council-evaluation\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'admission-decision', testMatch: /admission-decision\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'roadmap', testMatch: /roadmap\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'tasks', testMatch: /tasks\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'company-documents', testMatch: /company-documents\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'company-application', testMatch: /company-application\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'public-pages', testMatch: /public-pages\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },

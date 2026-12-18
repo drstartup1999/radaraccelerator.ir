@@ -7,11 +7,19 @@
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۶ — شتاب‌دهی |
-| نقطه‌ی بازبینی فعلی | ۶.۱ب — وظایف و گزارش‌ها (هنوز شروع نشده) |
-| شاخه / PR | `checkpoint/6.1b-tasks-reports` (ساخته نشده) |
-| نقطه‌ی قبلی | ۶.۱الف ادغام شد ([PR #24](https://github.com/drstartup1999/radaraccelerator.ir/pull/24)، 7c30525) |
-| نقطه‌ی بعدی | ۶.۲ — مرکز آموزش با پخش ویدئو و آزمون |
+| نقطه‌ی بازبینی فعلی | ۶.۱ب — وظایف برنامه، وظیفه‌ی کوچ، تحویل و بازخورد؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/6.1b-tasks` |
+| نقطه‌ی قبلی | ۶.۱الف ادغام شد ([PR #24](https://github.com/drstartup1999/radaraccelerator.ir/pull/24)) |
+| نقطه‌ی بعدی | ۶.۱ج — گزارش‌های دوره‌ای (ساختار گزارش و یادآور در برنامه با فرم «گزارش شرکت»، ارسال شرکت، بازخورد و بازبینی کوچ) |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۶.۱ب ساخته شد
+
+- قراردادها: `tasks.ts` (اولویت، وضعیت‌ها و برچسب‌ها، نوع برنامه/کوچ، `programTasksSchema`، `taskCreateSchema`، `taskUpdateSchema` با دلیل تغییر مهلت، `taskReviewSchema`، `taskCloseSchema`، `taskSubmitSchema`، نماهای `TaskRow`، `TaskView`، `CompanyTasksView` (با `AdmissionWorkItem` برای متقاضی)، `StaffTasksView`، `StaffTaskDetail`، `TaskAwaitingReview`، `taskOverdue`، `sortTasks`، `countTasks`). `MonitoringRow.awaitingReview/overdueTasks`، `MonitoringPage.awaitingReview`، `CoachDashboard.awaitingReview/reviewCount`، `CompanyDashboard.tasks`؛ منبع مدرک «task».
+- داده (`acceleration.prisma`): `program_tasks` (بایگانی به‌جای حذف)، `tasks`، `task_submissions` (یکتا برای وظیفه × شماره)، `task_events`. Migration `20261218210000_tasks`.
+- API: `TaskService` (سرویس عمومی acceleration) و `ProgramTasksAdminService`: `GET/PUT /admin/programs/:id/tasks`. در companies: `CompanyTasksService` و مسیرهای `GET/POST /coach/monitoring/:companyId/tasks`، `POST .../tasks/files`، `GET/PUT .../tasks/:taskId`، `POST .../review`، `.../complete`، `.../cancel`، `GET .../files/:fileId`؛ شرکت: `GET /workspace/company/tasks`، `GET /workspace/company/tasks/:id`، `POST .../:id/files`، `POST .../:id/submit`. فایل‌ها مال شرکت‌اند (`task_resource`، `task_submission`) و دانلود شرکت از `/workspace/company/files/:id`. Audit: `task.assigned/updated/submitted/reviewed/completed/cancelled`، `program.tasks_updated`.
+- وب: `/admin/programs/<id>/tasks` و کارت «وظایف برنامه»؛ زبانه‌های «نقشه‌ی راه / وظایف» در پایش هر شرکت، `/coach/monitoring/<companyId>/tasks` و `/tasks/<taskId>` (بررسی ارسال، ویرایش، انجام‌شده، لغو، سابقه)؛ «تحویل‌های در انتظار بررسی» در داشبورد و پایش کوچ؛ `/workspace/tasks` و `/workspace/tasks/<id>` برای شرکت؛ کارت وظایف در داشبورد شرکت‌کننده. مسیرهای وظایف در `components/tasks/paths.ts` است چون `bits.tsx` ماژول کلاینت است و کامپوننت سرور نمی‌تواند تابعش را صدا بزند.
+- تست: ۱۲۳ تست API (یک سناریوی کامل P-43)، سناریوهای `tasks` (۳ سناریو + تصویرها)، اسکرین‌شات‌ها در `docs/reviews/6.1b/`. پاک کردن داده‌ی محلی: `tasks` و `program_tasks` آزمایشی را هم پاک کنید. نکته‌ی اجرا: پردازه‌ی وب standalone با نام `next-server` دیده می‌شود، نه `server.js`.
 
 ## آن‌چه در ۶.۱الف ساخته شد
 

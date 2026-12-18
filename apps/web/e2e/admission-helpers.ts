@@ -67,3 +67,10 @@ export async function roles(browser: Browser): Promise<Roles> {
   };
 }
 
+
+/** Through every stage and the council, then announced as accepted: the company is a participant (6.1). */
+export async function acceptedByAdmin(r: Roles, admin: Page, ids: Ids) {
+  await decided(r, ids, ACCEPTED);
+  const res = await admin.request.post(`/api/admin/programs/${PROGRAM}/applicants/${ids.applicationId}/announce`, { data: { message: '[آزمایشی] خوشحالیم که برنامه را با شما شروع می‌کنیم. زمان جلسه‌ی آشنایی را کوچ برنامه اعلام می‌کند.', conditions: [] }, headers: ORIGIN });
+  expect(res.status()).toBe(200);
+}

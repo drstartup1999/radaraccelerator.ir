@@ -21,3 +21,4 @@ export * from './evaluations.js';
 export * from './council.js';
 export * from './decisions.js';
 export * from './roadmap.js';
+export * from './tasks.js';

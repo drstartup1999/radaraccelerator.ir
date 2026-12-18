@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { PersonRef } from './admin-programs.js';
+import type { TaskAwaitingReview } from './tasks.js';
 import { YMD } from './jalali.js';
 
 /**
@@ -146,9 +147,15 @@ export interface MonitoringRow {
   currentPhase: string | null;
   progress: RoadmapProgress | null;
   updatedAt: string | null;
+  /** Task submissions waiting for a coach (6.1b). */
+  awaitingReview: number;
+  /** Tasks past their due date while the company still owes work. */
+  overdueTasks: number;
 }
 export interface MonitoringPage {
   rows: MonitoringRow[];
+  /** Newest submissions waiting for review in the coach's programs (6.1b). */
+  awaitingReview: TaskAwaitingReview[];
   programs: { id: string; title: string }[];
 }
 export const monitoringQuerySchema = z.object({
