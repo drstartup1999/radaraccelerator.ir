@@ -1,3 +1,5 @@
+import { CoachProjectEvaluationsController, CouncilProjectsController, ProgramProjectEvaluationsController } from './project-evaluations.controller.js';
+import { ProjectEvaluationsWorkspaceService } from './project-evaluations.service.js';
 import { AccelerationModule } from '../acceleration/acceleration.module.js';
 import { CoachMonitoringController, CompanyProgramController } from './roadmaps.controller.js';
 import { CompanyRoadmapsService } from './roadmaps.service.js';
@@ -224,7 +226,7 @@ export class CompanyDocumentsController {
 /** Company, coach, mentor/evaluator and council workspaces over companies (coach views reuse the company services). Separate from CompaniesModule (which identity imports) so it can use identity, programs and admission without a cycle. */
 @Module({
   imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule, FilesModule, AccelerationModule, LearningModule],
-  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyConditionsController, CompanyFilesController, CompanyDocumentsController, CoachDashboardController, CoachCompaniesController, CoachAdmissionController, MentorDashboardController, MentorEvaluationsController, CouncilDashboardController, CouncilAdmissionController, CoachMonitoringController, CompanyProgramController, CoachTasksController, CompanyTasksController, CoachReportsController, CompanyReportsController, CompanyLearningController, CoachLearningController],
-  providers: [CompanyWorkspaceService, CompanyApplicationService, CompanyDocumentsService, CoachWorkspaceService, CoachAdmissionService, MentorEvaluationsService, CouncilWorkspaceService, CompanyRoadmapsService, CompanyTasksService, CompanyReportsService, CompanyLearningService],
+  controllers: [CompanyWorkspaceController, CompanyApplicationController, CompanyConditionsController, CompanyFilesController, CompanyDocumentsController, CoachDashboardController, CoachCompaniesController, CoachAdmissionController, MentorDashboardController, MentorEvaluationsController, CouncilDashboardController, CouncilAdmissionController, CoachMonitoringController, CompanyProgramController, CoachTasksController, CompanyTasksController, CoachReportsController, CompanyReportsController, CompanyLearningController, CoachLearningController, CoachProjectEvaluationsController, CouncilProjectsController, ProgramProjectEvaluationsController],
+  providers: [CompanyWorkspaceService, CompanyApplicationService, CompanyDocumentsService, CoachWorkspaceService, CoachAdmissionService, MentorEvaluationsService, CouncilWorkspaceService, CompanyRoadmapsService, CompanyTasksService, CompanyReportsService, CompanyLearningService, ProjectEvaluationsWorkspaceService],
 })
 export class CompanyWorkspaceModule {}

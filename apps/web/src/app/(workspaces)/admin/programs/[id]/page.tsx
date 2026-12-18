@@ -1,6 +1,6 @@
 import { PROGRAM_STAFF_LABELS, PROGRAM_STAFF_ROLES, PROGRAM_STEP_LABELS, PUBLIC_PROGRAM_STATUSES, type AdminProgramDetail, type ProgramStep } from '@radar/contracts';
 import { Alert, Avatar, buttonVariants, Card, cn } from '@radar/ui';
-import { CalendarDays, CalendarRange, Check, ChevronLeft, CircleAlert, ClipboardCheck, ExternalLink, FileBarChart, ListChecks, MapPinned, Settings2, Users, Wallet } from 'lucide-react';
+import { CalendarDays, CalendarRange, Check, ChevronLeft, CircleAlert, ClipboardCheck, ExternalLink, FileBarChart, FolderKanban, ListChecks, MapPinned, Settings2, Users, Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -10,7 +10,7 @@ import { StatusPanel } from '@/components/admin/programs/status-panel';
 import { BackLink } from '@/components/admin/users/bits';
 import { requireModule } from '@/components/workspace/workspace-route';
 import { formatNumber, toPersianDigits } from '@/lib/format';
-import { getAdminProgram, getProgramApplicants, getProgramRoadmap, getProgramReports, getProgramTasks } from '@/lib/server-api';
+import { getAdminProgram, getProgramApplicants, getProgramRoadmap, getProgramProjectEvaluations, getProgramReports, getProgramTasks } from '@/lib/server-api';
 import { applicantsHref } from '@/components/admin/admission/bits';
 
 export const metadata: Metadata = { title: 'برنامه' };
@@ -36,7 +36,7 @@ export default async function AdminProgramPage({ params, searchParams }: { param
   const p = await getAdminProgram(id);
   if (!p) notFound();
   const applicants = p.status === 'draft' ? null : await getProgramApplicants(id, { filter: 'action' }).catch(() => null);
-  const [roadmap, programTasks, programReports] = await Promise.all([getProgramRoadmap(id).catch(() => null), getProgramTasks(id).catch(() => null), getProgramReports(id).catch(() => null)]);
+  const [roadmap, programTasks, programReports, projectEvals] = await Promise.all([getProgramRoadmap(id).catch(() => null), getProgramTasks(id).catch(() => null), getProgramReports(id).catch(() => null), getProgramProjectEvaluations(id).catch(() => null)]);
   const canManage = me.adminPermissions.includes('programs.manage');
   const editable = canManage && p.status !== 'archived';
   const isPublic = PUBLIC_PROGRAM_STATUSES.includes(p.status);
@@ -202,6 +202,19 @@ export default async function AdminProgramPage({ params, searchParams }: { param
               </p>
               <Link href={`${PROGRAMS_BASE}/${p.id}/reports`} className={cn(buttonVariants({ variant: 'secondary' }), 'mt-4 w-full')}>
                 {editable ? (programReports.activities.length ? 'ویرایش گزارش‌ها' : 'زمان‌بندی گزارش‌ها') : 'دیدن گزارش‌ها'} <ChevronLeft className="size-4" aria-hidden />
+              </Link>
+            </Card>
+          ) : null}
+          {projectEvals ? (
+            <Card className="p-5 md:p-6">
+              <h2 className="flex items-center gap-2 text-lg font-semibold"><FolderKanban className="size-5 text-muted" aria-hidden /> ارزیابی پروژه و عملکرد</h2>
+              <p className="mt-2 text-sm leading-7 text-muted">
+                {!projectEvals.form
+                  ? 'فرم ارزیابی پروژه تعیین نشده است؛ تا تعیین نشود، کوچ‌ها نمی‌توانند از شورا ارزیابی بخواهند.'
+                  : `فرم «${projectEvals.form.templateName}». ${toPersianDigits(String(projectEvals.evaluations.filter((e) => e.status === 'open').length))} درخواست باز، ${toPersianDigits(String(projectEvals.evaluations.filter((e) => e.status === 'completed').length))} نتیجه‌دار.`}
+              </p>
+              <Link href={`${PROGRAMS_BASE}/${p.id}/evaluations`} className={cn(buttonVariants({ variant: editable && !projectEvals.form ? 'primary' : 'secondary' }), 'mt-4 w-full')}>
+                {editable && !projectEvals.form ? 'تعیین فرم ارزیابی' : 'دیدن ارزیابی‌ها'} <ChevronLeft className="size-4" aria-hidden />
               </Link>
             </Card>
           ) : null}

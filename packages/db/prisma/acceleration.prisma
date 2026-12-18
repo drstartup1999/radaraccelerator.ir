@@ -268,3 +268,68 @@ model ReportSubmission {
   @@unique([reportId, number])
   @@map("report_submissions")
 }
+
+// ─── Project and performance evaluation by the council (6.5b, P-54; Council §3.3) ───
+
+/// The program's project evaluation form: a published FormVersion (forms module, purpose project_evaluation).
+model ProjectEvaluationSetting {
+  programId     String   @id @db.Uuid
+  formVersionId String?  @db.Uuid
+  updatedById   String?  @db.Uuid
+  updatedAt     DateTime @updatedAt
+
+  @@map("project_evaluation_settings")
+}
+
+/// A coach's request for the council to evaluate a completed milestone or project of one enrollment.
+/// The form version is snapshotted on request; the result (averages, score) is written once.
+model ProjectEvaluation {
+  id            String          @id @default(uuid()) @db.Uuid
+  programId     String          @db.Uuid
+  companyId     String          @db.Uuid
+  enrollmentId  String          @db.Uuid
+  /// RoadmapMilestone the request is about, when it is one.
+  milestoneId   String?         @db.Uuid
+  title         String
+  summary       String
+  note          String          @default("")
+  formVersionId String          @db.Uuid
+  requestedById String          @db.Uuid
+  /// open | completed | cancelled
+  status        String          @default("open")
+  cancelReason  String?
+  closedById    String?         @db.Uuid
+  closeNote     String?
+  memberCount   Int?
+  averages      Json?
+  score         Decimal?        @db.Decimal(6, 2)
+  computedAt    DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  reviews       ProjectReview[]
+
+  @@index([programId, status])
+  @@index([enrollmentId])
+  @@index([milestoneId])
+  @@map("project_evaluations")
+}
+
+/// One council member's independent review of a project evaluation.
+model ProjectReview {
+  id           String            @id @default(uuid()) @db.Uuid
+  evaluationId String            @db.Uuid
+  memberId     String            @db.Uuid
+  /// draft | submitted
+  status       String            @default("draft")
+  answers      Json              @default("{}")
+  comment      String            @default("")
+  score        Decimal?          @db.Decimal(6, 2)
+  submittedAt  DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  evaluation   ProjectEvaluation @relation(fields: [evaluationId], references: [id], onDelete: Restrict)
+
+  @@unique([evaluationId, memberId])
+  @@index([memberId, status])
+  @@map("project_reviews")
+}

@@ -1,21 +1,31 @@
 'use client';
 
-import { COUNCIL_FILTERS, COUNCIL_FILTER_LABELS, type CouncilFilter, type CouncilAdmissionPage } from '@radar/contracts';
+import { COUNCIL_FILTERS, COUNCIL_FILTER_LABELS, type CouncilAdmissionPage } from '@radar/contracts';
 import { cn, Input, Select } from '@radar/ui';
 import { Search, X } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toPersianDigits } from '@/lib/format';
 
-/** Queue tabs, program and search, kept in the URL. */
-export function ApplicantFilters({ programs, counts }: { programs: CouncilAdmissionPage['programs']; counts: CouncilAdmissionPage['counts'] }) {
+/** Queue tabs, program and search, kept in the URL. Other council queues pass their own tabs (P-54). */
+export function ApplicantFilters({
+  programs,
+  counts,
+  tabs = COUNCIL_FILTERS,
+  labels = COUNCIL_FILTER_LABELS,
+}: {
+  programs: CouncilAdmissionPage['programs'];
+  counts: Record<string, number>;
+  tabs?: readonly string[];
+  labels?: Record<string, string>;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const [q, setQ] = useState(params.get('q') ?? '');
   const [pending, start] = useTransition();
   const first = useRef(true);
-  const filter = (params.get('filter') ?? 'todo') as CouncilFilter;
+  const filter = params.get('filter') ?? 'todo';
 
   function push(next: Record<string, string>) {
     const sp = new URLSearchParams(params);
@@ -39,7 +49,7 @@ export function ApplicantFilters({ programs, counts }: { programs: CouncilAdmiss
   return (
     <div className="flex flex-col gap-3 p-3 lg:flex-row lg:items-center lg:justify-between" aria-busy={pending}>
       <div role="group" aria-label="صف" className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 lg:mx-0 lg:px-0">
-        {COUNCIL_FILTERS.map((k) => (
+        {tabs.map((k) => (
           <button
             key={k}
             type="button"
@@ -50,7 +60,7 @@ export function ApplicantFilters({ programs, counts }: { programs: CouncilAdmiss
               filter === k ? 'border-text-strong bg-text-strong text-surface' : 'border-border text-muted hover:bg-surface-2 hover:text-text-strong',
             )}
           >
-            {COUNCIL_FILTER_LABELS[k]}
+            {labels[k]}
             <span className="tabular text-xs opacity-80">{toPersianDigits(String(counts[k]))}</span>
           </button>
         ))}

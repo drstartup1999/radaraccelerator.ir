@@ -1,15 +1,17 @@
 import { cn } from '@radar/ui';
 import Link from 'next/link';
 import { coachMonitoringHref } from '@/components/coach/bits';
+import { coachEvaluationsHref } from '@/components/project-evaluations/paths';
 import { coachLearningHref, coachReportsHref, coachTasksHref } from './paths';
 
-/** Coach › one company in Monitoring & Progress: roadmap, tasks, reports and learning side by side (Coach spec §3.4). */
-export function MonitoringTabs({ companyId, active, awaiting, reportsAwaiting }: { companyId: string; active: 'roadmap' | 'tasks' | 'reports' | 'learning'; awaiting?: number; reportsAwaiting?: number }) {
+/** Coach › one company in Monitoring & Progress: roadmap, tasks, reports, learning and project evaluations side by side (Coach spec §3.4). */
+export function MonitoringTabs({ companyId, active, awaiting, reportsAwaiting }: { companyId: string; active: 'roadmap' | 'tasks' | 'reports' | 'learning' | 'evaluations'; awaiting?: number; reportsAwaiting?: number }) {
   const tabs = [
     { key: 'roadmap', label: 'نقشه‌ی راه', href: coachMonitoringHref(companyId) },
     { key: 'tasks', label: 'وظایف', href: coachTasksHref(companyId) },
     { key: 'reports', label: 'گزارش‌ها', href: coachReportsHref(companyId) },
     { key: 'learning', label: 'آموزش', href: coachLearningHref(companyId) },
+    { key: 'evaluations', label: 'ارزیابی پروژه', href: coachEvaluationsHref(companyId) },
   ] as const;
   return (
     <nav aria-label="بخش‌های پایش شرکت" className="flex gap-1 overflow-x-auto border-b border-border">
