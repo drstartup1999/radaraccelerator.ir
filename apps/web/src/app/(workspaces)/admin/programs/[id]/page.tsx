@@ -1,6 +1,6 @@
 import { PROGRAM_STAFF_LABELS, PROGRAM_STAFF_ROLES, PROGRAM_STEP_LABELS, PUBLIC_PROGRAM_STATUSES, type AdminProgramDetail, type ProgramStep } from '@radar/contracts';
 import { Alert, Avatar, buttonVariants, Card, cn } from '@radar/ui';
-import { CalendarDays, CalendarRange, Check, ChevronLeft, CircleAlert, ClipboardCheck, ExternalLink, Settings2, Users, Wallet } from 'lucide-react';
+import { CalendarDays, CalendarRange, Check, ChevronLeft, CircleAlert, ClipboardCheck, ExternalLink, MapPinned, Settings2, Users, Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -10,7 +10,7 @@ import { StatusPanel } from '@/components/admin/programs/status-panel';
 import { BackLink } from '@/components/admin/users/bits';
 import { requireModule } from '@/components/workspace/workspace-route';
 import { formatNumber, toPersianDigits } from '@/lib/format';
-import { getAdminProgram, getProgramApplicants } from '@/lib/server-api';
+import { getAdminProgram, getProgramApplicants, getProgramRoadmap } from '@/lib/server-api';
 import { applicantsHref } from '@/components/admin/admission/bits';
 
 export const metadata: Metadata = { title: 'برنامه' };
@@ -36,6 +36,7 @@ export default async function AdminProgramPage({ params, searchParams }: { param
   const p = await getAdminProgram(id);
   if (!p) notFound();
   const applicants = p.status === 'draft' ? null : await getProgramApplicants(id, { filter: 'action' }).catch(() => null);
+  const roadmap = await getProgramRoadmap(id).catch(() => null);
   const canManage = me.adminPermissions.includes('programs.manage');
   const editable = canManage && p.status !== 'archived';
   const isPublic = PUBLIC_PROGRAM_STATUSES.includes(p.status);
@@ -162,6 +163,19 @@ export default async function AdminProgramPage({ params, searchParams }: { param
               </dl>
               <Link href={applicantsHref(p.id)} className={cn(buttonVariants({ variant: applicants.counts.action ? 'primary' : 'secondary' }), 'mt-4 w-full')}>
                 دیدن متقاضیان <ChevronLeft className="size-4" aria-hidden />
+              </Link>
+            </Card>
+          ) : null}
+          {roadmap ? (
+            <Card className="p-5 md:p-6">
+              <h2 className="flex items-center gap-2 text-lg font-semibold"><MapPinned className="size-5 text-muted" aria-hidden /> نقشه‌ی راه برنامه</h2>
+              <p className="mt-2 text-sm leading-7 text-muted">
+                {roadmap.phases.length
+                  ? `${toPersianDigits(String(roadmap.phases.length))} فاز، ${toPersianDigits(String(roadmap.phases.reduce((s, x) => s + x.milestones.length, 0)))} نقطه‌ی عطف.${roadmap.companyRoadmaps ? ` ${toPersianDigits(String(roadmap.companyRoadmaps))} شرکت نقشه‌ی راه خودشان را دارند.` : ''}`
+                  : 'هنوز تعریف نشده است؛ هر شرکت پذیرفته‌شده نسخه‌ای از آن را می‌گیرد.'}
+              </p>
+              <Link href={`${PROGRAMS_BASE}/${p.id}/roadmap`} className={cn(buttonVariants({ variant: editable && !roadmap.phases.length ? 'primary' : 'secondary' }), 'mt-4 w-full')}>
+                {editable ? (roadmap.phases.length ? 'ویرایش نقشه‌ی راه' : 'تعریف نقشه‌ی راه') : 'دیدن نقشه‌ی راه'} <ChevronLeft className="size-4" aria-hidden />
               </Link>
             </Card>
           ) : null}

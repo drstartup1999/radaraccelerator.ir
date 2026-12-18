@@ -1365,6 +1365,73 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
     expect(JSON.stringify(page)).not.toMatch(/score|outcome|conditional|بازار هدف هنوز/);
   });
 
+  describe('roadmaps (P-42)', () => {
+    const phases = [
+      { title: 'شناخت بازار هدف', description: 'تحلیل بازار و رقبا.', objectives: ['بازار هدف اول انتخاب شود', 'قیمت‌گذاری صادراتی تعیین شود'], deliverables: ['گزارش تحلیل بازار'], milestones: [{ title: 'ارائه‌ی گزارش بازار', dueOn: '2020-01-10' }], startsOn: '', endsOn: '' },
+      { title: 'آماده‌سازی ورود', objectives: ['نماینده‌ی محلی پیدا شود'], milestones: [{ title: 'قرارداد نماینده', dueOn: null }] },
+    ];
+
+    it('the admin defines the template; an accepted company gets its own copy that coaches adjust with history', async () => {
+      const admin = await signIn('09000000021');
+      const coach = await signIn('09000000011');
+      const t = (await http().get(`/admin/programs/${OPEN_PROGRAM}/roadmap`).set('Cookie', admin).expect(200)).body;
+      expect(t).toMatchObject({ editable: true });
+      await http().put(`/admin/programs/${OPEN_PROGRAM}/roadmap`).set('Cookie', coach).send({ phases, version: t.version }).expect(403);
+      const saved = (await http().put(`/admin/programs/${OPEN_PROGRAM}/roadmap`).set('Cookie', admin).send({ phases, version: t.version }).expect(200)).body;
+      expect(saved.phases).toHaveLength(2);
+      expect(saved.phases[1]).toMatchObject({ description: '', deliverables: [], startsOn: null });
+      await http().put(`/admin/programs/${OPEN_PROGRAM}/roadmap`).set('Cookie', admin).send({ phases, version: t.version }).expect(409);
+
+      // An applicant sees only the general path.
+      const applicant = await appliedCompany();
+      const preview = (await http().get('/workspace/company/program').set('Cookie', applicant.cookie).expect(200)).body;
+      expect(preview).toMatchObject({ state: 'preview', roadmap: null, preview: { phases: [{ title: 'شناخت بازار هدف' }, { title: 'آماده‌سازی ورود' }] } });
+      expect(JSON.stringify(preview)).not.toMatch(/ارائه‌ی گزارش بازار/);
+      const applicantId = (await http().get('/workspace/company/dashboard').set('Cookie', applicant.cookie).expect(200)).body.company.id;
+      await http().get(`/coach/monitoring/${applicantId}`).set('Cookie', coach).expect(404);
+
+      // Accept a company.
+      const { cookie, applicationId } = await atCouncil();
+      await councilEvaluate(await signIn('09000000014'), applicationId, { ccteam: 5, ccproduct: 5, ccmarket: 4, ccfit: 4 }, 'تیم و محصول آماده‌ی ورود به بازار است.');
+      await councilEvaluate(await signIn('09000000015'), applicationId, { ccteam: 4, ccproduct: 5, ccmarket: 4, ccfit: 5 }, 'هر دو آماده‌اند.');
+      await http().post(`/admin/programs/${OPEN_PROGRAM}/applicants/${applicationId}/announce`).set('Cookie', admin).send({ message: 'با سپاس از شرکت شما؛ نتیجه‌ی پذیرش [آزمایشی] اعلام می‌شود.' }).expect(200);
+      const companyId = (await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body.company.id;
+
+      const mine = (await http().get('/workspace/company/program').set('Cookie', cookie).expect(200)).body;
+      expect(mine).toMatchObject({ state: 'active', roadmap: { progress: { objectives: { done: 0, total: 3 }, milestones: { done: 0, total: 2, overdue: 1 } } } });
+      expect(mine.roadmap.phases.map((p: { state: string }) => p.state)).toEqual(['current', 'upcoming']);
+
+      const list = (await http().get('/coach/monitoring').set('Cookie', coach).expect(200)).body;
+      expect(list.rows.find((r: { companyId: string }) => r.companyId === companyId)).toMatchObject({ currentPhase: 'شناخت بازار هدف' });
+      let v = (await http().get(`/coach/monitoring/${companyId}`).set('Cookie', coach).expect(200)).body;
+      expect(v).toMatchObject({ editable: true, templatePhases: 2 });
+      expect(v.changes[0].summary).toMatch(/از الگوی برنامه/);
+      const edit = (version: string, change: object) => http().post(`/coach/monitoring/${companyId}/roadmap`).set('Cookie', coach).send({ version, change });
+      const m = v.roadmap.phases[0].milestones[0];
+      // Moving a deadline needs a reason.
+      const noReason = (await edit(v.roadmap.updatedAt, { op: 'milestone.update', milestoneId: m.id, title: m.title, dueOn: '2027-06-01' }).expect(400)).body;
+      expect(noReason.fields.reason).toBeTruthy();
+      v = (await edit(v.roadmap.updatedAt, { op: 'milestone.update', milestoneId: m.id, title: m.title, dueOn: '2027-06-01', reason: 'داده‌های گمرک دیر رسید.' }).expect(200)).body;
+      const stale = v.roadmap.updatedAt;
+      v = (await edit(v.roadmap.updatedAt, { op: 'objective.add', phaseId: v.roadmap.phases[0].id, title: 'دو مشتری بالقوه شناسایی شوند', outcome: 'فهرست تماس' }).expect(200)).body;
+      await edit(stale, { op: 'phase.current', phaseId: v.roadmap.phases[1].id }).expect(409);
+      v = (await edit(v.roadmap.updatedAt, { op: 'objective.achieved', objectiveId: v.roadmap.phases[0].objectives[0].id, achieved: true }).expect(200)).body;
+      await edit(v.roadmap.updatedAt, { op: 'objective.remove', objectiveId: v.roadmap.phases[0].objectives[1].id, reason: '' }).expect(400);
+      v = (await edit(v.roadmap.updatedAt, { op: 'phase.current', phaseId: v.roadmap.phases[1].id }).expect(200)).body;
+      expect(v.roadmap.phases.map((p: { state: string }) => p.state)).toEqual(['done', 'current']);
+      expect(v.roadmap.progress).toMatchObject({ objectives: { done: 1, total: 4 }, milestones: { overdue: 0 } });
+      expect(v.changes.map((c: { summary: string }) => c.summary).slice(0, 4)).toEqual(['فاز فعلی «آماده‌سازی ورود» شد', 'هدف «بازار هدف اول انتخاب شود» محقق شد', 'هدف «دو مشتری بالقوه شناسایی شوند» به فاز «شناخت بازار هدف» اضافه شد', 'مهلت «ارائه‌ی گزارش بازار» تغییر کرد']);
+      expect(v.changes[3]).toMatchObject({ reason: 'داده‌های گمرک دیر رسید.', by: { fullName: expect.any(String) } });
+
+      // The company sees the result, never the history or reasons.
+      const after = (await http().get('/workspace/company/program').set('Cookie', cookie).expect(200)).body;
+      expect(after.roadmap.phases[1].state).toBe('current');
+      expect(JSON.stringify(after)).not.toMatch(/گمرک/);
+      // A coach of another program, or a company, cannot edit.
+      await http().post(`/coach/monitoring/${companyId}/roadmap`).set('Cookie', cookie).send({ version: v.roadmap.updatedAt, change: { op: 'phase.current', phaseId: v.roadmap.phases[0].id } }).expect(403);
+    });
+  });
+
   describe('admission decisions (P-41)', () => {
     const base = `/admin/programs/${OPEN_PROGRAM}/applicants`;
     const msg = 'با سپاس از شرکت شما؛ نتیجه‌ی پذیرش [آزمایشی] اعلام می‌شود.';

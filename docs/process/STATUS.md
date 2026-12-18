@@ -6,12 +6,20 @@
 
 | مورد | مقدار |
 | --- | --- |
-| فاز | ۵ — پذیرش |
-| نقطه‌ی بازبینی فعلی | ۵.۵ — تصمیم و اعلام نتیجه‌ی پذیرش و پذیرش مشروط؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/5.5-admission-decision` |
-| نقطه‌ی قبلی | ۵.۴ ادغام شد ([PR #22](https://github.com/drstartup1999/radaraccelerator.ir/pull/22)) |
-| نقطه‌ی بعدی | ۶.۱ — نقشه‌ی راه، وظایف و گزارش‌های شرکت‌کننده (فاز ۶) |
+| فاز | ۶ — شتاب‌دهی |
+| نقطه‌ی بازبینی فعلی | ۶.۱الف — نقشه‌ی راه برنامه و هر شرکت؛ با اجازه‌ی hamed بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `checkpoint/6.1-roadmap-tasks` |
+| نقطه‌ی قبلی | ۵.۵ ادغام شد ([PR #23](https://github.com/drstartup1999/radaraccelerator.ir/pull/23)) |
+| نقطه‌ی بعدی | ۶.۱ب — وظایف و گزارش‌ها |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۶.۱الف ساخته شد
+
+- قراردادها: `roadmap.ts` (الگو: `programRoadmapSchema`، `ProgramRoadmapView`، `RoadmapPreview`؛ نقشه‌ی راه شرکت: `CompanyRoadmapView`، فاز/هدف/نقطه‌ی عطف، `roadmapProgress`؛ ویرایش کوچ: `roadmapEditSchema` با عملیات `phase.*`، `objective.*`، `milestone.*`، `start`؛ `StaffRoadmapView`، `MonitoringPage`، `CompanyProgramView`). `CompanyDashboard.roadmap`.
+- داده (`acceleration.prisma`): `program_phases`، `company_roadmaps` (یکی برای هر Enrollment)، `roadmap_phases`، `roadmap_objectives`، `roadmap_milestones` (حذف نرم) و `roadmap_changes`. Migration `20261218190000_roadmaps`.
+- API: ماژول `AccelerationModule` با `RoadmapService` (سرویس عمومی: الگو، ساخت نسخه‌ی شرکت از الگو، ویرایش با کنترل نسخه و سابقه) و `GET/PUT /admin/programs/:id/roadmap`. در companies: `CompanyRoadmapsService` و `GET /coach/monitoring`، `GET /coach/monitoring/:companyId`، `POST /coach/monitoring/:companyId/roadmap`، `GET /workspace/company/program`.
+- وب: `/admin/programs/<id>/roadmap` (ویرایشگر الگو) و کارت آن در صفحه‌ی برنامه؛ `/coach/monitoring` و `/coach/monitoring/<companyId>` (نقشه‌ی راه، ویرایش با پنجره‌ها، سابقه) و دکمه‌ی «نقشه‌ی راه» در پرونده‌ی شرکت؛ `/workspace/program` (نقشه‌ی راه شرکت، پیش‌نمایش برای سطح ۱ و ۲، فقط‌خواندنی برای فارغ‌التحصیل) و کارت نقشه‌ی راه در داشبورد شرکت‌کننده.
+- تست: ۱۲۲ تست API (یک سناریوی P-42)، سناریوهای `roadmap` (۳ سناریو + تصویرها)، ۲۸ اسکرین‌شات در `docs/reviews/6.1/`. کمک‌های مشترک e2e پذیرش در `apps/web/e2e/admission-helpers.ts`. پاک کردن داده‌ی محلی: `company_roadmaps` بدون شرکت را هم پاک کنید.
 
 ## آن‌چه در ۵.۵ ساخته شد
 
@@ -202,8 +210,8 @@
 
 ## قدم بعدی دقیقاً چیست
 
-1. PR ۵.۵ را بعد از CI سبز ادغام کن و تصاویر را در چت بفرست. فاز ۵ با آن تمام است.
-2. ۶.۱ را روی شاخه‌ی `checkpoint/6.1-roadmap-tasks` بساز: نقشه‌ی راه برنامه (فازها)، وظایف و گزارش‌دهی شرکت‌کننده و تعریف و بررسی آن‌ها توسط کوچ. مشخصات: `docs/specs/02-company-workspace.md` (وظایف و گزارش‌دهی) و `docs/specs/03-coach-workspace.md`. پیش از ساخت مشخصات را کامل بخوان و هرچه تعریف‌نشده است در چت بپرس.
+1. PR ۶.۱الف را بعد از CI سبز ادغام کن و تصاویر را در چت بفرست.
+2. ۶.۱ب را روی شاخه‌ی `checkpoint/6.1b-tasks-reports` بساز: وظایف (عنوان، توضیح، تحویلی، مهلت، اولویت، پیوست، برای شرکت یا یکی از اعضا؛ تفکیک وظیفه‌ی از پیش تعریف‌شده‌ی برنامه و وظیفه‌ی کوچ) و گزارش‌های دوره‌ای؛ ارسال شرکت با فایل، سابقه‌ی ارسال، بازخورد و درخواست اصلاح کوچ، تکمیل. در `/workspace/tasks` سطح ۲ فقط درخواست‌های پذیرش و شرط‌ها را می‌بیند (جدا از وظایف شتاب‌دهی)، سطح ۳ همه، فارغ‌التحصیل فقط‌خواندنی. مشخصات: Company §13.4 و Coach §3.4 ج–د.
 3. اگر hamed پروژه‌ی گردو را ساخت: طبق `docs/deployment/gerdoo.md` محیط Staging را راه بینداز و لینک بده.
 4. اگر لوگوی SVG رسید، فایل‌ها با بخش فایل‌ها بارگذاری و در «هویت بصری» نشان داده می‌شوند.
 

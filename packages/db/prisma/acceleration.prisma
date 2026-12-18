@@ -1,0 +1,110 @@
+// Module: acceleration — program roadmap templates and each participant company's own roadmap (6.1, P-42).
+
+/// One phase of a program's roadmap template (Admin spec §4.3 D). Copied into each company's roadmap on acceptance.
+model ProgramPhase {
+  id           String    @id @default(uuid()) @db.Uuid
+  programId    String    @db.Uuid
+  position     Int
+  title        String
+  description  String    @default("")
+  /// string[]: what the phase must achieve.
+  objectives   Json      @default("[]")
+  /// string[]: expected activities and deliverables.
+  deliverables Json      @default("[]")
+  /// { title: string, dueOn: string | null }[]
+  milestones   Json      @default("[]")
+  startsOn     DateTime? @db.Date
+  endsOn       DateTime? @db.Date
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([programId, position])
+  @@map("program_phases")
+}
+
+/// A participant company's roadmap in one program (one per enrollment). Coaches adjust it; every change is kept.
+model CompanyRoadmap {
+  id             String          @id @default(uuid()) @db.Uuid
+  enrollmentId   String          @unique @db.Uuid
+  companyId      String          @db.Uuid
+  programId      String          @db.Uuid
+  currentPhaseId String?         @db.Uuid
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  phases         RoadmapPhase[]
+  changes        RoadmapChange[]
+
+  @@index([programId])
+  @@index([companyId])
+  @@map("company_roadmaps")
+}
+
+model RoadmapPhase {
+  id            String             @id @default(uuid()) @db.Uuid
+  roadmapId     String             @db.Uuid
+  sourcePhaseId String?            @db.Uuid
+  position      Int
+  title         String
+  description   String             @default("")
+  deliverables  Json               @default("[]")
+  startsOn      DateTime?          @db.Date
+  endsOn        DateTime?          @db.Date
+  deletedAt     DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  roadmap       CompanyRoadmap     @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  objectives    RoadmapObjective[]
+  milestones    RoadmapMilestone[]
+
+  @@index([roadmapId, position])
+  @@map("roadmap_phases")
+}
+
+model RoadmapObjective {
+  id         String       @id @default(uuid()) @db.Uuid
+  phaseId    String       @db.Uuid
+  position   Int
+  title      String
+  outcome    String       @default("")
+  achievedAt DateTime?
+  deletedAt  DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  phase      RoadmapPhase @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+
+  @@index([phaseId, position])
+  @@map("roadmap_objectives")
+}
+
+model RoadmapMilestone {
+  id         String       @id @default(uuid()) @db.Uuid
+  phaseId    String       @db.Uuid
+  position   Int
+  title      String
+  dueOn      DateTime?    @db.Date
+  achievedAt DateTime?
+  deletedAt  DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  phase      RoadmapPhase @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+
+  @@index([phaseId, position])
+  @@map("roadmap_milestones")
+}
+
+/// History of roadmap changes (Coach spec §3.4 B): who, when, what and why.
+model RoadmapChange {
+  id        String         @id @default(uuid()) @db.Uuid
+  roadmapId String         @db.Uuid
+  actorId   String?        @db.Uuid
+  kind      String
+  summary   String
+  reason    String?
+  before    Json?
+  after     Json?
+  at        DateTime       @default(now())
+  roadmap   CompanyRoadmap @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+
+  @@index([roadmapId, at])
+  @@map("roadmap_changes")
+}

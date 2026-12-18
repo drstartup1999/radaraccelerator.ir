@@ -1,3 +1,4 @@
+import { RoadmapService } from '../acceleration/roadmap.service.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   DECISION_REASON_LABELS,
@@ -50,6 +51,7 @@ export class CompanyWorkspaceService {
     private readonly audit: AuditService,
     private readonly evaluations: EvaluationsService,
     private readonly decisions: DecisionsService,
+    private readonly roadmaps: RoadmapService,
   ) {}
 
   /** The user's active membership, or 403. */
@@ -252,6 +254,7 @@ export class CompanyWorkspaceService {
     const coachIds = row?.coaches.map((c) => c.coachUserId) ?? [];
     const coaches = [...(await this.users.basics(coachIds)).values()].filter((c) => c.active).map((c) => ({ id: c.id, fullName: c.fullName }));
 
+    const roadmapView = enrollment && position === 'participant' ? await this.roadmaps.ensure({ enrollmentId: enrollment.enrollmentId, companyId: m.companyId, programId: enrollment.programId, programTitle: enrollment.programTitle }, true) : null;
     const profileDone = completion.percent === 100;
     const steps: CompanyDashboard['steps'] = [];
     if (position === 'registered') {
@@ -295,6 +298,7 @@ export class CompanyWorkspaceService {
         stages.map((k, i) => ({ kind: k, label: ADMISSION_STAGE_LABELS[k].label, state: position === 'participant' || position === 'graduated' ? ('done' as const) : i === 0 ? ('current' as const) : ('upcoming' as const) })),
       openRequests,
       decision,
+      roadmap: roadmapView ? { currentPhase: roadmapView.phases.find((x) => x.state === 'current')?.title ?? null, phases: roadmapView.phases.length, progress: roadmapView.progress } : null,
       coaches,
       openPrograms: open.filter((p) => p.applicationOpen).map((p) => ({ id: p.id, title: p.title, slug: p.path, applyUntil: p.applyUntil })),
       history,
