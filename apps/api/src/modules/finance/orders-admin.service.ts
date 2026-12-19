@@ -14,6 +14,7 @@ import {
   type RefundStatus,
 } from '@radar/contracts';
 import type { Prisma } from '@radar/db';
+import { DomainEvents } from '../../core/events.js';
 import { PrismaService } from '../../core/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { CompaniesService } from '../companies/companies.service.js';
@@ -43,6 +44,7 @@ export class OrdersAdminService {
     private readonly orders: OrdersService,
     private readonly companies: CompaniesService,
     private readonly users: UserDirectoryService,
+    private readonly events: DomainEvents,
   ) {}
 
   private search(q: string): Prisma.OrderWhereInput | undefined {
@@ -188,6 +190,7 @@ export class OrdersAdminService {
       ip: actor.ip,
       data: { number: orderNumber(o.seq), refund: refundNumber(refund.seq), paymentId: p.id, amount: num(amount), duplicate: p.duplicate, status, accessRevoked: revoked, reason: input.reason },
     });
+    if (r.status === 'succeeded') await this.events.publish({ type: 'refund.succeeded', actorId: actor.id, audience: { companyIds: [o.companyId] }, ref: { kind: 'order', id: o.id, companyId: o.companyId }, subject: orderNumber(o.seq) });
     if (r.status === 'failed') throw new BadRequestException({ message: `درگاه استرداد را انجام نداد: ${r.message ?? 'دلیل اعلام نشد.'}` });
     return this.detail(o.id, canRefund);
   }

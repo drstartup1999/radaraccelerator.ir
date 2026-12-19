@@ -65,7 +65,7 @@ export function FileChip({ f, href, onRemove }: { f: FileMeta; href: string | nu
 }
 
 /** Files picked for a task or a submission: upload one by one, remove before sending. */
-export function AttachmentPicker({ id, files, setFiles, uploadUrl, fileHref, label = 'پیوست‌ها' }: { id: string; files: FileMeta[]; setFiles: (f: FileMeta[]) => void; uploadUrl: string; fileHref: (id: string) => string | null; label?: string }) {
+export function AttachmentPicker({ id, files, setFiles, uploadUrl, fileHref, label = 'پیوست‌ها', max = TASK_MAX_FILES }: { id: string; files: FileMeta[]; setFiles: (f: FileMeta[]) => void; uploadUrl: string; fileHref: (id: string) => string | null; label?: string; max?: number }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -73,7 +73,7 @@ export function AttachmentPicker({ id, files, setFiles, uploadUrl, fileHref, lab
     if (!list?.length) return;
     setError(null);
     let current = files;
-    for (const file of Array.from(list).slice(0, TASK_MAX_FILES - files.length)) {
+    for (const file of Array.from(list).slice(0, max - files.length)) {
       if (file.size > COMPANY_DOC_MAX_MB * 1024 * 1024) {
         setError(`حجم «${file.name}» بیشتر از ${n(COMPANY_DOC_MAX_MB)} مگابایت است.`);
         continue;
@@ -93,10 +93,10 @@ export function AttachmentPicker({ id, files, setFiles, uploadUrl, fileHref, lab
   }
   return (
     <div>
-      <div className="text-sm font-medium text-text-strong">{label} <span className="font-normal text-muted">(اختیاری، تا {n(TASK_MAX_FILES)} فایل · PDF، تصویر، Word، Excel، PowerPoint · هر فایل تا {n(COMPANY_DOC_MAX_MB)} مگابایت)</span></div>
+      <div className="text-sm font-medium text-text-strong">{label} <span className="font-normal text-muted">(اختیاری، تا {n(max)} فایل · PDF، تصویر، Word، Excel، PowerPoint · هر فایل تا {n(COMPANY_DOC_MAX_MB)} مگابایت)</span></div>
       {error ? <Alert tone="danger" title="بارگذاری نشد" className="mt-2">{error}</Alert> : null}
       {files.length ? <ul className="mt-2 space-y-1.5">{files.map((f) => <FileChip key={f.id} f={f} href={fileHref(f.id)} onRemove={() => setFiles(files.filter((x) => x.id !== f.id))} />)}</ul> : null}
-      {files.length < TASK_MAX_FILES ? (
+      {files.length < max ? (
         <>
           <input ref={input} type="file" multiple className="sr-only" id={id} onChange={(e) => upload(e.target.files)} accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx" />
           <Button variant="secondary" size="sm" className="mt-2" onClick={() => input.current?.click()} loading={busy}>

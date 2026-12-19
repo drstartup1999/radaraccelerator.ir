@@ -11,12 +11,14 @@ import { ApplicationsService } from './applications.service.js';
 import { CouncilService } from './council.service.js';
 import { DecisionsService } from './decisions.service.js';
 import { EvaluationsService } from './evaluations.service.js';
+import { AdmissionReportSource } from './report-source.js';
+import { CompaniesModule } from '../companies/companies.service.js';
 
 /** Admission: stage configuration (3.4), applications (4.2), staff evaluations and follow-up requests (5.2), council evaluations and result (5.4), decisions and their announcement (5.5). */
 @Module({
-  imports: [AccessModule, ProgramsModule, FormsModule, FilesModule, IdentityModule],
+  imports: [AccessModule, ProgramsModule, FormsModule, FilesModule, IdentityModule, CompaniesModule],
   controllers: [AdmissionAdminController],
-  providers: [AdmissionAdminService, AdmissionService, ApplicationsService, EvaluationsService, CouncilService, DecisionsService],
+  providers: [AdmissionAdminService, AdmissionService, ApplicationsService, EvaluationsService, CouncilService, DecisionsService, AdmissionReportSource],
   exports: [AdmissionService, ApplicationsService, EvaluationsService, CouncilService, DecisionsService],
 })
 export class AdmissionModule {}

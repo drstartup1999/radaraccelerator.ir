@@ -1,0 +1,123 @@
+// Module: support — the one central ticket core (Global Support & Ticketing spec; Admin §9.1; 7.2a, P-60).
+// Tickets belong to a company (every member sees them); support staff work them from the Admin workspace.
+// Messages and history rows are only ever added, never edited or deleted.
+
+/// A ticket category. Built-in ones carry a key; admins add, rename or retire categories (7.2b), never delete them.
+model TicketCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String?  @unique
+  name        String
+  description String   @default("")
+  active      Boolean  @default(true)
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("ticket_categories")
+}
+
+/// One support case, numbered TK-000123.
+model SupportTicket {
+  id               String    @id @default(uuid()) @db.Uuid
+  seq              Int       @unique @default(autoincrement())
+  /// Which workspace opened it (company today; coach/mentor can be enabled later without another table).
+  source           String    @default("company")
+  companyId        String    @db.Uuid
+  createdById      String    @db.Uuid
+  categoryId       String    @db.Uuid
+  subject          String
+  /// normal | important | urgent
+  priority         String    @default("normal")
+  /// 0 normal, 1 important, 2 urgent (sorting by priority).
+  priorityRank     Int       @default(0)
+  /// open | in_progress | waiting_user | answered | closed
+  status           String    @default("open")
+  /// The support agent responsible (dedicated support); null = general queue.
+  assigneeId       String?   @db.Uuid
+  /// The last public word came from the customer (support owes an answer).
+  lastFromCustomer Boolean   @default(true)
+  lastActivityAt   DateTime  @default(now())
+  /// Filed while support was not working (working hours, 7.2b); it waits for the next support period.
+  outsideHours     Boolean   @default(false)
+  /// The agent who sent the first public answer (performance report).
+  firstResponderId String?   @db.Uuid
+  firstResponseAt  DateTime?
+  resolvedAt       DateTime?
+  closedById       String?   @db.Uuid
+  rating           Int?
+  ratingComment    String?
+  ratedAt          DateTime?
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  messages TicketMessage[]
+  events   TicketEvent[]
+
+  @@index([companyId, lastActivityAt])
+  @@index([status, lastActivityAt])
+  @@index([assigneeId])
+  @@map("support_tickets")
+}
+
+model TicketMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  ticketId  String   @db.Uuid
+  authorId  String   @db.Uuid
+  fromStaff Boolean
+  /// Internal note: support staff only, never shown to the company.
+  internal  Boolean  @default(false)
+  body      String
+  /// Stored files (owner = the ticket's company, purpose = ticket), linked to this message.
+  fileIds   String[] @db.Uuid
+  createdAt DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, createdAt])
+  @@map("ticket_messages")
+}
+
+/// History of the ticket's handling: status, priority, category and assignment changes, closing, reopening, rating.
+model TicketEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  ticketId  String   @db.Uuid
+  actorId   String?  @db.Uuid
+  kind      String
+  fromValue String?
+  toValue   String?
+  createdAt DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, createdAt])
+  @@map("ticket_events")
+}
+
+/// A predefined answer (spec §4 "predefined response templates"), inserted into a reply and edited before sending (7.2b, P-61).
+model TicketCannedResponse {
+  id          String   @id @default(uuid()) @db.Uuid
+  title       String
+  body        String
+  /// Suggested first for tickets of this category; null = every ticket.
+  categoryId  String?  @db.Uuid
+  active      Boolean  @default(true)
+  updatedById String   @db.Uuid
+  version     Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("ticket_canned_responses")
+}
+
+/// Support working hours (spec §7): one row, versioned; tickets are always accepted (7.2b, P-61).
+model SupportSettings {
+  id          String   @id @default("default")
+  /// { days: { sat: { open, from, to }, … }, holidays: [{ date, label }], notice }
+  hours       Json
+  version     Int      @default(1)
+  updatedById String   @db.Uuid
+  updatedAt   DateTime @updatedAt
+
+  @@map("support_settings")
+}

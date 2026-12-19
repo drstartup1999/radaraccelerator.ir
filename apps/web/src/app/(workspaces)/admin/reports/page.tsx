@@ -4,18 +4,19 @@ import { ChevronLeft, ClipboardList, DatabaseBackup, FileBarChart, History, Sett
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { TEMPLATES_BASE } from '@/components/admin/templates/bits';
+import { ACTIVITY, BACKUP, BUILDER, DATA, SYSTEM } from '@/components/system/paths';
 import { requireModule } from '@/components/workspace/workspace-route';
 
 export const metadata: Metadata = { title: 'گزارش‌ها و مدیریت سیستم' };
 
 /** Admin spec §10, in its order. Only what is built links somewhere; the rest says when it comes. */
 const SECTIONS: { title: string; description: string; icon: LucideIcon; href?: string; needs: AdminPermission[]; at?: string }[] = [
-  { title: 'گزارش‌ها و تحلیل', description: 'گزارش برنامه‌ها، شرکت‌ها، پذیرش و مالی با فیلتر و خروجی.', icon: FileBarChart, needs: ['reports.view'], at: '۷.۳' },
-  { title: 'تاریخچه‌ی فعالیت', description: 'چه کسی، چه زمانی، چه چیزی را تغییر داده است.', icon: History, needs: ['reports.view', 'system.manage'], at: '۷.۳' },
-  { title: 'ورود و خروج داده', description: 'ورود گروهی کاربران و شرکت‌ها و خروجی گرفتن از داده‌ها.', icon: ArrowDownUp, needs: ['reports.export', 'system.manage'], at: '۷.۳' },
-  { title: 'پشتیبان‌گیری و بازیابی', description: 'نسخه‌ی پشتیبان و بازیابی کنترل‌شده.', icon: DatabaseBackup, needs: ['backup.manage'], at: '۷.۳' },
+  { title: 'گزارش‌ساز', description: 'از داده‌های شرکت‌ها، پذیرش، وظایف، آموزش، جلسه‌ها، مالی و پشتیبانی گزارش بسازید، ذخیره کنید و خروجی بگیرید.', icon: FileBarChart, href: BUILDER, needs: ['reports.view'] },
+  { title: 'تاریخچه‌ی فعالیت', description: 'چه کسی، چه زمانی، چه چیزی را تغییر داده است؛ با مقدار قبلی و تازه.', icon: History, href: ACTIVITY, needs: ['system.manage'] },
+  { title: 'ورود و خروج داده', description: 'ورود گروهی کاربران کارشناس و شرکا از CSV یا اکسل با پیش‌نمایش، و خروجی اکسل و CSV.', icon: ArrowDownUp, href: DATA, needs: ['reports.export', 'system.manage'] },
+  { title: 'پشتیبان‌گیری و بازیابی', description: 'نسخه‌ی پشتیبان روزانه و دستی از داده‌ها و فایل‌ها، و بازیابی کنترل‌شده با نسخه‌ی ایمنی.', icon: DatabaseBackup, href: BACKUP, needs: ['backup.manage'] },
   { title: 'قالب‌های فرم و ارزیابی', description: 'فرم درخواست، ارزیابی و گزارش را یک بار بسازید و در برنامه‌ها دوباره به کار ببرید.', icon: ClipboardList, href: TEMPLATES_BASE, needs: ['templates.view'] },
-  { title: 'تنظیمات سیستم', description: 'تنظیمات عمومی و اتصال به سرویس‌های بیرونی.', icon: Settings, needs: ['system.manage'], at: '۷.۳' },
+  { title: 'تنظیمات سیستم و اتصال‌ها', description: 'محیط اجرا، تنظیمات عمومی و وضعیت اتصال به پیامک، ایمیل، درگاه پرداخت، ذخیره‌ی فایل و پشتیبان‌گیری.', icon: Settings, href: SYSTEM, needs: ['system.manage'] },
 ];
 
 export default async function ReportsPage() {

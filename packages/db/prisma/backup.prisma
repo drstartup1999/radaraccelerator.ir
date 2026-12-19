@@ -1,0 +1,57 @@
+// Module: backup — backup and recovery records (Admin §10.4; 7.3e, P-67). These tables are left out of every
+// dump and every restore, so the history of backups and restores survives a restore.
+
+/// One backup: a database dump and a copy of the stored files in the backup folder, with checksums.
+model BackupRun {
+  id            String    @id @default(uuid()) @db.Uuid
+  /// manual | scheduled | pre_restore
+  kind          String
+  /// running | succeeded | failed | expired
+  status        String    @default("running")
+  note          String    @default("")
+  actorId       String?   @db.Uuid
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+  dbBytes       BigInt    @default(0)
+  dbSha256      String    @default("")
+  fileCount     Int       @default(0)
+  fileBytes     BigInt    @default(0)
+  /// Row count per table at backup time.
+  tableRows     Json?
+  /// Name of the newest applied database migration.
+  schemaVersion String    @default("")
+  error         String?
+  restores      RestoreRun[]
+
+  @@index([status, startedAt])
+  @@map("backup_runs")
+}
+
+/// One restore from a backup, with the safety backup taken just before it.
+model RestoreRun {
+  id             String    @id @default(uuid()) @db.Uuid
+  backupId       String    @db.Uuid
+  backup         BackupRun @relation(fields: [backupId], references: [id], onDelete: Restrict)
+  safetyBackupId String?   @db.Uuid
+  status         String    @default("running")
+  note           String
+  actorId        String    @db.Uuid
+  startedAt      DateTime  @default(now())
+  finishedAt     DateTime?
+  filesRestored  Int       @default(0)
+  error          String?
+
+  @@index([startedAt])
+  @@map("restore_runs")
+}
+
+/// Schedule and retention (a single row, id 1).
+model BackupSettings {
+  id        Int      @id @default(1)
+  enabled   Boolean  @default(true)
+  hour      Int      @default(3)
+  keep      Int      @default(14)
+  updatedAt DateTime @updatedAt
+
+  @@map("backup_settings")
+}

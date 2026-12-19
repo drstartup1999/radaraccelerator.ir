@@ -23,6 +23,7 @@ import {
 } from '@radar/contracts';
 import type { DiscountCode, Invoice, Order, PaymentTransaction, Refund } from '@radar/db';
 import { APP_CONFIG, type AppConfig } from '../../core/config.js';
+import { DomainEvents } from '../../core/events.js';
 import { PrismaService } from '../../core/prisma.service.js';
 import { AccessService } from '../access/access.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -66,6 +67,7 @@ export class OrdersService {
     private readonly learning: LearningService,
     private readonly finance: FinanceAdminService,
     private readonly test: TestGateway,
+    private readonly events: DomainEvents,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {
     this.gateways = new Map<GatewayProvider, PaymentGateway>([['test', test]]);
@@ -386,7 +388,11 @@ export class OrdersService {
     });
     const data = { number: orderNumber(tx.order.seq), paymentId: tx.id, status: v.status, referenceId: v.referenceId };
     await this.audit.record({ actorId: tx.createdById, action: v.status === 'succeeded' ? 'payment.verified' : `payment.${v.status}`, entityType: 'order', entityId: tx.orderId, ip: null, data: duplicate ? { ...data, duplicate } : data });
-    if (paidNow) await this.audit.record({ actorId: tx.createdById, action: 'order.paid', entityType: 'order', entityId: tx.orderId, ip: null, data: { number: orderNumber(tx.order.seq), total: num(tx.amountIrr), paymentId: tx.id } });
+    if (paidNow) {
+      await this.audit.record({ actorId: tx.createdById, action: 'order.paid', entityType: 'order', entityId: tx.orderId, ip: null, data: { number: orderNumber(tx.order.seq), total: num(tx.amountIrr), paymentId: tx.id } });
+      // The gateway confirmed it, so everyone in the company hears, the buyer included.
+      await this.events.publish({ type: 'order.paid', actorId: null, audience: { companyIds: [tx.order.companyId] }, ref: { kind: 'order', id: tx.orderId, companyId: tx.order.companyId }, subject: orderNumber(tx.order.seq) });
+    }
     return { orderId: tx.orderId, paymentId: tx.id };
   }
 

@@ -69,6 +69,42 @@ export class IssueService {
     return out;
   }
 
+  /**
+   * Issues across every company for the admin's read-only view (7.3d2, P-66). Free text matches the issue title;
+   * company names are matched by the caller (companies module) and passed as companyIds.
+   */
+  async search(f: { status: 'open' | 'resolved' | 'all'; severity?: IssueSeverity; kind?: IssueKind; programId?: string; overdue?: boolean; q?: string; companyIds?: string[]; skip: number; take: number }): Promise<{ rows: IssueDb[]; total: number }> {
+    const today = new Date(`${tehranYmd(new Date())}T00:00:00Z`);
+    const and: Prisma.CompanyIssueWhereInput[] = [];
+    if (f.status !== 'all') and.push({ status: f.status });
+    if (f.severity) and.push({ severity: f.severity });
+    if (f.kind) and.push({ kind: f.kind });
+    if (f.programId) and.push({ programId: f.programId });
+    if (f.overdue) and.push({ status: 'open', actions: { some: { status: 'open', dueOn: { lt: today } } } });
+    if (f.q) and.push({ OR: [{ title: { contains: f.q, mode: 'insensitive' } }, ...(f.companyIds?.length ? [{ companyId: { in: f.companyIds } }] : [])] });
+    const where: Prisma.CompanyIssueWhereInput = { AND: and };
+    const [total, rows] = await Promise.all([
+      this.prisma.client.companyIssue.count({ where }),
+      this.prisma.client.companyIssue.findMany({ where, include: { actions: true }, orderBy: [{ status: 'asc' }, { createdAt: 'desc' }], skip: f.skip, take: f.take }),
+    ]);
+    // High severity first among open issues of the page, newest first otherwise.
+    const rank = (r: IssueDb) => (r.status === 'open' ? (r.severity === 'high' ? 0 : r.severity === 'medium' ? 1 : 2) : 3);
+    rows.sort((a, b) => rank(a) - rank(b) || b.createdAt.getTime() - a.createdAt.getTime());
+    return { rows, total };
+  }
+
+  /** Totals for the admin view: open, open high-severity, overdue open actions, resolved in the last 30 days. */
+  async totals(): Promise<{ open: number; high: number; overdueActions: number; resolved30: number }> {
+    const today = new Date(`${tehranYmd(new Date())}T00:00:00Z`);
+    const [open, high, overdueActions, resolved30] = await Promise.all([
+      this.prisma.client.companyIssue.count({ where: { status: 'open' } }),
+      this.prisma.client.companyIssue.count({ where: { status: 'open', severity: 'high' } }),
+      this.prisma.client.correctiveAction.count({ where: { status: 'open', dueOn: { lt: today }, issue: { status: 'open' } } }),
+      this.prisma.client.companyIssue.count({ where: { status: 'resolved', resolvedAt: { gte: new Date(Date.now() - 30 * 86_400_000) } } }),
+    ]);
+    return { open, high, overdueActions, resolved30 };
+  }
+
   private async find(owner: IssueOwner, id: string): Promise<IssueDb> {
     const i = await this.prisma.client.companyIssue.findUnique({ where: { id }, include: { actions: true } });
     if (!i || i.enrollmentId !== owner.enrollmentId) throw new NotFoundException('این مورد پیدا نشد.');

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CalendarReportSource } from './report-source.js';
 import { AccelerationModule } from '../acceleration/acceleration.module.js';
 import { AccessModule } from '../access/access.module.js';
 import { CompaniesModule } from '../companies/companies.service.js';
@@ -12,7 +13,7 @@ import { MeetingRecordsService } from './meeting-records.service.js';
 @Module({
   imports: [AccessModule, ProgramsModule, IdentityModule, CompaniesModule, AccelerationModule],
   controllers: [AdminCalendarController, CoachCalendarController, MentorCalendarController, CouncilCalendarController, CompanyCalendarController],
-  providers: [CalendarService, CalendarScopes, MeetingRecordsService],
+  providers: [CalendarService, CalendarScopes, MeetingRecordsService, CalendarReportSource],
   exports: [CalendarService],
 })
 export class CalendarModule {}

@@ -37,6 +37,17 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Use the PostgreSQL 16 client (same as the API image and the DB service; backup tests use pg_dump / pg_restore)
+        # The runner's own client is newer (18) and its dumps set transaction_timeout, which a 16 server rejects.
+        run: |
+          mkdir -p "$RUNNER_TEMP/pg16"
+          for t in pg_dump pg_restore; do
+            printf '#!/bin/sh\nexec docker run --rm -i --network host -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -v /tmp:/tmp -v "$PWD:$PWD" -w "$PWD" postgres:16-alpine %s "$@"\n' "$t" > "$RUNNER_TEMP/pg16/$t"
+            chmod +x "$RUNNER_TEMP/pg16/$t"
+          done
+          echo "$RUNNER_TEMP/pg16" >> "$GITHUB_PATH"
+      - name: Check PostgreSQL client
+        run: pg_dump --version && pg_restore --version
       - name: Create test database
         run: PGPASSWORD=radar psql -h localhost -U radar -d radar -c 'CREATE DATABASE radar_test'
       - name: Generate & build packages

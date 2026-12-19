@@ -1,17 +1,112 @@
 # وضعیت فعلی پروژه
 
-> **هر جلسه‌ی کار (انسان یا هوش مصنوعی) از این فایل شروع می‌شود.** آخرین به‌روزرسانی: 2026-12-18 (۷.۱د)
+> **هر جلسه‌ی کار (انسان یا هوش مصنوعی) از این فایل شروع می‌شود.** آخرین به‌روزرسانی: 2026-12-19 (۷.۴ج)
 
 ## کجا هستیم
 
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۷ — ابزارها (مالی، تیکت، گزارش‌ها) |
-| نقطه‌ی بازبینی فعلی | ۷.۱د — گزارش‌های مالی و خروجی CSV (P-59)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `claude/project-thread-wz8ob1` / PR #42 |
+| نقطه‌ی بازبینی فعلی | ۷.۲الف — تیکتینگ شرکت و ادمین (P-60)؛ ساخته و آزموده شد. PR بعد از ادغام PR #42 (۷.۱د، منتظر تأیید hamed) باز می‌شود |
+| شاخه / PR | `claude/project-thread-wz8ob1` / PR #42 (۷.۱د) |
 | نقطه‌ی قبلی | ۷.۱ج ادغام شد ([PR #41](https://github.com/drstartup1999/radaraccelerator.ir/pull/41)، dfdc7b2) |
-| نقطه‌ی بعدی | ۷.۲ — تیکتینگ شرکت و ادمین (ماژول `support`)؛ مشخصات در `docs/specs/12-global-support-ticketing.md` |
+| نقطه‌ی بعدی | فاز ۷ کامل شد. بعدی فاز ۸ (آمادگی راه‌اندازی: تست بار، امنیت، دسترس‌پذیری، آزمون با کاربران واقعی). ۷.۲الف، ۷.۲ب، ۷.۳الف، ۷.۳ب، ۷.۳ج، ۷.۳د، ۷.۳د۲، ۷.۳ه، ۷.۳و، ۷.۴الف، ۷.۴ب و ۷.۴ج ساخته شده‌اند و پس از ادغام PR #42 به‌ترتیب PR می‌شوند (کار ذخیره‌نشده در شاخه؛ نسخه‌ی پشتیبان patch در `/mnt/project-files/reviews/7.2a/`) |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۷.۴ج ساخته شد
+
+- قراردادها: `announcementSchema`، `AdminAnnouncementsView`، `CompanyAnnouncementsView`؛ قالب‌های `announcement.published` و `evaluation.requested` (۱۸ رخداد).
+- داده: `announcements` و `announcement_recipients` (تغییرناپذیر با trigger). Migration `20261219460000_announcements`.
+- API: `AnnouncementsService`، `AdminAnnouncementsController` (`/admin/announcements`)، `CompanyAnnouncementsController` (`/workspace/company/announcements`)؛ `EvaluationsService.requestCurrentStage` که پس از ارسال درخواست، ثبت ارزیابی و ادامه‌ی مرحله‌ی نگه‌داشته‌شده صدا زده می‌شود.
+- وب: `components/support/announcement-pages.tsx` و `announcement-form.tsx`؛ زبانه‌ی «اطلاعیه‌ها» در پشتیبانی ادمین و در ارتباطات شرکت.
+- تست: «announcements…(P-71)» و بررسی تازه در تست ارزیابی کوچ (P-38)، `e2e/announcements.spec.ts`، تصاویر در `docs/reviews/7.4c/`. اطلاعیه‌های محلی پاک نمی‌شوند (تغییرناپذیرند).
+
+## آن‌چه در ۷.۴ب ساخته شد
+
+- قراردادها: `notificationSettingSchema`، `NotificationSettingsView`، `NotificationHistoryView`، کانال‌ها و وضعیت‌های ارسال؛ گروه `notification` در تاریخچه‌ی فعالیت.
+- داده: `notification_settings` و `notification_deliveries`. Migration `20261219440000_notification_settings`.
+- API: `NotificationsAdminService` و `NotificationsAdminController` (`/admin/notifications/settings`، `settings/:type`، `history`)؛ `NotificationsService.setting/send`؛ `email.adapter.ts` (`EmailSender`، `LogEmailSender`)؛ `SmsSender.sendText`؛ `UserDirectoryService.channels`.
+- وب: `components/support/notification-forms.tsx`، `notification-pages.tsx`، `notification-filter.tsx`؛ زبانه‌ی «اعلان‌ها» در پشتیبانی.
+- تست: «admins change wording and channels…(P-70)»، `e2e/notification-settings.spec.ts` (پایانش متن پیش‌فرض را برمی‌گرداند)، تصاویر در `docs/reviews/7.4b/`.
+
+## آن‌چه در ۷.۴الف ساخته شد
+
+- هسته: `core/events.ts` (`DomainEvents`: `publish`، `on`) در `CoreModule`.
+- قراردادها (`notifications.ts`): `NOTIFICATION_TEMPLATES` (۱۶ رخداد با متن پیش‌فرض)، `NotificationView`، `NotificationSummary`، `NotificationPage`، `notificationQuerySchema`.
+- داده: `notifications.prisma` (`notifications`). Migration `20261219420000_notifications`.
+- API: ماژول `notifications` (`NotificationsService.deliver/summary/page/markRead/markAllRead`، `NotificationsController` روی `/me/notifications`، `summary`، `read-all`، `:id/read`). ناشرها: `tasks.service` و `reports.service` (companies)، `evaluations.service` (درخواست اطلاعات)، `admission-decisions.service` (اعلام نتیجه)، `calendar.service` و `support.service` (پل از شنونده‌های قبلی)، `orders.service` و `orders-admin.service` (پرداخت و بازپرداخت).
+- وب: `components/notifications/` (`bell.tsx` در `shell.tsx`، `page.tsx`، `page-actions.tsx`، `paths.ts` با `notificationTarget`)؛ مسیر `notifications` در هر پنج فضا.
+- تست: «in-app notifications (P-69)»، `e2e/notifications.spec.ts` (پروژه‌ی `crm`)، تصاویر در `docs/reviews/7.4a/`. پاک‌سازی محلی پیش از تصاویر: `delete from notifications`.
+
+## آن‌چه در ۷.۳و ساخته شد
+
+- قراردادها (`system.ts`): `SystemStatusView`، `IntegrationView`، `SecretPresence`، برچسب‌های وضعیت و محیط.
+- API: `SystemStatusService` در ماژول reporting (از راه سرویس‌های عمومی `FinanceAdminService.gateway`، `BackupService.status` و `SmsSender.describe`)، مسیر GET `/admin/reports/system`، فقط `system.manage`.
+- وب: `components/system/system.tsx`، مسیر `/admin/reports/system`، کارت فعال در گزارش‌ها.
+- تست: «system settings and integrations (P-68)» (بررسی می‌کند مقدار کلیدها در پاسخ نباشد)، `e2e/system.spec.ts`، تصاویر در `docs/reviews/7.3f/`.
+
+## آن‌چه در ۷.۳ه ساخته شد
+
+- قراردادها (`backup.ts`): انواع و وضعیت‌ها، `backupSettingsSchema`، `backupRunSchema`، `restoreSchema` (واژه‌ی تأیید `RESTORE_CONFIRM_PHRASE`)، نماهای `BackupRunView`، `RestoreRunView`، `BackupCenterView`. گروه `backup` در تاریخچه‌ی فعالیت.
+- داده: `backup.prisma` (`backup_runs`، `restore_runs`، `backup_settings`). Migration `20261219400000_backup`.
+- API: ماژول `backup` (`BackupService` با زمان‌بند ۱۰ دقیقه‌ای، `MaintenanceMiddleware`، `BackupController`: GET `/admin/backup`، POST `runs`، PUT `settings`، POST `runs/:id/restore`). `FilesService.exportAll/importMissing` و `FileStorage.exists`. پیکربندی `BACKUP_DIR` و `BACKUP_SCHEDULER`. Dockerfile: `postgresql16-client`. CI نسخه‌ی `pg_dump` را بررسی می‌کند.
+- وب: `components/system/backup.tsx` و `backup-forms.tsx`؛ مسیر `/admin/reports/backup`؛ کارت فعال در گزارش‌ها.
+- تست: «backup and recovery (P-67)» در تست‌های API (با `BACKUP_DIR` موقت)، `e2e/backup.spec.ts` (پروژه‌ی `crm`؛ بازیابی فقط در تست API اجرا می‌شود)، تصاویر در `docs/reviews/7.3e/`. پوشه‌ی محلی پشتیبان‌ها: `apps/api/.data/backups`.
+
+## آن‌چه در ۷.۳د۲ ساخته شد
+
+- قراردادها (`issues.ts`): `adminIssueQuerySchema`، `AdminIssueRow`، `AdminIssuesView`، `ADMIN_ISSUES_PAGE_SIZE`.
+- API: `IssueService.search` و `totals` (acceleration)؛ `CompanyIssuesService.adminList` و `AdminIssuesController` (GET `/admin/issues`، قابلیت `admin.companies`).
+- وب: `components/issues/admin-issues.tsx`؛ مسیر `/admin/companies/issues`؛ زبانه‌ی «مشکلات و ریسک‌ها» در `AdminCompaniesTabs`.
+- تست: بخش مدیر در تست API «issues and corrective actions (P-55)»، `e2e/admin-issues.spec.ts` (پروژه‌ی `crm`)، تصاویر در `docs/reviews/7.3d2/`.
+
+## آن‌چه در ۷.۳د ساخته شد
+
+- قراردادها (`crm.ts`): دسته‌ها، وضعیت‌ها، نوع ثبت‌ها، `crmRecordSchema`، `crmContactSchema`، `crmEntrySchema`، `crmListQuerySchema`، نماهای `CrmListView` و `CrmRecordView`. گروه `crm` در تاریخچه‌ی فعالیت.
+- داده: `crm.prisma` (`crm_records`، `crm_contacts`، `crm_entries`). Migration `20261219380000_crm` با trigger افزودنی‌بودن `crm_entries`. صاحب فایل تازه‌ی `crm` در `FileOwner`.
+- API: ماژول `crm` (`CrmService`، `CrmModule`)؛ مسیرهای یکسان زیر `/admin/crm` (قابلیت `admin.companies`) و `/coach/crm` (قابلیت `coach.companies`): فهرست، ساخت، جزئیات، ویرایش (version)، مخاطبان، ثبت تاریخچه، سند (بارگذاری خام) و دریافت فایل.
+- وب: `components/crm/` (`paths.ts`، `pages.tsx`، `forms.tsx`)؛ مسیرهای `/admin/companies/crm`، `/new`، `/<id>` و همان‌ها زیر `/coach/companies/crm`؛ زبانه‌ی «CRM داخلی» در شرکت‌های مدیر و کوچ.
+- تست: «internal CRM (P-65)» در تست‌های API، `e2e/crm.spec.ts` (پروژه‌ی `crm`)، تصاویر در `docs/reviews/7.3d/`. داده‌ی نمونه با «[آزمایشی]» نام‌گذاری شده و چون تاریخچه حذف‌شدنی نیست، تست به‌جای پاک‌کردن، رابطه‌ی موجود را دوباره به کار می‌برد.
+
+## آن‌چه در ۷.۳ج ساخته شد
+
+- قراردادها (`data-import.ts`): `IMPORT_LIMITS`، تعریف فیلد هدف، وضعیت‌ها، `suggestMapping`، `mappingProblems`، `parseCsv`، `splitList`، `latinDigits`، نماهای `ImportJobView` و `DataCenterView`. تست `data-import.test.ts`.
+- داده: `import_jobs`. Migration `20261219360000_import_jobs`. وابستگی تازه‌ی API: `exceljs`.
+- API: `ImportTargetRegistry` (کنار `ReportSourceRegistry`)، هدف‌های `identity/import-target.ts` (کاربران) و `partners/import-target.ts` (شرکا)، `reporting/spreadsheet.ts` (خواندن CSV/xlsx، نوشتن xlsx)، `DataImportService`؛ مسیرهای `/admin/reports/data`، `imports` (POST بارگذاری خام)، `imports/template`، `imports/:id`، `:id/mapping`، `:id/commit`، `:id/cancel`، `:id/problems`؛ `builder/export?format=xlsx`.
+- وب: `components/system/data.tsx` و `import-forms.tsx`؛ مسیرهای `/admin/reports/data` و `/admin/reports/data/imports/<id>`؛ دکمه‌ی «خروجی اکسل» در گزارش‌ساز؛ کارت «ورود و خروج داده» فعال شد.
+- تست: «data import and export (P-64)» در تست‌های API، `e2e/data-import.spec.ts` (پروژه‌ی `data-import`)، تصاویر در `docs/reviews/7.3c/`. پاک‌سازی محلی پیش از تصویر: `delete from import_jobs;`.
+
+## آن‌چه در ۷.۳ب ساخته شد
+
+- قراردادها (`report-builder.ts`): نوع ستون‌ها و شرط‌ها (`REPORT_OPS_BY_TYPE`)، `reportDefinitionSchema`، `reportDefinitionProblems`، موتور خالص `applyReport` (فیلتر، جست‌وجو، مرتب‌سازی)، `reportCellText`، `reportCsvCell/Header`، `savedReportSchema`، نماهای `ReportSourceView`، `ReportResult`، `ReportBuilderHome`. تست `report-builder.test.ts`.
+- داده: `saved_reports` (`reporting.prisma`). Migration `20261219340000_saved_reports`.
+- API: `ReportSourcesModule` سراسری با `ReportSourceRegistry`؛ هر ماژول یک `report-source.ts` دارد (companies، admission، acceleration دو منبع، learning، calendar، mentorship، finance، support). سرویس عمومی تازه `CompaniesService.enrollmentRows`. `ReportBuilderService` و مسیرهای `/admin/reports/builder`، `builder/run`، `builder/export`، `saved` (POST/PUT/DELETE).
+- وب: `components/system/builder.tsx`، `builder-editor.tsx`، `builder-saved.tsx`؛ مسیر `/admin/reports/builder`؛ کارت «گزارش‌ساز» در `/admin/reports` فعال شد.
+- تست: «report builder (P-63)» در تست‌های API، `e2e/builder.spec.ts`، تصاویر در `docs/reviews/7.3b/`. گزارش‌های ذخیره‌شده‌ی «[آزمایشی]» را خود تست پاک می‌کند.
+
+## آن‌چه در ۷.۳الف ساخته شد
+
+- قراردادها (`audit.ts`): `AUDIT_GROUP_LABELS`، `auditGroupOf/Label`، `auditQuerySchema`، نماهای `AuditRow`، `AuditPage`.
+- داده: Migration `20261219320000_audit_append_only` (trigger رد UPDATE/DELETE/TRUNCATE روی `audit_logs`).
+- API: `AuditService.search` (ماژول audit مالک جدول است)؛ ماژول تازه‌ی `reporting` (`ReportingModule`، `ActivityService`، GET `/admin/reports/activity`، مجوز `system.manage`).
+- وب: `components/system/` (`paths.ts`، `activity.tsx`، `activity-filters.tsx`)؛ مسیر `/admin/reports/activity`؛ کارت «تاریخچه‌ی فعالیت» در `/admin/reports` فعال شد.
+- تست: «activity history (P-62)» در تست‌های API، `e2e/activity.spec.ts` (پروژه‌ی `activity`)، تصاویر در `docs/reviews/7.3a/`.
+
+## آن‌چه در ۷.۲ب ساخته شد
+
+- قراردادها (`support.ts`): `cannedResponseSchema`، `ticketCategorySchema`/`MoveSchema`، `SUPPORT_WEEKDAYS`، `supportHoursSchema`، `SUPPORT_HOURS_TEMPLATE` (فقط پیشنهاد فرم)، `supportAvailability` (وقت تهران، تعطیلات)، `supportReportQuerySchema`، نمای `SupportReport`، `formatDuration`؛ `CompanyTicketsView.availability`، `AdminTicketView.canned`. تست `support.test.ts`.
+- داده: `ticket_canned_responses`، `support_settings`، ستون‌های `support_tickets.outsideHours/firstResponderId`. Migration `20261219300000_support_desk`.
+- API: `SupportDeskService` و `SupportReportsService`؛ `AdminSupportDeskController` زیر `/admin/support`: GET `report`، GET/PUT `hours`، GET/POST `categories`، PUT `categories/:id`، POST `categories/:id/move`، GET/POST `responses`، PUT `responses/:id`.
+- وب: `components/support/desk-forms.tsx` و `desk-pages.tsx`؛ مسیرهای `/admin/support/report|responses|categories|hours`؛ زبانه‌های پشتیبانی (`SupportHeader`)؛ `ReportFilters` مالی عمومی شد (`selects`).
+- تست: سناریوی P-61 در تست‌های API، `e2e/support-desk.spec.ts`، تصاویر در `docs/reviews/7.2b/`. پاک‌سازی محلی را خود تست تصویر انجام می‌دهد.
+
+## آن‌چه در ۷.۲الف ساخته شد
+
+- قراردادها (`support.ts`): `SUPPORT_LIMITS`، اولویت‌ها و وضعیت‌ها (برچسب کارکنان و برچسب شرکت)، `TICKET_STAFF_STATUSES`، دسته‌های پیش‌فرض، `ticketCreateSchema`/`ticketReplySchema`/`staffReplySchema`/`ticketUpdateSchema`/`ticketClose|Reopen|RateSchema`، `ticketNumber`، نماهای `TicketRow`، `CompanyTicketView`، `AdminTicketView`، `CompanyTicketsView`، `AdminTicketsPage`، فیلترها و `adminTicketQuerySchema`.
+- داده (`support.prisma`): `ticket_categories`، `support_tickets`، `ticket_messages`، `ticket_events`. Migration `20261219280000_support_tickets`. Seed: پروفایل «کارشناس پشتیبانی» و کاربر `09000000024`. دسته‌های پیش‌فرض هنگام شروع API ساخته می‌شوند.
+- API: ماژول `support` (`SupportService`، `CompanySupportController` زیر `/workspace/company/support` با حداقل سطح «بایگانی»، `AdminSupportController` زیر `/admin/support/tickets`). سرویس عمومی تازه: `AccessService.userIdsWithPermission`. رویدادها: `ticket.created`، `ticket.replied`، `ticket.closed`.
+- وب: `components/support/` (`paths.ts`، `bits.tsx`، `company-forms.tsx`، `company-pages.tsx`، `admin-forms.tsx`، `admin-pages.tsx`)؛ مسیرهای `/workspace/support` (+ `new`، `<id>`) و `/admin/support` (+ `<id>`)؛ «راهنما و پشتیبانی» در منوی کاربر شرکت فعال شد. `AttachmentPicker` حالا `max` می‌گیرد.
+- تست: سناریوی P-60 در تست‌های API (۱۴۰/۱۴۰)، `e2e/support.spec.ts` (پروژه‌ی `support`)، تصاویر در `docs/reviews/7.2a/`. پاک‌سازی محلی پیش از تصویر (خود تست انجام می‌دهد): `delete from ticket_events; delete from ticket_messages; delete from support_tickets;`.
 
 ## آن‌چه در ۷.۱د ساخته شد
 

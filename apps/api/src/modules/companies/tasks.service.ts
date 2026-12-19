@@ -14,6 +14,7 @@ import {
 } from '@radar/contracts';
 import type { z } from 'zod';
 import type { taskCreateSchema, taskReviewSchema, taskSubmitSchema, taskUpdateSchema } from '@radar/contracts';
+import { DomainEvents } from '../../core/events.js';
 import { PrismaService } from '../../core/prisma.service.js';
 import { TASK_RESOURCE_PURPOSE, TASK_SUBMISSION_PURPOSE, TaskService, type TaskOwner } from '../acceleration/task.service.js';
 import { AccessService } from '../access/access.service.js';
@@ -40,6 +41,7 @@ export class CompanyTasksService {
     private readonly users: UserDirectoryService,
     private readonly application: CompanyApplicationService,
     private readonly audit: AuditService,
+    private readonly events: DomainEvents,
   ) {}
 
   private async members(companyId: string): Promise<PersonRef[]> {
@@ -93,6 +95,7 @@ export class CompanyTasksService {
     await this.checkAssignee(companyId, input.assigneeId);
     const id = await this.tasks.create(actor.id, owner, input);
     await this.audit.record({ actorId: actor.id, action: 'task.assigned', entityType: 'company', entityId: companyId, ip: actor.ip, data: { taskId: id, programId: owner.programId, title: input.title, source: input.programTaskId ? 'program' : 'coach', dueOn: input.dueOn } });
+    await this.events.publish({ type: 'task.assigned', actorId: actor.id, audience: { companyIds: [companyId] }, ref: { kind: 'task', id, companyId }, subject: input.title });
     return this.staffDetail(actor.id, companyId, id);
   }
 
@@ -108,6 +111,7 @@ export class CompanyTasksService {
     const { owner } = await this.writable(actor.id, companyId);
     const done = await this.tasks.review(actor.id, owner, taskId, input);
     await this.audit.record({ actorId: actor.id, action: 'task.reviewed', entityType: 'company', entityId: companyId, ip: actor.ip, data: { taskId, title: done.title, submission: done.number, verdict: input.verdict } });
+    await this.events.publish({ type: 'task.reviewed', actorId: actor.id, audience: { companyIds: [companyId] }, ref: { kind: 'task', id: taskId, companyId }, subject: done.title });
     return this.staffDetail(actor.id, companyId, taskId);
   }
 

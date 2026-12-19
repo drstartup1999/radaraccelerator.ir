@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FinanceReportSource } from './report-source.js';
 import { AccessModule } from '../access/access.module.js';
 import { CompaniesModule } from '../companies/companies.service.js';
 import { IdentityModule } from '../identity/identity.module.js';
@@ -16,7 +17,7 @@ import { FinanceReportsService } from './reports.service.js';
 @Module({
   imports: [AccessModule, ProgramsModule, IdentityModule, CompaniesModule, LearningModule],
   controllers: [FinanceAdminController, CompanyFinanceController, PaymentsController],
-  providers: [FinanceAdminService, OrdersService, OrdersAdminService, FinanceReportsService, TestGateway],
+  providers: [FinanceAdminService, OrdersService, OrdersAdminService, FinanceReportsService, TestGateway, FinanceReportSource],
   exports: [FinanceAdminService],
 })
 export class FinanceModule {}

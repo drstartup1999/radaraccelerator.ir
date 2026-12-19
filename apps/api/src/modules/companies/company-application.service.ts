@@ -290,6 +290,8 @@ export class CompanyApplicationService {
       await this.files.link(tx, { type: 'company', id: m.companyId }, answerFileIds(definition, answers), { type: 'application', id: row.id });
     });
     await this.audit.record({ actorId: actor.id, action: 'application.submitted', entityType: 'company', entityId: m.companyId, ip: actor.ip, data: { applicationId: row.id, programId: row.programId, formVersionId: form.id } });
+    const submitted = await this.prisma.client.application.findUnique({ where: { id: row.id } });
+    if (submitted) await this.evaluations.requestCurrentStage(actor.id, submitted);
     return this.page(actor.id);
   }
 
