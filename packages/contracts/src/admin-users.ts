@@ -124,6 +124,7 @@ export interface PermissionProfileView {
 export const ACTIVITY_LABELS: Record<string, string> = {
   'user.signed_in': 'ورود به حساب',
   'user.signed_out': 'خروج از حساب',
+  'user.bootstrap_super_admin': 'ساخت نخستین مدیر ارشد هنگام راه‌اندازی',
   'user.registered': 'ثبت‌نام شرکت',
   'auth.sign_in_failed': 'تلاش ناموفق برای ورود',
   'user.created': 'ساخت حساب',
