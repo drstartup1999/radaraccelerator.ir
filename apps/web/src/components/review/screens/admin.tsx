@@ -157,7 +157,7 @@ export function BrandSettingsScreen({ go }: { go: Go }) {
           <Card className="px-6 py-2">
             <h2 className="pt-4 text-lg font-semibold">رنگ‌ها</h2>
             <ColorRow label="آبی اصلی" hex="#35BDD1" role="دکمه‌ی اصلی، وضعیت فعال، نمودار" ok="متن مشکی ۹٫۴" />
-            <ColorRow label="رنگ لینک" hex="#0E7C8C" role="متن آبی و لینک" ok="کنتراست ۴٫۷" />
+            <ColorRow label="رنگ لینک" hex="#0C7685" role="متن آبی و لینک" ok="کنتراست ۵٫۱" />
             <ColorRow label="نارنجی" hex="#FFA62F" role="تأکید محدود" ok="متن مشکی ۱۰٫۷" />
             <ColorRow label="زمینه" hex="#FAF9F6" role="پس‌زمینه‌ی صفحه" ok="مناسب" />
           </Card>

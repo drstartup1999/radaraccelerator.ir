@@ -36,7 +36,7 @@ export function MentorCardView({ m, action }: { m: MentorCard; action?: ReactNod
       <div className="flex items-start gap-3">
         <Avatar name={m.name} size={48} />
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-semibold text-text-strong">{m.name}</h3>
+          <h2 className="truncate text-base font-semibold text-text-strong">{m.name}</h2>
           <p className="mt-0.5 text-sm text-muted">{m.profile?.headline ?? 'پروفایل حرفه‌ای هنوز تکمیل نشده است.'}</p>
         </div>
         {m.profile && !m.profile.available ? <Badge tone="neutral">فعلاً درخواست تازه نمی‌پذیرد</Badge> : null}

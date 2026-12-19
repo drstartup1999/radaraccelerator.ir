@@ -17,7 +17,7 @@ export interface BrandTokens {
 export const DEFAULT_BRAND_TOKENS: BrandTokens = {
   primary: '#35BDD1',
   primaryText: '#000000',
-  link: '#0E7C8C',
+  link: '#0C7685',
   accent: '#FFA62F',
   accentText: '#000000',
   ink: '#000000',
