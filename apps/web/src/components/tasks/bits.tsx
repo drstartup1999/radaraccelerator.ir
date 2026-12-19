@@ -98,7 +98,7 @@ export function AttachmentPicker({ id, files, setFiles, uploadUrl, fileHref, lab
       {files.length ? <ul className="mt-2 space-y-1.5">{files.map((f) => <FileChip key={f.id} f={f} href={fileHref(f.id)} onRemove={() => setFiles(files.filter((x) => x.id !== f.id))} />)}</ul> : null}
       {files.length < max ? (
         <>
-          <input ref={input} type="file" multiple className="sr-only" id={id} onChange={(e) => upload(e.target.files)} accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx" />
+          <input ref={input} type="file" multiple className="sr-only" id={id} aria-label={label} tabIndex={-1} onChange={(e) => upload(e.target.files)} accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx" />
           <Button variant="secondary" size="sm" className="mt-2" onClick={() => input.current?.click()} loading={busy}>
             <Paperclip className="size-4" aria-hidden /> پیوست فایل
           </Button>

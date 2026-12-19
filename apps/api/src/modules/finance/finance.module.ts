@@ -12,12 +12,13 @@ import { CompanyFinanceController, PaymentsController } from './orders.controlle
 import { OrdersAdminService } from './orders-admin.service.js';
 import { OrdersService } from './orders.service.js';
 import { FinanceReportsService } from './reports.service.js';
+import { FinanceDashboardWidget } from './dashboard-widget.js';
 
 /** The one financial core (Global Finance spec): prices, charges, gateway and discount codes (7.1a, P-56); orders, invoices and payments (7.1b, P-57); finance's orders, transactions and refunds (7.1c, P-58); reports and CSV exports (7.1d, P-59). */
 @Module({
   imports: [AccessModule, ProgramsModule, IdentityModule, CompaniesModule, LearningModule],
   controllers: [FinanceAdminController, CompanyFinanceController, PaymentsController],
-  providers: [FinanceAdminService, OrdersService, OrdersAdminService, FinanceReportsService, TestGateway, FinanceReportSource],
+  providers: [FinanceAdminService, OrdersService, OrdersAdminService, FinanceReportsService, TestGateway, FinanceReportSource, FinanceDashboardWidget],
   exports: [FinanceAdminService],
 })
 export class FinanceModule {}

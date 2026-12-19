@@ -12,12 +12,14 @@ import { AnnouncementForm } from './announcement-form';
 
 /** Announcements from the accelerator team (Company §13.5 G; 7.4c, P-71). */
 
-function Item({ a, meta }: { a: AnnouncementView; meta: string }) {
+function Item({ a, meta, top = false }: { a: AnnouncementView; meta: string; top?: boolean }) {
+  // Under a page title with no section heading the item title is the next level down (h2), so headings never skip a level.
+  const H = top ? 'h2' : 'h3';
   return (
     <li>
       <Card className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <h3 className="font-semibold text-text-strong">{a.title}</h3>
+          <H className="text-base font-semibold text-text-strong">{a.title}</H>
           <span className="text-[13px] text-muted">{formatJalaliDateTime(new Date(a.createdAt))}</span>
         </div>
         <div className="mt-0.5 text-[13px] text-muted">{meta}</div>
@@ -68,7 +70,7 @@ export async function CompanyAnnouncementsPage() {
       <CommunicationTabs active="announcements" mentors={item.state === 'active'} />
       {!v ? <Failed what="اطلاعیه‌ها" /> : v.items.length ? (
         <ul className="space-y-4" aria-label="اطلاعیه‌ها">
-          {v.items.map((a) => <Item key={a.id} a={a} meta={`${a.program ?? 'همه‌ی برنامه‌ها'} · ${a.createdBy}`} />)}
+          {v.items.map((a) => <Item key={a.id} a={a} top meta={`${a.program ?? 'همه‌ی برنامه‌ها'} · ${a.createdBy}`} />)}
         </ul>
       ) : (
         <Card className="p-0"><StatePanel className="py-14" icon={<Megaphone aria-hidden />} title="هنوز اطلاعیه‌ای نرسیده است" description="پیام‌ها و خبرهای مهم برنامه این‌جا و در زنگوله‌ی بالای صفحه دیده می‌شوند." /></Card>

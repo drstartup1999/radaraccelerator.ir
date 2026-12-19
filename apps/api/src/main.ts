@@ -9,6 +9,7 @@ async function main() {
   const config = loadConfig();
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.set('trust proxy', 1);
+  app.disable('x-powered-by');
   configureApp(app);
   await app.listen(config.port, '0.0.0.0');
   console.log(`RADAR API listening on :${config.port} (${config.env})`);

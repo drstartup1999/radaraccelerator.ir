@@ -21,6 +21,7 @@ import { BrandingModule } from '../branding/branding.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { CmsModule } from './cms.module.js';
 import { ContentAdminService, type Actor } from './content-admin.service.js';
+import { ContactDashboardWidget } from './dashboard-widget.js';
 
 const actor = (user: SessionUser, req: RadarRequest): Actor => ({ id: user.id, ip: clientIp(req) });
 const blockKey = (key: string): ContentBlockKey => {
@@ -151,6 +152,6 @@ export class ContactController {
 @Module({
   imports: [AccessModule, IdentityModule, CmsModule, BrandingModule],
   controllers: [ContentAdminController, ContactController],
-  providers: [ContentAdminService],
+  providers: [ContentAdminService, ContactDashboardWidget],
 })
 export class ContentAdminModule {}

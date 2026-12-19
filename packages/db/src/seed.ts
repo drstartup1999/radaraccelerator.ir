@@ -5,6 +5,7 @@
 import path from 'node:path';
 import { config } from 'dotenv';
 import { DEFAULT_BRAND_TOKENS, defaultStages, type BrandTokens, type FormDefinition } from '@radar/contracts';
+import { applyBaseline } from './baseline.js';
 import { createPrismaClient, type LifecycleLevel, type LifecycleSubStatus, type Role } from './index.js';
 
 config({ path: path.resolve(import.meta.dirname, '../../../.env') });
@@ -248,17 +249,7 @@ interface SeedUser {
   company?: { name: string; level: LifecycleLevel; subStatus: LifecycleSubStatus };
 }
 
-const BUILT_IN_PROFILES = [
-  {
-    key: 'full_admin',
-    name: 'مدیر کامل',
-    description: 'همه‌ی بخش‌های پنل ادمین، به‌جز پشتیبان‌گیری و بازیابی.',
-    permissions: ['programs.manage', 'users.manage', 'users.permissions', 'companies.manage', 'content.manage', 'content.brand', 'finance.manage', 'finance.configure', 'finance.refund', 'finance.export', 'support.manage', 'reports.export', 'templates.manage', 'system.manage'],
-  },
-  { key: 'financial_admin', name: 'مدیر مالی', description: 'مالی و پرداخت‌ها و گزارش‌ها.', permissions: ['finance.manage', 'finance.configure', 'finance.refund', 'finance.export', 'reports.view'] },
-  { key: 'support_agent', name: 'کارشناس پشتیبانی', description: 'پاسخ به تیکت‌های شرکت‌ها و مدیریت آن‌ها.', permissions: ['support.manage'] },
-  { key: 'user_manager', name: 'مدیر کاربران', description: 'ساخت و ویرایش حساب کوچ، منتور، ارزیاب و شورا؛ بدون تغییر مجوز مدیران.', permissions: ['users.manage'] },
-];
+
 
 export const SEED_USERS: SeedUser[] = [
   { mobile: '09000000001', fullName: 'کاربر آزمایشی شرکت سطح ۱', roles: ['company_member'], company: { name: 'شرکت آزمایشی الف (ثبت‌نام‌شده)', level: 'registered', subStatus: 'active' } },
@@ -279,17 +270,8 @@ export const SEED_USERS: SeedUser[] = [
 ];
 
 async function main() {
-  await prisma.brandSetting.upsert({
-    where: { id: 'default' },
-    create: { id: 'default', tokens: DEFAULT_BRAND as object },
-    update: {},
-  });
-
-  // Built-in profiles. Seeded once: after that, admins edit them in the panel and the seed leaves them alone.
-  const profiles = new Map<string, { id: string }>();
-  for (const p of BUILT_IN_PROFILES) {
-    profiles.set(p.key, await prisma.permissionProfile.upsert({ where: { key: p.key }, create: p, update: {} }));
-  }
+  // Brand defaults and built-in permission profiles: the same baseline production gets (bootstrap.ts).
+  const profiles = await applyBaseline(prisma);
 
   await prisma.program.upsert({
     where: { id: PROGRAM_ID },

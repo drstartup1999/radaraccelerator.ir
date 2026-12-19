@@ -10,6 +10,7 @@ import { NotificationsAdminController } from './notifications-admin.controller.j
 import { NotificationsAdminService } from './notifications-admin.service.js';
 import { NotificationsController } from './notifications.controller.js';
 import { NotificationsService } from './notifications.service.js';
+import { AnnouncementsDashboardWidget } from './dashboard-widget.js';
 
 /**
  * Shared notification infrastructure (Admin §9.2–9.3; P-69, P-70): hears domain events, keeps each person's
@@ -19,7 +20,7 @@ import { NotificationsService } from './notifications.service.js';
 @Module({
   imports: [AccessModule, IdentityModule, CompaniesModule, ProgramsModule],
   controllers: [NotificationsController, NotificationsAdminController, AdminAnnouncementsController, CompanyAnnouncementsController],
-  providers: [NotificationsService, NotificationsAdminService, AnnouncementsService, { provide: EmailSender, useClass: LogEmailSender }],
+  providers: [NotificationsService, NotificationsAdminService, AnnouncementsService, { provide: EmailSender, useClass: LogEmailSender }, AnnouncementsDashboardWidget],
   exports: [NotificationsService, EmailSender],
 })
 export class NotificationsModule {}

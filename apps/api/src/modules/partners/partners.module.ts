@@ -7,12 +7,13 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { ProgramsModule } from '../programs/programs.module.js';
 import { AdminPartnersController, CompanyPartnersController } from './partners.controller.js';
 import { PartnersService } from './partners.service.js';
+import { PartnersDashboardWidget } from './dashboard-widget.js';
 
 /** Partner directory (6.4b, P-50): categories, partners, logos and contact/introduction requests. */
 @Module({
   imports: [AccessModule, ProgramsModule, IdentityModule, CompaniesModule, FilesModule],
   controllers: [AdminPartnersController, CompanyPartnersController],
-  providers: [PartnersService, PartnersImportTarget],
+  providers: [PartnersService, PartnersImportTarget, PartnersDashboardWidget],
   exports: [PartnersService],
 })
 export class PartnersModule {}

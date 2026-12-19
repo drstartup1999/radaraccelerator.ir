@@ -67,7 +67,7 @@ export function CannedResponses({ v }: { v: CannedResponsesView }) {
             <li key={c.id}>
               <Card className={cn('flex h-full flex-col gap-3 p-5', !c.active && 'opacity-70')}>
                 <div className="flex items-start justify-between gap-3">
-                  <h3 className="font-semibold text-text-strong">{c.title}</h3>
+                  <h2 className="text-base font-semibold text-text-strong">{c.title}</h2>
                   <div className="flex shrink-0 items-center gap-2">
                     {!c.active ? <Badge tone="neutral">غیرفعال</Badge> : null}
                     <Badge tone={c.categoryName ? 'primary' : 'neutral'}>{c.categoryName ?? 'همه‌ی دسته‌ها'}</Badge>

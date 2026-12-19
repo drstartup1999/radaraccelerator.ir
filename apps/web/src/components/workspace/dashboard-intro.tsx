@@ -4,11 +4,9 @@ import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { NavIconView } from '../icons';
 import { StateIcon } from './state-badge';
-import { BUILT_IN } from '@/lib/roadmap';
 
-/** Skeleton dashboard: greeting, (company) lifecycle status, and the workspace's modules. */
+/** Fallback dashboard for a workspace without its own dashboard page: greeting, (company) lifecycle status, and the workspace's modules. */
 export function DashboardIntro({ me, nav }: { me: Me; nav: WorkspaceNavigation }) {
-  const dashboard = nav.items[0];
   const modules = nav.items.slice(1);
   const nextGate = nav.items.find((i) => i.gate?.cta)?.gate?.cta;
   return (
@@ -55,11 +53,6 @@ export function DashboardIntro({ me, nav }: { me: Me; nav: WorkspaceNavigation }
         </div>
       </section>
 
-      {dashboard ? (
-        <p className="text-sm text-muted">
-          جای‌گذار: محتوای کامل داشبورد در نقطه‌ی بازبینی {BUILT_IN[dashboard.key] ?? 'بعدی'} ساخته می‌شود.
-        </p>
-      ) : null}
     </div>
   );
 }

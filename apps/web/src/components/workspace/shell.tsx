@@ -52,7 +52,7 @@ export function WorkspaceShell({ me, nav, brand, today, children }: Props) {
       </a>
 
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 start-0 z-30 hidden w-[var(--sidebar-w)] print:!hidden border-e border-border bg-surface lg:block">{sidebar}</aside>
+      <aside aria-label="منوی اصلی" className="fixed inset-y-0 start-0 z-30 hidden w-[var(--sidebar-w)] print:!hidden border-e border-border bg-surface lg:block">{sidebar}</aside>
 
       {/* Mobile drawer */}
       <div className={cn('fixed inset-0 z-40 lg:hidden print:hidden', drawer ? 'visible' : 'invisible')} aria-hidden={!drawer}>

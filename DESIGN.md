@@ -15,7 +15,7 @@ Code: tokens in `packages/ui/src/tokens.css`, components in `packages/ui/src/`. 
 | --- | --- | --- | --- |
 | `--color-primary` | #35BDD1 (brand) | same | primary button, active nav, progress, hero blocks |
 | `--color-on-primary` | #000 | #000 | text on primary (white fails: 2.25:1) |
-| `--color-link` | #0E7C8C | #35BDD1 | blue text and links (4.66:1 on bg) |
+| `--color-link` | #0C7685 | #35BDD1 | blue text and links (5.06:1 on bg, 4.87:1 on primary-soft; was #0E7C8C until 8.1b) |
 | `--color-accent` | #FFA62F | same | small markers, chart comparison; never a large surface next to blue |
 | `--color-ink-block` | #0B1215 | #0B1215 + border | phase card, geometric dark blocks |
 | `--color-bg` / `surface` / `surface-2` | #FAF9F6 / #FFF / #F5F7F7 | #0E1416 / #141C1F / #1A2427 | page / cards / hover, table header |

@@ -47,6 +47,13 @@ function byDay(view: CalendarView): Map<string, Item[]> {
  * The unified calendar board (calendar spec §4): month, week, day and agenda views, Jalali or Gregorian,
  * filters for admins and coaches. Navigation and filters live in the URL, so every view can be linked.
  */
+/** Calendar cells in rows of seven, for the grid's ARIA rows. */
+function weeks(cells: string[]): string[][] {
+  const out: string[][] = [];
+  for (let i = 0; i < cells.length; i += 7) out.push(cells.slice(i, i + 7));
+  return out;
+}
+
 export function CalendarBoard({ kind, view, mode, anchor, cal }: { kind: CalendarKind; view: CalendarView; mode: CalendarMode; anchor: string; cal: CalendarSystem }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -193,13 +200,17 @@ function MonthView({ kind, view, days, anchor, cal, onDay }: { kind: CalendarKin
   return (
     <>
       <div className="grid grid-cols-7 border-s border-t border-border" role="grid" aria-label={periodTitle('month', anchor, cal)}>
+        <div role="row" className="contents">
         {WEEKDAYS.map((w, i) => (
           <div key={w} role="columnheader" className="border-e border-b border-border bg-surface-2/50 py-2 text-center text-[13px] font-medium text-muted">
             <span className="hidden md:inline">{w}</span>
             <span className="md:hidden">{WEEKDAYS_SHORT[i]}</span>
           </div>
         ))}
-        {cells.map((d) => {
+        </div>
+        {weeks(cells).map((week) => (
+        <div key={week[0]} role="row" className="contents">
+        {week.map((d) => {
           const items = sortItems(days.get(d) ?? []);
           const out = d < r.first || d > r.last;
           const isToday = d === now;
@@ -234,6 +245,8 @@ function MonthView({ kind, view, days, anchor, cal, onDay }: { kind: CalendarKin
             </div>
           );
         })}
+        </div>
+        ))}
       </div>
       <div className="mt-4 md:hidden">
         <h3 className="text-[15px] font-semibold text-text-strong">{dayTitle(picked, cal, true)}</h3>
