@@ -107,9 +107,11 @@ export function Failed({ what }: { what: string }) {
 }
 
 /** Admin › Companies & CRM. */
-export function AdminCompaniesTabs({ active, open }: { active: 'companies' | 'partners' | 'requests'; open?: number }) {
+export function AdminCompaniesTabs({ active, open }: { active: 'companies' | 'crm' | 'issues' | 'partners' | 'requests'; open?: number }) {
   const tabs = [
     { key: 'companies', label: 'شرکت‌ها', href: '/admin/companies' },
+    { key: 'crm', label: 'CRM داخلی', href: '/admin/companies/crm' },
+    { key: 'issues', label: 'مشکلات و ریسک‌ها', href: '/admin/companies/issues' },
     { key: 'partners', label: 'شرکا و ارائه‌دهندگان خدمات', href: '/admin/companies/partners' },
     { key: 'requests', label: open ? `درخواست‌های معرفی (${open.toLocaleString('fa-IR')})` : 'درخواست‌های معرفی', href: '/admin/companies/partners/requests' },
   ] as const;

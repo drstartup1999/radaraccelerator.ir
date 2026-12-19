@@ -16,7 +16,7 @@ function Tabs({ label, tabs, active }: { label: string; tabs: readonly Tab[]; ac
 }
 
 /** Company › Communication & mentoring. Mentors are for participants; applicants and graduates see meetings and requests. */
-export function CommunicationTabs({ active, mentors = true }: { active: 'calendar' | 'records' | 'coach' | 'mentors' | 'mentorship' | 'partners'; mentors?: boolean }) {
+export function CommunicationTabs({ active, mentors = true }: { active: 'calendar' | 'records' | 'coach' | 'mentors' | 'mentorship' | 'partners' | 'announcements'; mentors?: boolean }) {
   const tabs = [
     { key: 'calendar', label: 'جلسات و تقویم', href: '/workspace/communication' },
     { key: 'records', label: 'صورت‌جلسه‌ها و اقدام‌ها', href: '/workspace/communication/records' },
@@ -25,6 +25,8 @@ export function CommunicationTabs({ active, mentors = true }: { active: 'calenda
     { key: 'mentorship', label: 'درخواست‌های منتورینگ', href: '/workspace/communication/mentorship' },
     // Partners are service providers, never mentors (Company §13.5); applicants and graduates see their earlier requests there.
     { key: 'partners', label: 'شرکا و خدمات', href: '/workspace/communication/partners' },
+    // Messages and announcements from the accelerator team (Company §13.5 G; P-71).
+    { key: 'announcements', label: 'اطلاعیه‌ها', href: '/workspace/communication/announcements' },
   ];
   return <Tabs label="بخش‌های ارتباطات و منتورینگ" tabs={tabs} active={active} />;
 }

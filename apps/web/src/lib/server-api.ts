@@ -1,5 +1,5 @@
 import 'server-only';
-import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView, ProgramTasksView, StaffTasksView, StaffTaskDetail, CompanyTasksView, CompanyTaskDetail, ProgramReportsView, StaffReportsView, StaffReportDetail, CompanyReportsView, CompanyReportDetail, LibraryView, AdminCoursesView, AdminCourseView, CompanyLearningView, CompanyResourcesView, CompanyCourseView, CompanyLessonView, StaffLearningView, CalendarView, CalendarEventDetail, CalendarEventItem, EventFormOptions, EventTypeView, CompanyMentorshipView, MentorshipRequestView, MentorshipRequestRow, MentorProfileView, MentorshipSummary, MentorCard, CompanyPartnersView, PartnerView, PartnerRequestRow, PartnerRequestView, AdminPartnersView, AdminPartnerView, CompanyCoachView, ConversationView, ConversationRow, MeetingRecordState, MeetingRecordsView, CompanyPerformanceView, ProgramProjectEvaluationsView, ProjectEvaluationDetail, CoachProjectEvaluationsView, ProjectEvaluationsPage, ProjectReviewView, CoachIssuesView, FinanceOverview, FinancePricingView, FinanceSettingsView, AdminDiscountsView, DiscountCodeRow, CompanyFinanceView, OrderView, OrderQuote, AdminOrdersPage, AdminOrderView, AdminPaymentsPage, FinanceReport } from '@radar/contracts';
+import type { AdminProgramDetail, AdminProgramPage, AdminUserDetail, AdminUserPage, PermissionProfileView, StaffCandidate, FormTemplateDetail, FormTemplateRow, FormTemplateStatus, FormVersionView, AdmissionSetupView, AdminCompanyPage, AdminCompanyDetail, ContentBlockRow, ContentBlockDetail, ContentBlockKey, AdminArticlePage, AdminArticle, AdminResource, AdminFaqItem, AdminMessagePage, BrandSettingsView, CompanyDashboard, CompanyDocumentsView, CoachDashboard, CoachCompanyPage, CoachCompanyDetail, CoachAdmissionPage, EvaluationDetail, MentorDashboard, MentorEvaluationsPage, CouncilDashboard, CouncilAdmissionPage, CouncilApplicantDetail, AdminApplicantsPage, AdminApplicantDetail, CompanyProfileView, TeamView, ApplicationPage, ProgramRoadmapView, MonitoringPage, StaffRoadmapView, CompanyProgramView, ProgramTasksView, StaffTasksView, StaffTaskDetail, CompanyTasksView, CompanyTaskDetail, ProgramReportsView, StaffReportsView, StaffReportDetail, CompanyReportsView, CompanyReportDetail, LibraryView, AdminCoursesView, AdminCourseView, CompanyLearningView, CompanyResourcesView, CompanyCourseView, CompanyLessonView, StaffLearningView, CalendarView, CalendarEventDetail, CalendarEventItem, EventFormOptions, EventTypeView, CompanyMentorshipView, MentorshipRequestView, MentorshipRequestRow, MentorProfileView, MentorshipSummary, MentorCard, CompanyPartnersView, PartnerView, PartnerRequestRow, PartnerRequestView, AdminPartnersView, AdminPartnerView, CompanyCoachView, ConversationView, ConversationRow, MeetingRecordState, MeetingRecordsView, CompanyPerformanceView, ProgramProjectEvaluationsView, ProjectEvaluationDetail, CoachProjectEvaluationsView, ProjectEvaluationsPage, ProjectReviewView, CoachIssuesView, FinanceOverview, FinancePricingView, FinanceSettingsView, AdminDiscountsView, DiscountCodeRow, CompanyFinanceView, OrderView, OrderQuote, AdminOrdersPage, AdminOrderView, AdminPaymentsPage, FinanceReport, CompanyTicketsView, CompanyTicketView, AdminTicketsPage, AdminTicketView, SupportReport, SupportHoursView, TicketCategoriesView, CannedResponsesView, AuditPage, ReportBuilderHome, ReportResult, DataCenterView, ImportJobView, CrmListView, CrmRecordView, AdminIssuesView, BackupCenterView, SystemStatusView, NotificationPage, NotificationAudience, NotificationSettingsView, NotificationHistoryView, AdminAnnouncementsView, CompanyAnnouncementsView } from '@radar/contracts';
 import { DEFAULT_HOME_CONTENT, DEFAULT_PAGE_BLOCKS, type ArticleDetail, type ArticlePage, type ArticleType, type BrandTokens, type FaqItem, type PageBlockContent, type PageBlockKey, type PublicResource, type ResourceKind, type HomePayload, type Me, type PublicProgram, type PublicProgramDetail, type WorkspaceKey, type WorkspaceNavigation } from '@radar/contracts';
 import { cookies } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
@@ -577,6 +577,58 @@ export function getAdminPartnerRequests(status?: string): Promise<PartnerRequest
   return apiGet<PartnerRequestRow[]>(`/admin/partners/requests${status ? `?status=${encodeURIComponent(status)}` : ''}`);
 }
 
+// ─── Backup and recovery (7.3e, P-67) ─────────────────────────────────────────
+
+export function getBackupCenter(): Promise<BackupCenterView> {
+  return apiGet<BackupCenterView>('/admin/backup');
+}
+
+export function getNotifications(audience: NotificationAudience, q: { page: number; unread: boolean }): Promise<NotificationPage> {
+  const sp = new URLSearchParams({ audience, page: String(q.page) });
+  if (q.unread) sp.set('unread', '1');
+  return apiGet<NotificationPage>(`/me/notifications?${sp}`);
+}
+
+export function getNotificationSettings(): Promise<NotificationSettingsView> {
+  return apiGet<NotificationSettingsView>('/admin/notifications/settings');
+}
+
+export function getNotificationHistory(q: { type?: string; page: number }): Promise<NotificationHistoryView> {
+  const sp = new URLSearchParams({ page: String(q.page) });
+  if (q.type) sp.set('type', q.type);
+  return apiGet<NotificationHistoryView>(`/admin/notifications/history?${sp}`);
+}
+
+export function getAdminAnnouncements(): Promise<AdminAnnouncementsView> {
+  return apiGet<AdminAnnouncementsView>('/admin/announcements');
+}
+
+export function getCompanyAnnouncements(): Promise<CompanyAnnouncementsView> {
+  return apiGet<CompanyAnnouncementsView>('/workspace/company/announcements');
+}
+
+export function getSystemStatus(): Promise<SystemStatusView> {
+  return apiGet<SystemStatusView>('/admin/reports/system');
+}
+
+// ─── Admin issues overview (7.3d2, P-66) ──────────────────────────────────────
+
+export function getAdminIssues(query: URLSearchParams): Promise<AdminIssuesView> {
+  const qs = query.toString();
+  return apiGet<AdminIssuesView>(`/admin/issues${qs ? `?${qs}` : ''}`);
+}
+
+// ─── Internal CRM (7.3d, P-65) ────────────────────────────────────────────────
+
+export function getCrmList(ws: 'admin' | 'coach', query: URLSearchParams): Promise<CrmListView> {
+  const qs = query.toString();
+  return apiGet<CrmListView>(`${ws === 'admin' ? '/admin/crm' : '/coach/crm'}${qs ? `?${qs}` : ''}`);
+}
+
+export function getCrmRecord(ws: 'admin' | 'coach', id: string): Promise<CrmRecordView | null> {
+  return orNullOn404(apiGet<CrmRecordView>(`${ws === 'admin' ? '/admin/crm' : '/coach/crm'}/${encodeURIComponent(id)}`));
+}
+
 // ─── Coach information and conversations (6.4c, P-51) ─────────────────────────
 
 export function getCompanyCoach(): Promise<CompanyCoachView> {
@@ -695,4 +747,74 @@ export function getFinancePayments(q: { q?: string; status?: string; page?: numb
 
 export function getFinanceReport(q: { from?: string; to?: string; course?: string; company?: string }): Promise<FinanceReport> {
   return apiGet<FinanceReport>(`/admin/finance/reports${financeQs(q)}`);
+}
+
+// ─── Support & ticketing (7.2a, P-60) ─────────────────────────────────────────
+
+export function getCompanyTickets(): Promise<CompanyTicketsView> {
+  return apiGet<CompanyTicketsView>('/workspace/company/support');
+}
+
+export function getCompanyTicket(id: string): Promise<CompanyTicketView | null> {
+  return orNullOn404(apiGet<CompanyTicketView>(`/workspace/company/support/${encodeURIComponent(id)}`));
+}
+
+export function getAdminTickets(q: Record<string, string | number | undefined>): Promise<AdminTicketsPage> {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '' && !(k === 'page' && v === 1)) sp.set(k, String(v));
+  return apiGet<AdminTicketsPage>(`/admin/support/tickets${sp.size ? `?${sp}` : ''}`);
+}
+
+export function getAdminTicket(id: string): Promise<AdminTicketView | null> {
+  return orNullOn404(apiGet<AdminTicketView>(`/admin/support/tickets/${encodeURIComponent(id)}`));
+}
+
+export function getSupportReport(q: { from?: string; to?: string }): Promise<SupportReport> {
+  const sp = new URLSearchParams();
+  if (q.from) sp.set('from', q.from);
+  if (q.to) sp.set('to', q.to);
+  return apiGet<SupportReport>(`/admin/support/report${sp.size ? `?${sp}` : ''}`);
+}
+
+export function getSupportHours(): Promise<SupportHoursView> {
+  return apiGet<SupportHoursView>('/admin/support/hours');
+}
+
+export function getSupportCategories(): Promise<TicketCategoriesView> {
+  return apiGet<TicketCategoriesView>('/admin/support/categories');
+}
+
+export function getCannedResponses(): Promise<CannedResponsesView> {
+  return apiGet<CannedResponsesView>('/admin/support/responses');
+}
+
+// ─── Reports & system (7.3) ───────────────────────────────────────────────────
+
+export function getActivity(q: Record<string, string | number | undefined>): Promise<AuditPage> {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '' && !(k === 'page' && v === 1)) sp.set(k, String(v));
+  return apiGet<AuditPage>(`/admin/reports/activity${sp.size ? `?${sp}` : ''}`);
+}
+
+export function getReportBuilder(): Promise<ReportBuilderHome> {
+  return apiGet<ReportBuilderHome>('/admin/reports/builder');
+}
+
+/** Runs a report; a refused definition comes back as its Persian reason instead of throwing. */
+export async function runReport(r: string, page: number): Promise<{ ok: true; result: ReportResult } | { ok: false; status: number; message: string }> {
+  try {
+    return { ok: true, result: await apiGet<ReportResult>(`/admin/reports/builder/run?${new URLSearchParams({ r, page: String(page) })}`) };
+  } catch (e) {
+    unstable_rethrow(e);
+    if (e instanceof ApiError && (e.status === 400 || e.status === 403 || e.status === 404)) return { ok: false, status: e.status, message: e.message };
+    throw e;
+  }
+}
+
+export function getDataCenter(): Promise<DataCenterView> {
+  return apiGet<DataCenterView>('/admin/reports/data');
+}
+
+export function getImportJob(id: string): Promise<ImportJobView> {
+  return apiGet<ImportJobView>(`/admin/reports/imports/${id}`);
 }

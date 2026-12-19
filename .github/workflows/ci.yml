@@ -37,6 +37,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Check PostgreSQL client (backup tests use pg_dump / pg_restore)
+        run: pg_dump --version && pg_restore --version
       - name: Create test database
         run: PGPASSWORD=radar psql -h localhost -U radar -d radar -c 'CREATE DATABASE radar_test'
       - name: Generate & build packages

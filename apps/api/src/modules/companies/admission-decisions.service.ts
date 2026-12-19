@@ -17,6 +17,7 @@ import {
   type MemberRole,
 } from '@radar/contracts';
 import { Prisma } from '@radar/db';
+import { DomainEvents } from '../../core/events.js';
 import { PrismaService } from '../../core/prisma.service.js';
 import { AccessService } from '../access/access.service.js';
 import { ApplicationsService } from '../admission/applications.service.js';
@@ -55,6 +56,7 @@ export class AdmissionDecisionsService {
     private readonly council: CouncilService,
     private readonly decisions: DecisionsService,
     private readonly audit: AuditService,
+    private readonly events: DomainEvents,
   ) {}
 
   private async program(id: string): Promise<{ id: string; title: string }> {
@@ -204,6 +206,8 @@ export class AdmissionDecisionsService {
       }
     });
     await this.audit.record({ actorId: actor.id, action: input.action === 'reject' ? 'admission.announced' : 'admission.held_advanced', entityType: 'application', entityId: app.id, ip: actor.ip, data: { stage: stage.kind, action: input.action, ...(input.action === 'reject' ? { outcome: 'rejected' } : {}) } });
+    if (input.action === 'reject') await this.announced(actor, app);
+    else await this.evaluations.requestCurrentStage(actor.id, app);
     return this.detail(actor.id, programId, applicationId);
   }
 
@@ -214,6 +218,12 @@ export class AdmissionDecisionsService {
     if (await this.decisions.decisionOf(app.id)) throw new BadRequestException('نتیجه‌ی این متقاضی پیش‌تر اعلام شده است.');
     await this.council.close(actor, app, note);
     return this.detail(actor.id, programId, applicationId);
+  }
+
+  /** Tells the company a result is out; the outcome itself is read in the workspace, never in the notification. */
+  private async announced(actor: Actor, app: { id: string; programId: string; companyId: string }) {
+    const title = (await this.programs.titles([app.programId])).get(app.programId) ?? '';
+    await this.events.publish({ type: 'admission.announced', actorId: actor.id, audience: { companyIds: [app.companyId] }, ref: { kind: 'application', id: app.id, companyId: app.companyId }, subject: title });
   }
 
   /** Announces the council's outcome to the company and moves its enrollment (P-41). */
@@ -241,6 +251,7 @@ export class AdmissionDecisionsService {
       ip: actor.ip,
       data: { outcome, score: Number(st.result.score), conditions: outcome === 'conditional' ? input.conditions.length : 0, chosenByAdmin: !st.result.outcome },
     });
+    await this.announced(actor, app);
     return this.detail(actor.id, programId, applicationId);
   }
 }

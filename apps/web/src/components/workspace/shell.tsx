@@ -2,10 +2,11 @@
 
 import { WORKSPACE_LABEL, type Me, type WorkspaceNavigation } from '@radar/contracts';
 import { cn } from '@radar/ui';
-import { Bell, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Logo } from '../logo';
+import { NotificationBell } from '../notifications/bell';
 import { ThemeToggle } from '../theme-toggle';
 import { SidebarNav } from './sidebar-nav';
 import { UserMenu } from './user-menu';
@@ -82,9 +83,7 @@ export function WorkspaceShell({ me, nav, brand, today, children }: Props) {
             <div className="hidden sm:block">
               <ThemeToggle initial={me.preferences.theme} signedIn />
             </div>
-            <button type="button" className="relative grid size-10 place-items-center rounded-control text-muted hover:bg-surface-2 hover:text-text" aria-label="اعلان‌ها (در نقطه‌ی ۶ ساخته می‌شود)" title="اعلان‌ها">
-              <Bell className="size-5" aria-hidden />
-            </button>
+            <NotificationBell ws={nav.workspace} />
             <UserMenu me={me} current={nav.workspace} />
           </div>
         </header>

@@ -21,6 +21,11 @@ export interface AppConfig {
    * real provider come only from the environment and are never stored in the database or shown in the panel.
    */
   payments: { testGatewayAllowed: boolean };
+  /**
+   * Backups (P-67): a folder on a mounted volume, separate from the files folder. The daily schedule runs inside
+   * the API process (one instance); tests turn it off.
+   */
+  backup: { dir: string; scheduler: boolean };
   files:
     | { driver: 'disk'; dir: string }
     | { driver: 's3'; bucket: string; region: string; endpoint: string | null; accessKeyId: string; secretAccessKey: string; forcePathStyle: boolean };
@@ -49,7 +54,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     contactMaxPerIpHour: nodeEnv === 'production' ? 5 : Number(env.CONTACT_MAX_PER_IP_HOUR ?? 5),
     payments: { testGatewayAllowed: nodeEnv !== 'production' },
     files: filesConfig(env, nodeEnv),
+    backup: backupConfig(env, nodeEnv),
   };
+}
+
+function backupConfig(env: NodeJS.ProcessEnv, nodeEnv: AppConfig['env']): AppConfig['backup'] {
+  const dir = env.BACKUP_DIR?.trim();
+  if (!dir && nodeEnv === 'production') throw new Error('BACKUP_DIR is required when APP_ENV=production');
+  return { dir: dir || '.data/backups', scheduler: nodeEnv !== 'test' && env.BACKUP_SCHEDULER !== 'off' };
 }
 
 function filesConfig(env: NodeJS.ProcessEnv, nodeEnv: AppConfig['env']): AppConfig['files'] {

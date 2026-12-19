@@ -1,17 +1,25 @@
 'use client';
 
-import { FINANCE_REPORT_PRESET_LABELS, FINANCE_REPORT_PRESETS, financeReportPreset, tehranYmd, ymdSpan, FINANCE_REPORT_MAX_DAYS, type FinanceReport, type FinanceReportPreset } from '@radar/contracts';
+import { FINANCE_REPORT_PRESET_LABELS, FINANCE_REPORT_PRESETS, financeReportPreset, tehranYmd, ymdSpan, FINANCE_REPORT_MAX_DAYS, type FinanceReportPreset } from '@radar/contracts';
 import { Button, cn, Field, Select } from '@radar/ui';
 import { CalendarRange } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { JalaliDateField } from '@/components/admin/programs/jalali-date-field';
 
+/** An extra URL filter shown beside the range (e.g. the finance report's course). */
+export interface ReportSelect {
+  param: string;
+  label: string;
+  all: string;
+  options: { id: string; title: string }[];
+}
+
 /**
- * Range and course filters of the finance report, kept in the URL so a report can be shared or reopened.
+ * Range filters of a report (finance, support), kept in the URL so a report can be shared or reopened.
  * Presets are Tehran calendar days ending today; a custom range is entered as Jalali dates.
  */
-export function ReportFilters({ report }: { report: FinanceReport }) {
+export function ReportFilters({ report, selects = [] }: { report: { range: { from: string; to: string; preset: FinanceReportPreset | null } }; selects?: ReportSelect[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -64,12 +72,14 @@ export function ReportFilters({ report }: { report: FinanceReport }) {
             بازه‌ی دلخواه
           </button>
         </div>
-        <div className="ms-auto w-full sm:w-auto">
-          <Select aria-label="دوره" className="w-full sm:min-w-64" value={params.get('course') ?? ''} onChange={(e) => go({ course: e.target.value })}>
-            <option value="">همه‌ی دوره‌ها</option>
-            {report.courses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-          </Select>
-        </div>
+        {selects.map((f) => (
+          <div key={f.param} className="ms-auto w-full sm:w-auto">
+            <Select aria-label={f.label} className="w-full sm:min-w-64" value={params.get(f.param) ?? ''} onChange={(e) => go({ [f.param]: e.target.value })}>
+              <option value="">{f.all}</option>
+              {f.options.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+            </Select>
+          </div>
+        ))}
       </div>
       {custom ? (
         <div className="flex flex-wrap items-end gap-3 rounded-[12px] border border-border bg-surface-2/50 p-3">

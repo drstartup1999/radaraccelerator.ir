@@ -69,6 +69,15 @@ export class AccessService {
     return out;
   }
 
+  /** Active admins who hold an admin permission (through a profile) and every active super admin; e.g. support agents. */
+  async userIdsWithPermission(perm: AdminPermission): Promise<string[]> {
+    const [grants, supers] = await Promise.all([
+      this.prisma.client.adminPermissionGrant.findMany({ where: { profile: { permissions: { has: perm } }, user: { status: 'active', roles: { some: { role: 'admin' } } } }, select: { userId: true } }),
+      this.prisma.client.roleAssignment.findMany({ where: { role: 'super_admin', user: { status: 'active' } }, select: { userId: true } }),
+    ]);
+    return [...new Set([...grants, ...supers].map((r) => r.userId))];
+  }
+
   async userIdsWithRole(role: Role): Promise<string[]> {
     const rows = await this.prisma.client.roleAssignment.findMany({ where: { role }, select: { userId: true }, distinct: ['userId'] });
     return rows.map((r) => r.userId);

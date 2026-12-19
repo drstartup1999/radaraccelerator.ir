@@ -25,11 +25,14 @@ import {
   type StageState,
 } from '@radar/contracts';
 import { Prisma } from '@radar/db';
+import { DomainEvents } from '../../core/events.js';
 import { PrismaService } from '../../core/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { FilesService } from '../files/files.service.js';
 import { FormsService } from '../forms/forms.service.js';
 import { UserDirectoryService } from '../identity/user-directory.service.js';
+import { ProgramsService } from '../programs/programs.module.js';
+import { CompaniesService } from '../companies/companies.service.js';
 
 type Actor = { id: string; ip: string | null };
 type EvaluationRow = Prisma.EvaluationGetPayload<object>;
@@ -56,6 +59,9 @@ export class EvaluationsService {
     private readonly users: UserDirectoryService,
     private readonly files: FilesService,
     private readonly audit: AuditService,
+    private readonly events: DomainEvents,
+    private readonly programs: ProgramsService,
+    private readonly companies: CompaniesService,
   ) {}
 
   // ── stage configuration ─────────────────────────────────────────────────────
@@ -296,6 +302,21 @@ export class EvaluationsService {
     });
     if (!count) throw new ConflictException(STALE);
     await this.audit.record({ actorId: actor.id, action: 'evaluation.submitted', entityType: 'application', entityId: e.applicationId, ip: actor.ip, data: { evaluationId: e.id, stage, score, passScore, passed } });
+    const app = await this.prisma.client.application.findUnique({ where: { id: e.applicationId } });
+    if (app) await this.requestCurrentStage(actor.id, app);
+  }
+
+  /**
+   * Tells the staff who evaluate the application's current stage that it is waiting for them (P-71): the program's
+   * staff with the stage's role. Called whenever the application may have moved to a new stage.
+   */
+  async requestCurrentStage(actorId: string, app: ApplicationRow): Promise<void> {
+    const stage = (await this.positions([app])).get(app.id)?.stages.find((s) => s.state === 'current');
+    if (!stage?.evaluatorRole) return;
+    const staff = (await this.programs.staffOf([app.programId])).filter((s) => s.role === stage.evaluatorRole).map((s) => s.userId);
+    if (!staff.length) return;
+    const name = (await this.companies.names([app.companyId])).get(app.companyId) ?? '';
+    await this.events.publish({ type: 'evaluation.requested', actorId, audience: { userIds: staff }, ref: { kind: 'evaluation', id: app.id }, subject: name, data: { stage: stage.kind, role: stage.evaluatorRole } });
   }
 
   /** Drops the evaluator's own draft so the stage is free again. Submitted evaluations are never deleted. */
@@ -374,6 +395,8 @@ export class EvaluationsService {
   async createRequest(actor: Actor, app: ApplicationRow, body: string): Promise<void> {
     const r = await this.prisma.client.infoRequest.create({ data: { applicationId: app.id, programId: app.programId, companyId: app.companyId, body, requestedById: actor.id } });
     await this.audit.record({ actorId: actor.id, action: 'info_request.created', entityType: 'application', entityId: app.id, ip: actor.ip, data: { requestId: r.id } });
+    const title = (await this.programs.titles([app.programId])).get(app.programId) ?? '';
+    await this.events.publish({ type: 'info_request.created', actorId: actor.id, audience: { companyIds: [app.companyId] }, ref: { kind: 'application', id: app.id, companyId: app.companyId }, subject: title });
   }
 
   /** Staff mark a request complete; the company's reply (if any) stays as written. */

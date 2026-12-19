@@ -7,6 +7,8 @@ import { PrismaService } from './core/prisma.service.js';
 import { AccessModule } from './modules/access/access.module.js';
 import { CapabilityGuard } from './modules/access/capability.guard.js';
 import { AuditModule } from './modules/audit/audit.service.js';
+import { ReportingModule } from './modules/reporting/reporting.module.js';
+import { ReportSourcesModule } from './modules/reporting/report-sources.js';
 import { BrandingModule } from './modules/branding/branding.module.js';
 import { CmsModule } from './modules/cms/cms.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
@@ -21,9 +23,13 @@ import { LearningModule } from './modules/learning/learning.module.js';
 import { CalendarModule } from './modules/calendar/calendar.module.js';
 import { MentorshipModule } from './modules/mentorship/mentorship.module.js';
 import { PartnersModule } from './modules/partners/partners.module.js';
+import { CrmModule } from './modules/crm/crm.module.js';
+import { BackupModule } from './modules/backup/backup.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { ProgramsModule } from './modules/programs/programs.module.js';
 import { SessionGuard } from './modules/identity/session.guard.js';
 import { RegistryModule } from './modules/registry/registry.module.js';
+import { SupportModule } from './modules/support/support.module.js';
 
 @Controller('health')
 class HealthController {
@@ -38,7 +44,7 @@ class HealthController {
 }
 
 @Module({
-  imports: [CoreModule, AuditModule, RegistryModule, IdentityModule, AccessModule, BrandingModule, CmsModule, ProgramsModule, FormsModule, AdmissionModule, AccelerationModule, LearningModule, CalendarModule, MentorshipModule, PartnersModule, FinanceModule, CompaniesAdminModule, CompanyWorkspaceModule, ContentAdminModule],
+  imports: [CoreModule, AuditModule, ReportSourcesModule, RegistryModule, IdentityModule, AccessModule, BrandingModule, CmsModule, ProgramsModule, FormsModule, AdmissionModule, AccelerationModule, LearningModule, CalendarModule, MentorshipModule, PartnersModule, CrmModule, BackupModule, NotificationsModule, FinanceModule, SupportModule, ReportingModule, CompaniesAdminModule, CompanyWorkspaceModule, ContentAdminModule],
   controllers: [HealthController],
   providers: [
     // Order matters: origin check, then session, then module capability.

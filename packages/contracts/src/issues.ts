@@ -122,3 +122,32 @@ export interface CoachIssuesView {
 export function correctiveOverdue(status: MeetingActionStatus, dueOn: string | null, today: string): boolean {
   return status === 'open' && !!dueOn && dueOn < today;
 }
+
+// ─── Admin view (7.3d2, P-66) ─────────────────────────────────────────────────
+
+export const ADMIN_ISSUES_PAGE_SIZE = 20;
+export const adminIssueQuerySchema = z.object({
+  status: z.enum(['open', 'resolved', 'all']).optional().default('open').catch('open'),
+  severity: z.enum(ISSUE_SEVERITIES).optional().catch(undefined),
+  kind: z.enum(ISSUE_KINDS).optional().catch(undefined),
+  program: z.uuid().optional().catch(undefined),
+  /** Only issues with overdue open corrective actions. */
+  overdue: z.enum(['1']).optional().catch(undefined),
+  q: z.string().trim().max(80).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).optional().default(1).catch(1),
+});
+export type AdminIssueQuery = z.output<typeof adminIssueQuerySchema>;
+
+export interface AdminIssueRow extends IssueView {
+  company: { id: string; name: string };
+  program: { id: string; title: string };
+}
+
+export interface AdminIssuesView {
+  rows: AdminIssueRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: { open: number; high: number; overdueActions: number; resolved30: number };
+  programs: { id: string; title: string }[];
+}

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { CoachIssuesView, CorrectiveActionInput, IssueKind, IssueSeverity, MeetingActionStatus, PerformanceIndicators } from '@radar/contracts';
+import { ADMIN_ISSUES_PAGE_SIZE, type AdminIssueQuery, type AdminIssuesView, type CoachIssuesView, CorrectiveActionInput, IssueKind, IssueSeverity, MeetingActionStatus, PerformanceIndicators } from '@radar/contracts';
 import { PrismaService } from '../../core/prisma.service.js';
 import { IssueService, type Assignable, type IssueOwner } from '../acceleration/issue.service.js';
 import { ReportService } from '../acceleration/report.service.js';
@@ -121,5 +121,29 @@ export class CompanyIssuesService {
   async setActionStatus(actor: Actor, companyId: string, id: string, actionId: string, status: MeetingActionStatus): Promise<void> {
     const { owner } = await this.writable(actor.id, companyId);
     await this.issues.setActionStatus(actor, owner, id, actionId, status);
+  }
+
+  /** Admin › Companies & CRM › Issues: read-only across every company (7.3d2, P-66); coaches keep managing them. */
+  async adminList(q: AdminIssueQuery): Promise<AdminIssuesView> {
+    const companyIds = q.q
+      ? (await this.prisma.client.company.findMany({ where: { name: { contains: q.q, mode: 'insensitive' } }, select: { id: true }, take: 200 })).map((c) => c.id)
+      : undefined;
+    const take = ADMIN_ISSUES_PAGE_SIZE;
+    const [{ rows, total }, counts, programs] = await Promise.all([
+      this.issues.search({ status: q.status, severity: q.severity, kind: q.kind, programId: q.program, overdue: q.overdue === '1', q: q.q, companyIds, skip: (q.page - 1) * take, take }),
+      this.issues.totals(),
+      this.programs.options(),
+    ]);
+    const [views, names] = await Promise.all([this.issues.views(rows), this.prisma.client.company.findMany({ where: { id: { in: rows.map((r) => r.companyId) } }, select: { id: true, name: true } })]);
+    const companyName = new Map(names.map((c) => [c.id, c.name]));
+    const title = new Map(programs.map((p) => [p.id, p.title]));
+    return {
+      rows: views.map((v, i) => ({ ...v, company: { id: rows[i]!.companyId, name: companyName.get(rows[i]!.companyId) ?? '—' }, program: { id: rows[i]!.programId, title: title.get(rows[i]!.programId) ?? '—' } })),
+      total,
+      page: q.page,
+      pageSize: take,
+      counts,
+      programs,
+    };
   }
 }

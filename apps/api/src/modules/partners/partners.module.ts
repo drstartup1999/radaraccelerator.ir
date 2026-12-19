@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PartnersImportTarget } from './import-target.js';
 import { AccessModule } from '../access/access.module.js';
 import { CompaniesModule } from '../companies/companies.service.js';
 import { FilesModule } from '../files/files.module.js';
@@ -11,7 +12,7 @@ import { PartnersService } from './partners.service.js';
 @Module({
   imports: [AccessModule, ProgramsModule, IdentityModule, CompaniesModule, FilesModule],
   controllers: [AdminPartnersController, CompanyPartnersController],
-  providers: [PartnersService],
+  providers: [PartnersService, PartnersImportTarget],
   exports: [PartnersService],
 })
 export class PartnersModule {}

@@ -12,12 +12,14 @@ import { ReportService } from './report.service.js';
 import { RoadmapService } from './roadmap.service.js';
 import { ProgramTasksAdminController, ProgramTasksAdminService } from './task-admin.js';
 import { TaskService } from './task.service.js';
+import { AccelerationReportSources } from './report-source.js';
+import { CompaniesModule } from '../companies/companies.service.js';
 
 /** Acceleration: program roadmap templates and company roadmaps (6.1a), program tasks and company tasks (6.1b), reporting activities and company reports (6.1c), council project evaluations (6.5b), issues and corrective actions (6.5c). */
 @Module({
-  imports: [AccessModule, ProgramsModule, IdentityModule, FilesModule, FormsModule],
+  imports: [AccessModule, ProgramsModule, IdentityModule, FilesModule, FormsModule, CompaniesModule],
   controllers: [RoadmapAdminController, ProgramTasksAdminController, ProgramReportsAdminController],
-  providers: [RoadmapService, RoadmapAdminService, TaskService, ProgramTasksAdminService, ReportService, ProgramReportsAdminService, ProjectEvaluationService, IssueService],
+  providers: [RoadmapService, RoadmapAdminService, TaskService, ProgramTasksAdminService, ReportService, ProgramReportsAdminService, ProjectEvaluationService, IssueService, AccelerationReportSources],
   exports: [RoadmapService, TaskService, ReportService, ProjectEvaluationService, IssueService],
 })
 export class AccelerationModule {}

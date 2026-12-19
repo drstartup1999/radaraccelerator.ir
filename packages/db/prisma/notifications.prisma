@@ -1,0 +1,81 @@
+// Module: notifications — in-app notifications (Admin §9.2; 7.4a, P-69). One row per recipient; the text is
+// written when the event happens, so later template changes never rewrite what someone already received.
+
+/// One notification for one person.
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  /// The domain event that caused it, e.g. task.assigned.
+  type      String
+  /// company: shown in the company workspace; staff: shown in the staff workspaces.
+  audience  String
+  title     String
+  body      String
+  /// The record it opens: task, report, event, ticket, order, application.
+  refKind   String
+  refId     String    @db.Uuid
+  companyId String?   @db.Uuid
+  actorId   String?   @db.Uuid
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+
+  @@index([userId, audience, createdAt])
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+/// An admin's wording and channels for one notification type (7.4b, P-70). No row = the built-in default.
+model NotificationSetting {
+  type        String   @id
+  enabled     Boolean  @default(true)
+  title       String
+  body        String
+  sms         Boolean  @default(false)
+  email       Boolean  @default(false)
+  version     Int      @default(1)
+  updatedById String   @db.Uuid
+  updatedAt   DateTime @updatedAt
+
+  @@map("notification_settings")
+}
+
+/// One attempt to send a notification by SMS or email, with its outcome.
+model NotificationDelivery {
+  id             String   @id @default(uuid()) @db.Uuid
+  notificationId String   @db.Uuid
+  /// sms | email
+  channel        String
+  /// sent | failed | skipped
+  status         String
+  detail         String   @default("")
+  createdAt      DateTime @default(now())
+
+  @@index([notificationId])
+  @@map("notification_deliveries")
+}
+
+/// An announcement from the accelerator team to participating companies (Company §13.5 G; 7.4c, P-71).
+/// Sent once and never edited; the companies it reached are kept with it.
+model Announcement {
+  id          String                  @id @default(uuid()) @db.Uuid
+  title       String
+  body        String
+  /// null = every program's participants.
+  programId   String?                 @db.Uuid
+  createdById String                  @db.Uuid
+  createdAt   DateTime                @default(now())
+  recipients  AnnouncementRecipient[]
+
+  @@index([createdAt])
+  @@map("announcements")
+}
+
+model AnnouncementRecipient {
+  announcementId String       @db.Uuid
+  companyId      String       @db.Uuid
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Restrict)
+
+  @@id([announcementId, companyId])
+  @@index([companyId])
+  @@map("announcement_recipients")
+}

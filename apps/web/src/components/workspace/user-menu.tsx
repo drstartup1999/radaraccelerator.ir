@@ -6,6 +6,7 @@ import { ArrowLeftRight, ChevronDown, LifeBuoy, LogOut, UserRound } from 'lucide
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { COMPANY_SUPPORT } from '@/components/support/paths';
 import { api } from '@/lib/client-api';
 
 export function UserMenu({ me, current }: { me: Me; current: WorkspaceKey }) {
@@ -73,11 +74,18 @@ export function UserMenu({ me, current }: { me: Me; current: WorkspaceKey }) {
               تنظیمات حساب
               <span className="ms-auto text-xs">به‌زودی</span>
             </span>
-            <span role="menuitem" aria-disabled className={cn(item, 'cursor-default text-muted')}>
-              <LifeBuoy className="size-4" aria-hidden />
-              راهنما و پشتیبانی
-              <span className="ms-auto text-xs">به‌زودی</span>
-            </span>
+            {current === 'company' ? (
+              <Link role="menuitem" href={COMPANY_SUPPORT} className={item} onClick={() => setOpen(false)}>
+                <LifeBuoy className="size-4 text-muted" aria-hidden />
+                راهنما و پشتیبانی
+              </Link>
+            ) : (
+              <span role="menuitem" aria-disabled className={cn(item, 'cursor-default text-muted')}>
+                <LifeBuoy className="size-4" aria-hidden />
+                راهنما و پشتیبانی
+                <span className="ms-auto text-xs">به‌زودی</span>
+              </span>
+            )}
             <button type="button" role="menuitem" onClick={logout} disabled={busy} className={cn(item, 'w-full text-danger')}>
               <LogOut className="size-4" aria-hidden />
               {busy ? 'در حال خروج…' : 'خروج از حساب'}

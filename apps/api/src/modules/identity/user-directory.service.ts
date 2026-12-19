@@ -26,6 +26,13 @@ export class UserDirectoryService {
     return new Map(rows.map((u) => [u.id, { id: u.id, fullName: u.fullName, active: u.status === 'active', mobile: u.mobile }]));
   }
 
+  /** Where notifications can reach these users by SMS and email (7.4b); email is optional. */
+  async channels(ids: readonly string[]): Promise<Map<string, { mobile: string; email: string | null }>> {
+    if (!ids.length) return new Map();
+    const rows = await this.prisma.client.user.findMany({ where: { id: { in: [...new Set(ids)] }, status: 'active' }, select: { id: true, mobile: true, email: true } });
+    return new Map(rows.map((u) => [u.id, { mobile: u.mobile, email: u.email }]));
+  }
+
   /** Which of these users have ever signed in (a team member added by the owner may not have yet). */
   async signedIn(ids: readonly string[]): Promise<Set<string>> {
     if (!ids.length) return new Set();

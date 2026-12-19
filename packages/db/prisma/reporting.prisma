@@ -1,0 +1,51 @@
+// Module: reporting — the report builder's saved reports (Admin §10.1; 7.3b, P-63).
+
+/// A report definition an admin saved: data source, columns, filters, sort and search. Shared ones are open to
+/// every admin who may read the source; only the owner (or an admin with system.manage) changes or deletes it.
+model SavedReport {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  description String   @default("")
+  source      String
+  /// ReportDefinition (packages/contracts/src/report-builder.ts)
+  definition  Json
+  shared      Boolean  @default(false)
+  ownerId     String   @db.Uuid
+  version     Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([ownerId])
+  @@index([shared])
+  @@map("saved_reports")
+}
+
+/// One data import (Admin §10.3; 7.3c, P-64): the file as read, the column mapping, the preview and the final
+/// result of every row. Kept after the import as its record; the file itself is not stored.
+model ImportJob {
+  id         String    @id @default(uuid()) @db.Uuid
+  target     String
+  fileName   String
+  /// sha256 of the uploaded bytes
+  fileHash   String
+  /// mapping | preview | done | cancelled
+  status     String    @default("mapping")
+  headers    Json
+  /// string[][] — the data rows (header excluded)
+  rows       Json
+  /// { [fieldKey]: headerIndex | null }
+  mapping    Json      @default("{}")
+  /// ImportRowResult[]
+  results    Json      @default("[]")
+  /// ImportCounts
+  counts     Json      @default("{}")
+  actorId    String    @db.Uuid
+  version    Int       @default(1)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  finishedAt DateTime?
+
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+  @@map("import_jobs")
+}

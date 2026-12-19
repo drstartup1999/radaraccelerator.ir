@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { COACH_COMPANIES } from '@/components/coach/bits';
 import { CoachCompanyFilters } from '@/components/coach/company-filters';
 import { CoachCompanyList } from '@/components/coach/company-list';
+import { CompaniesTabs } from '@/components/crm/pages';
 import { requireModule } from '@/components/workspace/workspace-route';
 import { formatNumber } from '@/lib/format';
 import { getCoachCompanies } from '@/lib/server-api';
@@ -26,6 +27,7 @@ export default async function CoachCompaniesPage({ searchParams }: { searchParam
         <h1 className="text-2xl font-bold md:text-[28px]">شرکت‌ها و پروفایل‌ها</h1>
         <p className="mt-1 text-muted">{data ? `${formatNumber(data.total)} شرکت. ` : ''}همه‌ی شرکت‌های برنامه‌های شما از ارسال درخواست به بعد.</p>
       </div>
+      <CompaniesTabs ws="coach" active="companies" />
       <Card className="min-w-0 overflow-hidden p-0">
         {data ? <CoachCompanyFilters programs={data.programs} counts={data.counts} /> : null}
         <div className="border-t border-border">

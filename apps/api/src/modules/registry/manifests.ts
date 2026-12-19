@@ -21,6 +21,7 @@ import programs from '../programs/module.manifest.js';
 import reporting from '../reporting/module.manifest.js';
 import support from '../support/module.manifest.js';
 import workspace from '../workspace/module.manifest.js';
+import backup from '../backup/module.manifest.js';
 // gen:module-imports
 
 export const MANIFESTS: ModuleManifest[] = [
@@ -45,5 +46,6 @@ export const MANIFESTS: ModuleManifest[] = [
   cms,
   crm,
   reporting,
+  backup,
   // gen:module-list
 ];

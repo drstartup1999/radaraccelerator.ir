@@ -11,6 +11,7 @@ import {
 } from '@radar/contracts';
 import type { z } from 'zod';
 import type { reportReviewSchema, reportSaveSchema } from '@radar/contracts';
+import { DomainEvents } from '../../core/events.js';
 import { PrismaService } from '../../core/prisma.service.js';
 import { ReportService, type ReportOwner } from '../acceleration/report.service.js';
 import { TaskService } from '../acceleration/task.service.js';
@@ -41,6 +42,7 @@ export class CompanyReportsService {
     private readonly roadmaps: CompanyRoadmapsService,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly events: DomainEvents,
   ) {}
 
   async owners(enrollments: EnrollmentRef[]): Promise<ReportOwner[]> {
@@ -79,6 +81,7 @@ export class CompanyReportsService {
     const { activityId, dueOn } = key(k);
     const done = await this.reports.review(actor.id, owner, activityId, dueOn, input);
     await this.audit.record({ actorId: actor.id, action: 'report.reviewed', entityType: 'company', entityId: companyId, ip: actor.ip, data: { activityId, dueOn, title: done.title, submission: done.number, verdict: input.verdict } });
+    await this.events.publish({ type: 'report.reviewed', actorId: actor.id, audience: { companyIds: [companyId] }, ref: { kind: 'report', id: activityId, companyId }, subject: done.title });
     return this.staffDetail(actor.id, companyId, k);
   }
 

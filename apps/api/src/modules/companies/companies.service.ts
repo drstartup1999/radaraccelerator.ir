@@ -109,11 +109,66 @@ export class CompaniesService {
     return rows.map((r) => ({ id: r.company.id, name: r.company.name, programId: r.programId })).sort((a, b) => a.name.localeCompare(b.name, 'fa'));
   }
 
+  /**
+   * Every enrollment with its company, newest first, for the report builder and for other modules' report
+   * sources (P-63). `position` is the lifecycle position the workspaces gate on, or rejected / withdrawn.
+   */
+  async enrollmentRows(limit: number): Promise<EnrollmentRow[]> {
+    const rows = await this.prisma.client.enrollment.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+      include: {
+        company: { select: { id: true, name: true, nationalId: true, sector: true, profile: true, createdAt: true, _count: { select: { members: { where: { inviteStatus: 'active' } } } } } },
+        coaches: { where: { untilAt: null }, select: { coachUserId: true } },
+      },
+    });
+    return rows.map((e) => {
+      const p = (e.company.profile ?? {}) as { city?: string | null };
+      const position: EnrollmentRow['position'] =
+        e.subStatus === 'rejected' || e.subStatus === 'withdrawn' ? e.subStatus
+          : e.level === 'accepted' ? (e.subStatus === 'graduated' ? 'graduated' : 'participant')
+          : e.level;
+      return {
+        enrollmentId: e.id,
+        companyId: e.company.id,
+        companyName: e.company.name,
+        nationalId: e.company.nationalId,
+        sector: e.company.sector,
+        city: p.city ?? null,
+        companyCreatedAt: e.company.createdAt,
+        programId: e.programId,
+        position,
+        enrolledAt: e.createdAt,
+        updatedAt: e.updatedAt,
+        graduatedAt: e.graduatedAt,
+        members: e.company._count.members,
+        coachIds: e.coaches.map((c) => c.coachUserId),
+      };
+    });
+  }
+
   /** Companies a user is an active member of. */
   async companiesOf(userId: string): Promise<string[]> {
     const rows = await this.prisma.client.companyMember.findMany({ where: { userId, inviteStatus: 'active' }, select: { companyId: true } });
     return rows.map((r) => r.companyId);
   }
+}
+
+export interface EnrollmentRow {
+  enrollmentId: string;
+  companyId: string;
+  companyName: string;
+  nationalId: string | null;
+  sector: string | null;
+  city: string | null;
+  companyCreatedAt: Date;
+  programId: string;
+  position: 'registered' | 'applicant' | 'participant' | 'graduated' | 'rejected' | 'withdrawn';
+  enrolledAt: Date;
+  updatedAt: Date;
+  graduatedAt: Date | null;
+  members: number;
+  coachIds: string[];
 }
 
 @Module({ providers: [CompaniesService], exports: [CompaniesService] })

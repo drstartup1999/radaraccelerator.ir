@@ -1,5 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Req } from '@nestjs/common';
-import { correctiveActionInputSchema, correctiveStatusSchema, issueCreateSchema, issueReopenSchema, issueResolveSchema, issueUpdateSchema, type CoachIssuesView } from '@radar/contracts';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
+import { adminIssueQuerySchema, correctiveActionInputSchema, correctiveStatusSchema, issueCreateSchema, issueReopenSchema, issueResolveSchema, issueUpdateSchema, type AdminIssuesView, type CoachIssuesView } from '@radar/contracts';
 import type { z } from 'zod';
 import { clientIp, CurrentUser, type RadarRequest, type SessionUser } from '../../core/http.js';
 import { RequireCapability } from '../access/capability.guard.js';
@@ -51,5 +51,17 @@ export class CoachIssuesController {
   @HttpCode(204)
   status(@CurrentUser() user: SessionUser, @Req() req: RadarRequest, @Param('companyId', ParseUUIDPipe) companyId: string, @Param('id', ParseUUIDPipe) id: string, @Param('actionId', ParseUUIDPipe) actionId: string, @Body({ schema: correctiveStatusSchema }) body: z.output<typeof correctiveStatusSchema>): Promise<void> {
     return this.service.setActionStatus(actor(user, req), companyId, id, actionId, body.status);
+  }
+}
+
+/** Admin › Companies & CRM › Issues and risks: read-only overview across companies (7.3d2, P-66; companies.view). */
+@Controller('admin/issues')
+@RequireCapability('admin.companies')
+export class AdminIssuesController {
+  constructor(private readonly service: CompanyIssuesService) {}
+
+  @Get()
+  list(@Query({ schema: adminIssueQuerySchema }) query: z.output<typeof adminIssueQuerySchema>): Promise<AdminIssuesView> {
+    return this.service.adminList(query);
   }
 }

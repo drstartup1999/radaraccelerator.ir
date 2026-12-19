@@ -10,6 +10,8 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { ProgramsModule } from '../programs/programs.module.js';
 import { AdmissionDecisionsService } from './admission-decisions.service.js';
 import { CompaniesAdminService } from './companies-admin.service.js';
+import { CompaniesModule } from './companies.service.js';
+import { CompaniesReportSource } from './report-source.js';
 
 /** Admin › Companies. Reading needs companies.view (the nav item); tagging coaches needs companies.manage. */
 @Controller('admin/companies')
@@ -90,8 +92,8 @@ export class ProgramApplicantsController {
 
 /** Separate from CompaniesModule, which identity imports, so this one can use identity without a cycle. */
 @Module({
-  imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule],
+  imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule, CompaniesModule],
   controllers: [CompaniesAdminController, ProgramApplicantsController],
-  providers: [CompaniesAdminService, AdmissionDecisionsService],
+  providers: [CompaniesAdminService, AdmissionDecisionsService, CompaniesReportSource],
 })
 export class CompaniesAdminModule {}

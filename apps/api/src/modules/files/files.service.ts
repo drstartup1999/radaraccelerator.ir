@@ -1,4 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { createWriteStream } from 'node:fs';
+import { mkdir, readFile, readdir, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import type { Readable } from 'node:stream';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { cleanFileName, FILE_KIND_LABELS, kindOfMime, type FileKind, type FileMeta } from '@radar/contracts';
@@ -9,7 +13,7 @@ import { PrismaService } from '../../core/prisma.service.js';
 import { createStorage, type ByteRange, type FileStorage } from './storage.js';
 
 /** Company files belong to one company; library files to the shared educational library (6.2a, P-45). */
-export type FileOwner = { type: 'company'; id: string } | { type: 'library'; id: typeof LIBRARY_OWNER_ID } | { type: 'partners'; id: typeof PARTNERS_OWNER_ID };
+export type FileOwner = { type: 'company'; id: string } | { type: 'library'; id: typeof LIBRARY_OWNER_ID } | { type: 'partners'; id: typeof PARTNERS_OWNER_ID } | { type: 'crm'; id: string };
 export const LIBRARY_OWNER_ID = '00000000-0000-4000-8000-00000000000a';
 export const LIBRARY_OWNER = { type: 'library', id: LIBRARY_OWNER_ID } as const;
 /** Partner logos (6.4b, P-50). */
@@ -144,5 +148,52 @@ export class FilesService {
     const row = await this.prisma.client.storedFile.findFirst({ where: { id, ownerType: owner.type, ownerId: owner.id, OR: [{ deletedAt: null }, { linkedId: { not: null } }] } });
     if (!row) throw new NotFoundException('فایل پیدا نشد.');
     return row;
+  }
+
+  // ─── Backup and recovery (7.3e, P-67) ─────────────────────────────────────────
+
+  /**
+   * Copies the bytes of every stored file (deleted ones too: a restored database may still point at them) into
+   * `dir`, keeping the storage keys as paths. Returns how many files and bytes were copied.
+   */
+  async exportAll(dir: string): Promise<{ count: number; bytes: number }> {
+    let count = 0;
+    let bytes = 0;
+    let cursor: string | undefined;
+    for (;;) {
+      const rows = await this.prisma.client.storedFile.findMany({ select: { id: true, storageKey: true }, orderBy: { id: 'asc' }, take: 500, ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}) });
+      if (!rows.length) break;
+      for (const r of rows) {
+        if (!(await this.storage.exists(r.storageKey))) continue;
+        const target = path.join(dir, ...r.storageKey.split('/'));
+        await mkdir(path.dirname(target), { recursive: true });
+        await pipeline(await this.storage.get(r.storageKey), createWriteStream(target, { flags: 'wx' }));
+        bytes += (await stat(target)).size;
+        count++;
+      }
+      cursor = rows[rows.length - 1]!.id;
+    }
+    return { count, bytes };
+  }
+
+  /** Puts back every file of a backup folder that storage no longer has; existing files are never overwritten. */
+  async importMissing(dir: string): Promise<number> {
+    let restored = 0;
+    const walk = async (rel: string[]): Promise<void> => {
+      const entries = await readdir(path.join(dir, ...rel), { withFileTypes: true }).catch(() => []);
+      for (const e of entries) {
+        if (e.isDirectory()) await walk([...rel, e.name]);
+        else if (e.isFile()) {
+          const key = [...rel, e.name].join('/');
+          if (await this.storage.exists(key)) continue;
+          const row = await this.prisma.client.storedFile.findFirst({ where: { storageKey: key }, select: { mime: true } });
+          if (!row) continue;
+          await this.storage.put(key, await readFile(path.join(dir, ...rel, e.name)), row.mime);
+          restored++;
+        }
+      }
+    };
+    await walk([]);
+    return restored;
   }
 }

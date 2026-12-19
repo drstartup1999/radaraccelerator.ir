@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -13,6 +16,7 @@ process.env.OTP_DEV_FIXED_CODE = '11111';
 process.env.APP_ENV = 'test';
 process.env.OTP_MAX_PER_IP_HOUR = '100000';
 process.env.WEB_ORIGIN = 'http://localhost:3000';
+process.env.BACKUP_DIR = mkdtempSync(path.join(tmpdir(), 'radar-backup-test-'));
 
 let app: INestApplication;
 let prisma: PrismaService;
@@ -1148,6 +1152,11 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
     const todo = (await http().get('/coach/admission').set('Cookie', coach).expect(200)).body;
     const row = todo.rows.find((r: { applicationId: string }) => r.applicationId === applicationId);
     expect(row).toMatchObject({ current: { kind: 'cv_review', state: 'current' }, actionable: true, doneCount: 1 });
+    // P-71: the program's coaches hear that the CV review waits for them; the company does not.
+    const coachId = (await http().get('/me').set('Cookie', coach).expect(200)).body.id;
+    const asked = await prisma.client.notification.findMany({ where: { refId: applicationId, type: 'evaluation.requested' } });
+    expect(asked.map((n) => n.userId)).toContain(coachId);
+    expect(asked.every((n) => n.audience === 'staff')).toBe(true);
     await http().get('/coach/admission').set('Cookie', cookie).expect(403);
     await http().post(`/coach/admission/applications/${applicationId}/evaluations`).set('Cookie', other).send({ stage: 'cv_review' }).expect(404);
     // Only the current stage can be evaluated.
@@ -1443,6 +1452,9 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       await councilEvaluate(await signIn('09000000015'), applicationId, { ccteam: 4, ccproduct: 5, ccmarket: 4, ccfit: 5 }, 'هر دو آماده‌اند.');
       await http().post(`/admin/programs/${OPEN_PROGRAM}/applicants/${applicationId}/announce`).set('Cookie', admin).send({ message: msg }).expect(200);
       const dash = (await http().get('/workspace/company/dashboard').set('Cookie', cookie).expect(200)).body;
+      // P-69: the result is announced in a notification that never carries the outcome or the score.
+      const note = await prisma.client.notification.findFirstOrThrow({ where: { refId: applicationId, type: 'admission.announced' } });
+      expect(note.body).not.toMatch(/پذیرفته|رد|امتیاز/);
       return { cookie, companyId: dash.company.id as string };
     }
 
@@ -1480,6 +1492,8 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       await http().post(tasksUrl).set('Cookie', coach).send({ title: 'تحلیل بازار', description: 'بازار هدف را تحلیل کنید.', assigneeId: '00000000-0000-4000-8000-000000000000' }).expect(400);
       let task = (await http().post(tasksUrl).set('Cookie', coach).send({ programTaskId: saved.tasks[0].id, title: 'تحلیل بازار هدف', description: 'بازار هدف اول را با داده‌ی گمرک تحلیل کنید.', deliverables: ['گزارش تحلیل بازار'], priority: 'high', dueOn: '2020-02-01', assigneeId: memberId, fileIds: [resource.id] }).expect(201)).body;
       expect(task).toMatchObject({ source: 'program', status: 'open', overdue: true, resources: [{ id: resource.id }], changes: [{ summary: 'وظیفه‌ی «تحلیل بازار هدف» محول شد' }] });
+      // P-69: every company member hears of the new task; the coach who assigned it does not.
+      expect(await prisma.client.notification.findMany({ where: { refId: task.id, type: 'task.assigned' }, select: { userId: true, audience: true, body: true } })).toEqual([{ userId: memberId, audience: 'company', body: 'وظیفه‌ی «تحلیل بازار هدف» برای شرکت شما ثبت شد.' }]);
       const own = (await http().post(tasksUrl).set('Cookie', coach).send({ title: 'معرفی به نماینده', description: 'با نماینده‌ی محلی جلسه بگذارید و نتیجه را بنویسید.' }).expect(201)).body;
       expect(own).toMatchObject({ source: 'coach', assignee: null, dueOn: null });
 
@@ -2184,6 +2198,19 @@ describe('company application: draft, autosave, submit with snapshot (Company sp
       const otherMember = (await http().get(`/coach/monitoring/${other.companyId}/issues`).set('Cookie', coach).expect(200)).body.people.company[0].id;
       await http().post(base).set('Cookie', coach).send({ ...body, actions: [{ ...body.actions[0], ownerUserId: otherMember }] }).expect(400);
       const { id } = (await http().post(base).set('Cookie', coach).send(body).expect(201)).body;
+
+      // Admins see every company's issues read-only (P-66); finance admins and companies do not.
+      const admin = await signIn('09000000021');
+      const all = (await http().get('/admin/issues').query({ severity: 'high', overdue: '1' }).set('Cookie', admin).expect(200)).body;
+      const row = all.rows.find((r: { id: string }) => r.id === id);
+      expect(row).toMatchObject({ company: { id: companyId }, status: 'open', severity: 'high' });
+      expect(all.counts.open).toBeGreaterThanOrEqual(1);
+      expect(all.counts.overdueActions).toBeGreaterThanOrEqual(1);
+      const byName = (await http().get('/admin/issues').query({ q: row.company.name }).set('Cookie', admin).expect(200)).body;
+      expect(byName.rows.map((r: { id: string }) => r.id)).toContain(id);
+      expect((await http().get('/admin/issues').query({ status: 'resolved' }).set('Cookie', admin).expect(200)).body.rows.map((r: { id: string }) => r.id)).not.toContain(id);
+      await http().get('/admin/issues').set('Cookie', await signIn('09000000022')).expect(403);
+      await http().get('/admin/issues').set('Cookie', company).expect(403);
 
       let v = (await http().get(base).set('Cookie', coach).expect(200)).body;
       const issue = v.issues[0];
@@ -2913,5 +2940,626 @@ describe('finance reports and CSV exports (P-59)', () => {
     }
     const exported = await prisma.client.auditLog.findMany({ where: { action: 'finance.exported', actorId: (await prisma.client.user.findUniqueOrThrow({ where: { mobile: FINANCE } })).id }, orderBy: { at: 'desc' }, take: 3 });
     expect(exported.map((e) => (e.data as { kind: string }).kind).sort()).toEqual(['orders', 'payments', 'refunds']);
+  });
+});
+
+describe('support tickets (P-60)', () => {
+  const AGENT = '09000000024';
+  const uniq = () => `09${String(Date.now()).slice(-6)}${Math.floor(Math.random() * 900 + 100)}`;
+  async function registered(name: string) {
+    const mobile = uniq();
+    await clearOtp(mobile);
+    await http().post('/auth/otp/request').send({ mobile, purpose: 'register' }).expect(200);
+    const res = await http().post('/auth/register').send({ fullName: 'عضو اول', companyName: name, mobile, code: '11111' }).expect(200);
+    return { mobile, cookie: ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('radar_session='))!.split(';')[0]! };
+  }
+  const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+
+  it('company members share tickets; support answers, assigns and closes; history and internal notes stay internal', async () => {
+    const a = await registered(`[آزمایشی] شرکت تیکت ${Date.now()}`);
+    const companyId = (await prisma.client.companyMember.findFirstOrThrow({ where: { user: { mobile: a.mobile } } })).companyId;
+    // A second member of the same company (added directly).
+    const second = await prisma.client.user.create({ data: { mobile: uniq(), fullName: 'عضو دوم', roles: { create: { role: 'company_member' } } } });
+    await prisma.client.companyMember.create({ data: { companyId, userId: second.id } });
+    const b = await signIn(second.mobile);
+    const other = await registered('[آزمایشی] شرکت دیگر تیکت');
+
+    const list0 = (await http().get('/workspace/company/support').set('Cookie', a.cookie).expect(200)).body;
+    expect(list0.categories.map((c: { name: string }) => c.name)).toEqual(['مشکل فنی', 'مالی و پرداخت', 'دسترسی به حساب', 'استفاده از سامانه', 'سایر موارد']);
+    const finance = list0.categories[1].id;
+
+    // Attachment first, then the ticket.
+    const file = (await http().post('/workspace/company/support/files').query({ name: 'رسید.pdf' }).set('Cookie', a.cookie).set('Content-Type', 'application/octet-stream').send(PDF).expect(201)).body;
+    await http().post('/workspace/company/support').set('Cookie', a.cookie).send({ categoryId: finance, subject: 'کم', body: 'کوتاه' }).expect(400);
+    const t = (await http().post('/workspace/company/support').set('Cookie', a.cookie).send({ categoryId: finance, subject: 'فاکتور سفارش صادر نشد', body: 'پرداخت موفق بود ولی فاکتور نمی‌بینیم.', fileIds: [file.id] }).expect(201)).body;
+    expect(t).toMatchObject({ status: 'open', priority: 'normal', category: { name: 'مالی و پرداخت' }, createdByName: 'عضو اول', canReply: true, canClose: true, canRate: false });
+    expect(t.number).toMatch(/^TK-\d{6}$/);
+    expect(t.thread[0].files[0]).toMatchObject({ id: file.id, name: 'رسید.pdf' });
+
+    // The other member sees and answers it; another company never does.
+    expect((await http().get('/workspace/company/support').set('Cookie', b).expect(200)).body.tickets.map((x: { id: string }) => x.id)).toContain(t.id);
+    await http().get(`/workspace/company/support/${t.id}`).set('Cookie', other.cookie).expect(404);
+    await http().get(`/workspace/company/support/${t.id}/files/${file.id}`).set('Cookie', other.cookie).expect(404);
+    await http().get(`/workspace/company/support/${t.id}/files/${file.id}`).set('Cookie', b).expect(200);
+    // A coach has no support area; a finance admin may not work tickets.
+    await http().get('/admin/support/tickets').set('Cookie', await signIn('09000000011')).expect(403);
+    await http().get('/admin/support/tickets').set('Cookie', await signIn('09000000022')).expect(403);
+
+    // Support: the queue, an internal note, then a public reply (which also takes the ticket).
+    const agent = await signIn(AGENT);
+    const q = (await http().get('/admin/support/tickets').query({ filter: 'unassigned', q: 'فاکتور سفارش' }).set('Cookie', agent).expect(200)).body;
+    expect(q.items.map((x: { id: string }) => x.id)).toContain(t.id);
+    expect(q.agents.map((x: { name: string }) => x.name)).toContain('کارشناس پشتیبانی آزمایشی');
+    expect((await http().get('/admin/support/tickets').query({ q: t.number }).set('Cookie', agent).expect(200)).body.items[0].id).toBe(t.id);
+    let v = (await http().get(`/admin/support/tickets/${t.id}`).set('Cookie', agent).expect(200)).body;
+    expect(v).toMatchObject({ canManage: true, assignee: null, company: { id: companyId } });
+    v = (await http().post(`/admin/support/tickets/${t.id}/messages`).set('Cookie', agent).send({ body: 'سفارش را در مالی بررسی کنید.', internal: true }).expect(200)).body;
+    expect(v).toMatchObject({ status: 'open', firstResponseAt: null, assignee: null });
+    v = (await http().put(`/admin/support/tickets/${t.id}`).set('Cookie', agent).send({ priority: 'urgent', version: v.version }).expect(200)).body;
+    await http().put(`/admin/support/tickets/${t.id}`).set('Cookie', agent).send({ priority: 'important', version: v.version - 1 }).expect(409);
+    await http().put(`/admin/support/tickets/${t.id}`).set('Cookie', agent).send({ assigneeId: second.id, version: v.version }).expect(400);
+    v = (await http().post(`/admin/support/tickets/${t.id}/messages`).set('Cookie', agent).send({ body: 'فاکتور صادر شد؛ از صفحه‌ی سفارش ببینید.', status: 'waiting_user' }).expect(200)).body;
+    expect(v).toMatchObject({ status: 'waiting_user', priority: 'urgent', assignee: { name: 'کارشناس پشتیبانی آزمایشی' } });
+    expect(v.firstResponseAt).not.toBeNull();
+    expect(v.thread.map((m: { internal: boolean }) => m.internal)).toEqual([false, true, false]);
+    expect(v.history.map((h: { kind: string }) => h.kind)).toEqual(['created', 'priority', 'assigned', 'status']);
+
+    // The company never sees the note; writing back puts the ticket in the queue again.
+    let c = (await http().get(`/workspace/company/support/${t.id}`).set('Cookie', b).expect(200)).body;
+    expect(c.thread).toHaveLength(2);
+    expect(JSON.stringify(c)).not.toContain('در مالی بررسی');
+    expect(c).toMatchObject({ status: 'waiting_user', assigneeName: 'کارشناس پشتیبانی آزمایشی' });
+    expect(c.history).toBeUndefined();
+    c = (await http().post(`/workspace/company/support/${t.id}/messages`).set('Cookie', b).send({ body: 'دیدیم، ممنون.' }).expect(200)).body;
+    expect(c.status).toBe('open');
+    expect((await http().get('/admin/support/tickets').query({ filter: 'awaiting' }).set('Cookie', agent).expect(200)).body.items.map((x: { id: string }) => x.id)).toContain(t.id);
+
+    // Close, rate once, reopen (clears the rating), close again.
+    c = (await http().post(`/workspace/company/support/${t.id}/close`).set('Cookie', a.cookie).send({ version: c.version }).expect(200)).body;
+    expect(c).toMatchObject({ status: 'closed', canReply: false, canRate: true, canReopen: true });
+    await http().post(`/workspace/company/support/${t.id}/messages`).set('Cookie', a.cookie).send({ body: 'سلام دوباره' }).expect(409);
+    c = (await http().post(`/workspace/company/support/${t.id}/rating`).set('Cookie', a.cookie).send({ rating: 5, comment: 'سریع بود' }).expect(200)).body;
+    expect(c.rating).toMatchObject({ value: 5, comment: 'سریع بود' });
+    await http().post(`/workspace/company/support/${t.id}/rating`).set('Cookie', b).send({ rating: 1 }).expect(409);
+    c = (await http().post(`/workspace/company/support/${t.id}/reopen`).set('Cookie', b).send({ version: c.version }).expect(200)).body;
+    expect(c).toMatchObject({ status: 'open', rating: null });
+    v = (await http().post(`/admin/support/tickets/${t.id}/close`).set('Cookie', agent).send({ version: c.version }).expect(200)).body;
+    expect(v.status).toBe('closed');
+    expect(v.history.map((h: { kind: string }) => h.kind)).toEqual(['created', 'priority', 'assigned', 'status', 'status', 'closed', 'rated', 'reopened', 'closed']);
+    const actions = (await prisma.client.auditLog.findMany({ where: { entityId: t.id }, orderBy: { at: 'asc' } })).map((x) => x.action);
+    expect(actions).toEqual(expect.arrayContaining(['ticket.created', 'ticket.note', 'ticket.priority', 'ticket.replied', 'ticket.closed', 'ticket.rated', 'ticket.reopened']));
+  });
+
+  it('desk settings: working hours, categories, canned responses and the performance report (P-61)', async () => {
+    const agent = await signIn(AGENT);
+    const coach = await signIn('09000000011');
+    const finance = await signIn('09000000022');
+    const a = await registered(`[آزمایشی] شرکت ساعات کاری ${Date.now()}`);
+    for (const path of ['/admin/support/hours', '/admin/support/categories', '/admin/support/responses', '/admin/support/report']) {
+      await http().get(path).set('Cookie', coach).expect(403);
+      await http().get(path).set('Cookie', finance).expect(403);
+    }
+
+    // Working hours: none yet → no status for companies; tickets are always accepted.
+    await prisma.client.supportSettings.deleteMany();
+    let h = (await http().get('/admin/support/hours').set('Cookie', agent).expect(200)).body;
+    expect(h).toMatchObject({ hours: null, version: 0, availability: null, canManage: true });
+    expect((await http().get('/workspace/company/support').set('Cookie', a.cookie).expect(200)).body.availability).toBeNull();
+    const day = (open: boolean, from = '00:00', to = '23:59') => ({ open, from, to });
+    const week = (open: boolean) => Object.fromEntries(['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'].map((k) => [k, day(open)]));
+    await http().put('/admin/support/hours').set('Cookie', agent).send({ days: { ...week(true), sat: day(true, '16:00', '08:00') }, version: 0 }).expect(400);
+    h = (await http().put('/admin/support/hours').set('Cookie', agent).send({ days: week(false), holidays: [{ date: '2027-03-21', label: 'نوروز' }], notice: 'پاسخ‌ها در ساعات کاری داده می‌شود.', version: 0 }).expect(200)).body;
+    expect(h).toMatchObject({ version: 1, availability: { open: false, nextOpenAt: null }, updatedByName: 'کارشناس پشتیبانی آزمایشی' });
+    let list = (await http().get('/workspace/company/support').set('Cookie', a.cookie).expect(200)).body;
+    expect(list.availability).toMatchObject({ open: false, notice: 'پاسخ‌ها در ساعات کاری داده می‌شود.' });
+    const tech = list.categories[0].id;
+    const t1 = (await http().post('/workspace/company/support').set('Cookie', a.cookie).send({ categoryId: tech, subject: 'خارج از ساعت کاری', body: 'این تیکت شب ثبت می‌شود.' }).expect(201)).body;
+    expect((await prisma.client.supportTicket.findUniqueOrThrow({ where: { id: t1.id } })).outsideHours).toBe(true);
+    await http().put('/admin/support/hours').set('Cookie', agent).send({ days: week(true), version: 0 }).expect(409);
+    h = (await http().put('/admin/support/hours').set('Cookie', agent).send({ days: week(true), version: 1 }).expect(200)).body;
+    expect(h.availability.open).toBe(true);
+    const t2 = (await http().post('/workspace/company/support').set('Cookie', a.cookie).send({ categoryId: tech, subject: 'در ساعت کاری', body: 'این تیکت روز ثبت می‌شود.' }).expect(201)).body;
+    expect((await prisma.client.supportTicket.findUniqueOrThrow({ where: { id: t2.id } })).outsideHours).toBe(false);
+
+    // Categories: add, rename, retire (hidden from companies, kept for old tickets), reorder; names are unique.
+    const name = `آموزش و دوره‌ها ${Date.now()}`;
+    let cats = (await http().post('/admin/support/categories').set('Cookie', agent).send({ name, description: 'خرید و دسترسی به دوره‌ها.' }).expect(201)).body;
+    const added = cats.items.find((c: { name: string }) => c.name === name);
+    expect(added).toMatchObject({ active: true, builtIn: false, tickets: 0 });
+    await http().post('/admin/support/categories').set('Cookie', agent).send({ name: 'مشکل فنی' }).expect(400);
+    expect((await http().get('/workspace/company/support').set('Cookie', a.cookie).expect(200)).body.categories.map((c: { name: string }) => c.name)).toContain(name);
+    cats = (await http().post(`/admin/support/categories/${added.id}/move`).set('Cookie', agent).send({ direction: 'up' }).expect(200)).body;
+    const pos = cats.items.findIndex((c: { id: string }) => c.id === added.id);
+    expect(cats.items[pos + 1].id).not.toBe(added.id);
+    cats = (await http().put(`/admin/support/categories/${tech}`).set('Cookie', agent).send({ name: 'مشکل فنی', description: 'خطا و کار نکردن صفحه.', active: false }).expect(200)).body;
+    expect(cats.items.find((c: { id: string }) => c.id === tech)).toMatchObject({ active: false, builtIn: true });
+    expect(cats.items.find((c: { id: string }) => c.id === tech).tickets).toBeGreaterThanOrEqual(2);
+    expect((await http().get('/workspace/company/support').set('Cookie', a.cookie).expect(200)).body.categories.map((c: { id: string }) => c.id)).not.toContain(tech);
+    await http().put(`/admin/support/categories/${tech}`).set('Cookie', agent).send({ name: 'مشکل فنی', description: 'خطا، کار نکردن صفحه یا دکمه، مشکل بارگذاری فایل.', active: true }).expect(200);
+
+    // Canned responses: the ticket's category first in the reply box; edits are versioned.
+    const general = (await http().post('/admin/support/responses').set('Cookie', agent).send({ title: `خوش‌آمد ${Date.now()}`, body: 'سلام، درخواست شما رسید.' }).expect(201)).body;
+    const techTitle = `پاک کردن حافظه‌ی مرورگر ${Date.now()}`;
+    let canned = (await http().post('/admin/support/responses').set('Cookie', agent).send({ title: techTitle, body: 'لطفاً یک بار صفحه را با Ctrl+F5 دوباره باز کنید.', categoryId: tech }).expect(201)).body;
+    expect(canned.items.length).toBeGreaterThanOrEqual(general.items.length + 1);
+    await http().post('/admin/support/responses').set('Cookie', agent).send({ title: techTitle, body: 'تکراری' }).expect(400);
+    const v = (await http().get(`/admin/support/tickets/${t1.id}`).set('Cookie', agent).expect(200)).body;
+    expect(v.canned[0].title).toBe(techTitle);
+    const row = canned.items.find((c: { title: string }) => c.title === techTitle);
+    canned = (await http().put(`/admin/support/responses/${row.id}`).set('Cookie', agent).send({ title: techTitle, body: row.body, categoryId: tech, active: false, version: row.version }).expect(200)).body;
+    await http().put(`/admin/support/responses/${row.id}`).set('Cookie', agent).send({ title: techTitle, body: row.body, active: true, version: row.version }).expect(409);
+    expect((await http().get(`/admin/support/tickets/${t1.id}`).set('Cookie', agent).expect(200)).body.canned.map((c: { title: string }) => c.title)).not.toContain(techTitle);
+
+    // Performance: first response and resolution times, per agent and per category, ratings.
+    await http().post(`/admin/support/tickets/${t1.id}/messages`).set('Cookie', agent).send({ body: 'بررسی شد.' }).expect(200);
+    const c1 = (await http().get(`/workspace/company/support/${t1.id}`).set('Cookie', a.cookie).expect(200)).body;
+    await http().post(`/workspace/company/support/${t1.id}/close`).set('Cookie', a.cookie).send({ version: c1.version }).expect(200);
+    await http().post(`/workspace/company/support/${t1.id}/rating`).set('Cookie', a.cookie).send({ rating: 4 }).expect(200);
+    const r = (await http().get('/admin/support/report').set('Cookie', agent).expect(200)).body;
+    expect(r.range).toMatchObject({ preset: '30d', bucket: 'day', days: 30 });
+    expect(r.totals.created).toBeGreaterThanOrEqual(2);
+    expect(r.totals.createdOutsideHours).toBeGreaterThanOrEqual(1);
+    expect(r.firstResponse.count).toBeGreaterThanOrEqual(1);
+    expect(r.resolution.count).toBeGreaterThanOrEqual(1);
+    expect(r.rating.distribution[3]).toBeGreaterThanOrEqual(1);
+    expect(r.series.reduce((s: number, x: { created: number }) => s + x.created, 0)).toBe(r.totals.created);
+    const me = r.byAgent.find((x: { name: string }) => x.name === 'کارشناس پشتیبانی آزمایشی');
+    expect(me.replies).toBeGreaterThanOrEqual(1);
+    expect(me.firstResponse.count).toBeGreaterThanOrEqual(1);
+    expect(r.byCategory.find((c: { id: string }) => c.id === tech).created).toBeGreaterThanOrEqual(2);
+    await http().get('/admin/support/report').query({ from: '2026-02-01', to: '2025-01-01' }).set('Cookie', agent).expect(400);
+    const actions = (await prisma.client.auditLog.findMany({ where: { action: { startsWith: 'support.' } } })).map((x) => x.action);
+    expect(actions).toEqual(expect.arrayContaining(['support.hours', 'support.category.created', 'support.category.updated', 'support.canned.created', 'support.canned.updated']));
+    await prisma.client.supportSettings.deleteMany();
+  });
+});
+
+describe('activity history (P-62)', () => {
+  it('system admins search the append-only log; others cannot read it', async () => {
+    const admin = await signIn('09000000021');
+    const finance = await signIn('09000000022');
+    const coach = await signIn('09000000011');
+    await http().get('/admin/reports/activity').set('Cookie', finance).expect(403);
+    await http().get('/admin/reports/activity').set('Cookie', coach).expect(403);
+    const all = (await http().get('/admin/reports/activity').set('Cookie', admin).expect(200)).body;
+    expect(all.total).toBeGreaterThan(0);
+    expect(all.items.length).toBeLessThanOrEqual(all.pageSize);
+    expect(all.groups.length).toBeGreaterThan(0);
+    const first = all.items[0];
+    expect(first).toHaveProperty('groupLabel');
+    // Filters: group, actor, record, date range.
+    const auth = (await http().get('/admin/reports/activity').query({ group: 'auth' }).set('Cookie', admin).expect(200)).body;
+    expect(auth.items.every((x: { action: string }) => x.action.startsWith('auth.'))).toBe(true);
+    if (first.actor) {
+      const mine = (await http().get('/admin/reports/activity').query({ actor: first.actor.id }).set('Cookie', admin).expect(200)).body;
+      expect(mine.actor.id).toBe(first.actor.id);
+      expect(mine.items.every((x: { actor: { id: string } | null }) => x.actor?.id === first.actor.id)).toBe(true);
+    }
+    if (first.entityId) {
+      const rec = (await http().get('/admin/reports/activity').query({ entity: first.entityId }).set('Cookie', admin).expect(200)).body;
+      expect(rec.items.map((x: { id: string }) => x.id)).toContain(first.id);
+    }
+    expect((await http().get('/admin/reports/activity').query({ from: '2020-01-01', to: '2020-01-02' }).set('Cookie', admin).expect(200)).body.total).toBe(0);
+    await http().get('/admin/reports/activity').query({ from: '2026-02-01', to: '2025-01-01' }).set('Cookie', admin).expect(400);
+    // The database refuses to change or remove a record.
+    await expect(prisma.client.auditLog.update({ where: { id: first.id }, data: { ip: 'x' } })).rejects.toThrow();
+    await expect(prisma.client.auditLog.delete({ where: { id: first.id } })).rejects.toThrow();
+  });
+});
+
+describe('report builder (P-63)', () => {
+  const r = (def: object) => JSON.stringify(def);
+
+  it('runs definitions over module sources with each source’s permission', async () => {
+    const admin = await signIn('09000000021');
+    const finance = await signIn('09000000022');
+    const agent = await signIn('09000000024');
+    await http().get('/admin/reports/builder').set('Cookie', agent).expect(403);
+
+    const home = (await http().get('/admin/reports/builder').set('Cookie', admin).expect(200)).body;
+    const keys = home.sources.map((s: { key: string }) => s.key);
+    expect(keys).toEqual(['enrollments', 'applications', 'tasks', 'periodic_reports', 'course_progress', 'events', 'mentorship', 'orders', 'tickets']);
+    expect(home.sources.every((s: { locked: string | null; canExport: boolean }) => s.locked === null && s.canExport)).toBe(true);
+
+    // The finance admin reads only finance and cannot export (no reports.export).
+    const fin = (await http().get('/admin/reports/builder').set('Cookie', finance).expect(200)).body;
+    const open = fin.sources.filter((s: { locked: string | null }) => !s.locked).map((s: { key: string }) => s.key);
+    expect(open).toEqual(['orders']);
+    expect(fin.sources.find((s: { key: string }) => s.key === 'orders').canExport).toBe(false);
+    await http().get('/admin/reports/builder/run').query({ r: r({ source: 'enrollments', columns: ['company'] }) }).set('Cookie', finance).expect(403);
+    await http().get('/admin/reports/builder/export').query({ r: r({ source: 'orders', columns: ['number'] }) }).set('Cookie', finance).expect(403);
+
+    // Filters (any/all), sort and search.
+    const all = (await http().get('/admin/reports/builder/run').query({ r: r({ source: 'enrollments', columns: ['company', 'program', 'position', 'members'] }) }).set('Cookie', admin).expect(200)).body;
+    expect(all.total).toBeGreaterThan(0);
+    expect(all.columns.map((c: { key: string }) => c.key)).toEqual(['company', 'program', 'position', 'members']);
+    expect(all.totals.members).toBeGreaterThan(0);
+    const participants = (await http().get('/admin/reports/builder/run').query({ r: r({ source: 'enrollments', columns: ['company', 'position'], filters: [{ field: 'position', op: 'in', values: ['participant'] }], sort: { field: 'company', dir: 'desc' } }) }).set('Cookie', admin).expect(200)).body;
+    expect(participants.rows.every((row: string[]) => row[1] === 'participant')).toBe(true);
+    const names = participants.rows.map((row: string[]) => row[0]);
+    expect(names).toEqual([...names].sort((a: string, b: string) => b.localeCompare(a, 'fa')));
+    const either = (await http().get('/admin/reports/builder/run').query({ r: r({ source: 'enrollments', columns: ['position'], match: 'any', filters: [{ field: 'position', op: 'in', values: ['participant'] }, { field: 'position', op: 'in', values: ['applicant'] }] }) }).set('Cookie', admin).expect(200)).body;
+    expect(either.total).toBeGreaterThanOrEqual(participants.total);
+    const first = all.rows[0][0] as string;
+    const searched = (await http().get('/admin/reports/builder/run').query({ r: r({ source: 'enrollments', columns: ['company'], q: first }) }).set('Cookie', admin).expect(200)).body;
+    expect(searched.rows.every((row: string[]) => row[0].includes(first))).toBe(true);
+
+    // Every source runs with its default columns.
+    for (const s of home.sources) {
+      const res = (await http().get('/admin/reports/builder/run').query({ r: r({ source: s.key, columns: s.defaultColumns, sort: s.defaultSort }) }).set('Cookie', admin).expect(200)).body;
+      expect(res.columns).toHaveLength(s.defaultColumns.length);
+    }
+
+    // Bad definitions are refused with a Persian reason.
+    const bad = await http().get('/admin/reports/builder/run').query({ r: r({ source: 'enrollments', columns: ['nope'] }) }).set('Cookie', admin).expect(400);
+    expect(bad.body.message).toContain('ستون');
+    await http().get('/admin/reports/builder/run').query({ r: r({ source: 'enrollments', columns: ['company'], filters: [{ field: 'members', op: 'gte', value: 'x' }] }) }).set('Cookie', admin).expect(400);
+    await http().get('/admin/reports/builder/run').query({ r: '{oops' }).set('Cookie', admin).expect(400);
+    await http().get('/admin/reports/builder/run').query({ r: r({ source: 'nope', columns: ['a'] }) }).set('Cookie', admin).expect(404);
+  });
+
+  it('exports CSV with an audit entry and keeps saved reports per owner', async () => {
+    const admin = await signIn('09000000021');
+    const finance = await signIn('09000000022');
+    const def = { source: 'orders', columns: ['number', 'company', 'total', 'createdAt'], sort: { field: 'createdAt', dir: 'desc' } };
+    const csv = await http().get('/admin/reports/builder/export').query({ r: r(def) }).set('Cookie', admin).expect(200);
+    expect(csv.headers['content-type']).toContain('text/csv');
+    expect(csv.text.split('\r\n')[0]).toBe('\uFEFFشماره سفارش,شرکت,مبلغ کل (ریال),تاریخ ثبت');
+    const log = await prisma.client.auditLog.findFirst({ where: { action: 'report_builder.exported' }, orderBy: { at: 'desc' } });
+    expect(log?.entityId).toBe('orders');
+
+    const saved = (await http().post('/admin/reports/saved').set('Cookie', admin).send({ name: 'سفارش‌های اخیر', shared: true, definition: def }).expect(201)).body;
+    let home = (await http().get('/admin/reports/builder').set('Cookie', finance).expect(200)).body;
+    const row = home.saved.find((s: { id: string }) => s.id === saved.id);
+    expect(row).toMatchObject({ mine: false, shared: true, available: true, version: 1 });
+    // Only the owner (or a system admin) changes it; stale versions conflict.
+    await http().put(`/admin/reports/saved/${saved.id}`).set('Cookie', finance).send({ name: 'تغییر', shared: true, definition: def, version: 1 }).expect(403);
+    await http().put(`/admin/reports/saved/${saved.id}`).set('Cookie', admin).send({ name: 'سفارش‌های پرداخت‌شده', shared: false, definition: { ...def, filters: [{ field: 'status', op: 'in', values: ['paid'] }] }, version: 1 }).expect(200);
+    await http().put(`/admin/reports/saved/${saved.id}`).set('Cookie', admin).send({ name: 'تغییر', shared: false, definition: def, version: 1 }).expect(409);
+    home = (await http().get('/admin/reports/builder').set('Cookie', finance).expect(200)).body;
+    expect(home.saved.find((s: { id: string }) => s.id === saved.id)).toBeUndefined();
+    await http().delete(`/admin/reports/saved/${saved.id}`).set('Cookie', admin).expect(204);
+    const gone = await prisma.client.auditLog.findFirst({ where: { action: 'report_builder.deleted', entityId: saved.id } });
+    expect((gone?.data as { definition: { filters: unknown[] } }).definition.filters).toHaveLength(1);
+  });
+});
+
+describe('data import and export (P-64)', () => {
+  const upload = (cookie: string, target: string, name: string, body: Buffer | string) =>
+    http().post('/admin/reports/imports').query({ target, name }).set('Cookie', cookie).set('Content-Type', 'application/octet-stream').send(Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8'));
+
+  it('maps, previews, imports valid users and reports problems', async () => {
+    const admin = await signIn('09000000021');
+    const finance = await signIn('09000000022');
+    const suffix = String(Date.now()).slice(-6);
+    const m1 = `0935${suffix}1`;
+    const m2 = `0935${suffix}2`;
+    const csv = `\uFEFFنام,تلفن همراه,ایمیل,نقش\r\nکوچ وارداتی یک,${m1},one@example.com,کوچ\r\nمنتور وارداتی,${m2},,منتور، شورا\r\nتکرار,${m1},,کوچ\r\nبی‌نقش,0935${suffix}3,,مدیر\r\nقدیمی,09000000011,,کوچ\r\n`;
+    await upload(finance, 'users', 'staff.csv', csv).expect(403);
+    await upload(admin, 'users', 'staff.pdf', 'x').expect(400);
+    const job = (await upload(admin, 'users', 'staff.csv', csv).expect(201)).body;
+    expect(job.status).toBe('mapping');
+    expect(job.headers).toEqual(['نام', 'تلفن همراه', 'ایمیل', 'نقش']);
+    expect(job.mapping).toEqual({ fullName: 0, mobile: 1, email: 2, roles: 3 });
+
+    await http().put(`/admin/reports/imports/${job.id}/mapping`).set('Cookie', admin).send({ mapping: { fullName: 0, mobile: null, email: 2, roles: 3 }, version: job.version }).expect(400);
+    const preview = (await http().put(`/admin/reports/imports/${job.id}/mapping`).set('Cookie', admin).send({ mapping: job.mapping, version: job.version }).expect(200)).body;
+    expect(preview.counts).toMatchObject({ total: 5, ok: 1, warning: 1, duplicate: 2, error: 1 });
+    expect(preview.rows[0].status).toBe('error');
+    expect(preview.canCommit).toBe(true);
+    await http().post(`/admin/reports/imports/${job.id}/commit`).set('Cookie', admin).send({ version: job.version }).expect(409);
+    const done = (await http().post(`/admin/reports/imports/${job.id}/commit`).set('Cookie', admin).send({ version: preview.version }).expect(200)).body;
+    expect(done.status).toBe('done');
+    expect(done.counts).toMatchObject({ created: 2, failed: 0 });
+    const u2 = await prisma.client.user.findUnique({ where: { mobile: m2 }, include: { roles: true } });
+    expect(u2?.roles.map((r) => r.role).sort()).toEqual(['council', 'mentor']);
+    await http().post(`/admin/reports/imports/${done.id}/commit`).set('Cookie', admin).send({ version: done.version }).expect(409);
+
+    const problems = await http().get(`/admin/reports/imports/${job.id}/problems`).set('Cookie', admin).expect(200);
+    expect(problems.text.split('\r\n').filter(Boolean)).toHaveLength(4);
+    expect(await prisma.client.auditLog.count({ where: { action: 'import.completed', entityId: job.id } })).toBe(1);
+    const center = (await http().get('/admin/reports/data').set('Cookie', admin).expect(200)).body;
+    expect(center.jobs[0].id).toBe(job.id);
+    expect(center.targets.map((t: { key: string }) => t.key).sort()).toEqual(['partners', 'users']);
+  });
+
+  it('reads Excel, refuses old .xls, and exports the report builder as xlsx', async () => {
+    const admin = await signIn('09000000021');
+    const tpl = await http().get('/admin/reports/imports/template').query({ target: 'partners' }).set('Cookie', admin).expect(200);
+    expect(tpl.text.split('\r\n')[0]).toContain('نام سازمان');
+    const xlsx = await http().get('/admin/reports/builder/export').query({ r: JSON.stringify({ source: 'enrollments', columns: ['company', 'members'] }), format: 'xlsx' }).set('Cookie', admin).buffer(true).parse((res, cb) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => cb(null, Buffer.concat(chunks)));
+    }).expect(200);
+    expect(xlsx.headers['content-type']).toContain('spreadsheetml');
+    // The exported workbook reads back as an import file.
+    const up = await upload(admin, 'partners', 'companies.xlsx', xlsx.body as Buffer).expect(201);
+    const job = up.body;
+    expect(job.headers).toEqual(['شرکت', 'تعداد اعضای تیم']);
+    expect(job.mapping.name).toBe(0);
+    await http().post(`/admin/reports/imports/${job.id}/cancel`).set('Cookie', admin).send({ version: job.version }).expect(200);
+    await upload(admin, 'partners', 'old.xls', 'not excel').expect(400);
+  });
+});
+
+describe('internal CRM (P-65)', () => {
+  it('admins and coaches share records, contacts, follow-ups and an append-only history', async () => {
+    const admin = await signIn('09000000021');
+    const coach = await signIn('09000000011');
+    const finance = await signIn('09000000022');
+    const mentor = await signIn('09000000012');
+    const company = await signIn('09000000003');
+    const name = `سازمان آزمایشی CRM ${Date.now()}`;
+    await http().get('/admin/crm').set('Cookie', finance).expect(403);
+    await http().get('/coach/crm').set('Cookie', mentor).expect(403);
+    await http().get('/coach/crm').set('Cookie', company).expect(403);
+
+    const list = (await http().get('/coach/crm').set('Cookie', coach).expect(200)).body;
+    expect(list.canEdit).toBe(true);
+    const coachUser = await prisma.client.user.findUniqueOrThrow({ where: { mobile: '09000000011' } });
+    expect(list.owners.map((o: { id: string }) => o.id)).toContain(coachUser.id);
+    await http().post('/admin/crm').set('Cookie', admin).send({ name, category: 'nope' }).expect(400);
+    await http().post('/admin/crm').set('Cookie', admin).send({ name, category: 'institution', ownerId: '00000000-0000-4000-8000-000000000999' }).expect(400);
+    const { id } = (await http().post('/admin/crm').set('Cookie', admin).send({ name, category: 'institution', ownerId: coachUser.id, email: 'info@example.org', nextFollowUp: '2020-01-01' }).expect(201)).body;
+    await http().post('/coach/crm').set('Cookie', coach).send({ name, category: 'supporter' }).expect(409);
+
+    const mine = (await http().get('/coach/crm').query({ owner: 'me', due: 'overdue' }).set('Cookie', coach).expect(200)).body;
+    expect(mine.rows.find((r: { id: string }) => r.id === id)?.overdue).toBe(true);
+
+    let rec = (await http().post(`/coach/crm/${id}/contacts`).set('Cookie', coach).send({ name: 'مخاطب نمونه', title: 'مدیر روابط عمومی', phone: '031-1234567' }).expect(200)).body;
+    expect(rec.contactList).toHaveLength(1);
+    await http().post(`/coach/crm/${id}/entries`).set('Cookie', coach).send({ kind: 'meeting', subject: 'جلسه‌ی آشنایی', occurredOn: '2999-01-01' }).expect(400);
+    rec = (await http().post(`/coach/crm/${id}/entries`).set('Cookie', coach).send({ kind: 'meeting', subject: 'جلسه‌ی آشنایی', body: 'شرح جلسه', occurredOn: '2026-12-01', nextFollowUp: '2099-03-01' }).expect(200)).body;
+    expect(rec.nextFollowUp).toBe('2099-03-01');
+    expect(rec.overdue).toBe(false);
+    expect(rec.entries.map((e: { kind: string }) => e.kind)).toEqual(expect.arrayContaining(['meeting', 'change']));
+
+    await http().put(`/admin/crm/${id}`).set('Cookie', admin).send({ ...pickRecord(rec), status: 'active', version: rec.version - 1 }).expect(409);
+    rec = (await http().put(`/admin/crm/${id}`).set('Cookie', admin).send({ ...pickRecord(rec), status: 'active', version: rec.version }).expect(200)).body;
+    expect(rec.status).toBe('active');
+    expect(rec.entries[0].subject).toContain('رابطه‌ی فعال');
+
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+    rec = (await http().post(`/admin/crm/${id}/documents`).query({ name: 'تفاهم‌نامه.pdf', subject: 'پیش‌نویس تفاهم‌نامه' }).set('Cookie', admin).set('Content-Type', 'application/octet-stream').send(pdf).expect(200)).body;
+    const doc = rec.entries.find((e: { kind: string }) => e.kind === 'document');
+    expect(doc.file.name).toBe('تفاهم‌نامه.pdf');
+    await http().get(`/coach/crm/${id}/files/${doc.file.id}`).set('Cookie', coach).expect(200);
+
+    const entry = await prisma.client.crmEntry.findFirstOrThrow({ where: { recordId: id } });
+    await expect(prisma.client.crmEntry.update({ where: { id: entry.id }, data: { subject: 'x' } })).rejects.toThrow();
+    expect(await prisma.client.auditLog.count({ where: { entityId: id, action: { startsWith: 'crm.' } } })).toBeGreaterThanOrEqual(5);
+  });
+});
+
+function pickRecord(r: Record<string, unknown>) {
+  const owner = r.owner as { id: string } | null;
+  return { name: r.name, category: r.category, status: r.status, ownerId: owner?.id ?? '', summary: r.summary, city: r.city, phone: r.phone, email: r.email, website: r.website, address: r.address, nextFollowUp: r.nextFollowUp };
+}
+
+describe('backup and recovery (P-67)', () => {
+  it('backs up database and files, refuses unsafe restores, restores with a safety backup and keeps the activity history', async () => {
+    const admin = await signIn('09000000021');
+    await http().get('/admin/backup').set('Cookie', await signIn('09000000022')).expect(403);
+    await http().get('/admin/backup').set('Cookie', await signIn('09000000023')).expect(403);
+
+    // Something with a stored file, so the backup carries files too.
+    const before = (await http().post('/admin/crm').set('Cookie', admin).send({ name: `رابطه‌ی پیش از پشتیبان ${Date.now()}`, category: 'supporter' }).expect(201)).body.id;
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+    const doc = (await http().post(`/admin/crm/${before}/documents`).query({ name: 'سند.pdf', subject: 'سند نمونه' }).set('Cookie', admin).set('Content-Type', 'application/octet-stream').send(pdf).expect(200)).body.entries.find((e: { kind: string }) => e.kind === 'document').file;
+
+    let center = (await http().get('/admin/backup').set('Cookie', admin).expect(200)).body;
+    expect(center.settings).toEqual({ enabled: true, hour: 3, keep: 14 });
+    center = (await http().post('/admin/backup/runs').set('Cookie', admin).send({ note: 'آزمون' }).expect(200)).body;
+    const run = center.runs[0];
+    expect(run, JSON.stringify(run)).toMatchObject({ kind: 'manual', status: 'succeeded', restorable: true, actor: expect.any(String) });
+    expect(run.fileCount).toBeGreaterThanOrEqual(1);
+    expect(run.tables).toBeGreaterThan(20);
+    expect(existsSync(path.join(process.env.BACKUP_DIR!, run.id, 'db.dump'))).toBe(true);
+    expect(existsSync(path.join(process.env.BACKUP_DIR!, run.id, 'manifest.json'))).toBe(true);
+
+    // Changes after the backup: a new record, and a stored file lost from storage.
+    const after = (await http().post('/admin/crm').set('Cookie', admin).send({ name: `رابطه‌ی پس از پشتیبان ${Date.now()}`, category: 'contact' }).expect(201)).body.id;
+    const stored = await prisma.client.storedFile.findUniqueOrThrow({ where: { id: doc.id } });
+    const filePath = path.join('.data/files', ...stored.storageKey.split('/'));
+    rmSync(filePath);
+
+    await http().post(`/admin/backup/runs/${run.id}/restore`).set('Cookie', admin).send({ confirm: 'بله', note: 'آزمون بازیابی' }).expect(400);
+    await http().post(`/admin/backup/runs/${run.id}/restore`).set('Cookie', await signIn('09000000022')).send({ confirm: 'بازیابی', note: 'آزمون بازیابی' }).expect(403);
+    const res = (await http().post(`/admin/backup/runs/${run.id}/restore`).set('Cookie', admin).send({ confirm: 'بازیابی', note: 'آزمون بازیابی' }).expect(200)).body;
+    expect(res, JSON.stringify(res)).toMatchObject({ status: 'succeeded', backup: { id: run.id } });
+    expect(res.filesRestored).toBeGreaterThanOrEqual(1);
+    expect(existsSync(filePath)).toBe(true);
+
+    // The database is back to the backup: the later record is gone, the earlier one is there.
+    expect(await prisma.client.crmRecord.findUnique({ where: { id: after } })).toBeNull();
+    expect(await prisma.client.crmRecord.findUnique({ where: { id: before } })).not.toBeNull();
+    // The activity history and the backup records survive the restore.
+    expect(await prisma.client.auditLog.count({ where: { action: 'crm.created', entityId: after } })).toBe(1);
+    expect(await prisma.client.auditLog.count({ where: { action: 'backup.restored', entityId: run.id } })).toBe(1);
+    const admin2 = await signIn('09000000021');
+    center = (await http().get('/admin/backup').set('Cookie', admin2).expect(200)).body;
+    expect(center.restores[0]).toMatchObject({ status: 'succeeded', note: 'آزمون بازیابی' });
+    const safety = center.runs.find((r: { id: string }) => r.id === center.restores[0].safetyBackupId);
+    expect(safety).toMatchObject({ kind: 'pre_restore', status: 'succeeded' });
+
+    // A backup taken with an older database structure is not restored from the panel.
+    await prisma.client.backupRun.update({ where: { id: safety.id }, data: { schemaVersion: '20200101000000_old' } });
+    await http().post(`/admin/backup/runs/${safety.id}/restore`).set('Cookie', admin2).send({ confirm: 'بازیابی', note: 'آزمون بازیابی' }).expect(409);
+
+    // Retention keeps the newest successful backups.
+    await http().put('/admin/backup/settings').set('Cookie', admin2).send({ enabled: false, hour: 2, keep: 1 }).expect(400);
+    center = (await http().put('/admin/backup/settings').set('Cookie', admin2).send({ enabled: false, hour: 2, keep: 3 }).expect(200)).body;
+    expect(center.nextRunAt).toBeNull();
+    expect(center.runs.filter((r: { status: string }) => r.status === 'succeeded').length).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('system settings and integrations (P-68)', () => {
+  it('shows integration status to system admins only, with secrets by name and presence, never their values', async () => {
+    const admin = await signIn('09000000021');
+    await http().get('/admin/reports/system').set('Cookie', await signIn('09000000022')).expect(403);
+    await http().get('/admin/reports/system').set('Cookie', await signIn('09000000011')).expect(403);
+    process.env.FILES_S3_SECRET_ACCESS_KEY = 'never-shown-secret-value';
+    try {
+      const res = await http().get('/admin/reports/system').set('Cookie', admin).expect(200);
+      expect(res.text).not.toContain('never-shown-secret-value');
+      expect(res.text).not.toContain(process.env.DATABASE_URL!);
+      const v = res.body;
+      expect(v.general).toMatchObject({ env: 'test', timezone: 'Asia/Tehran', schemaVersion: expect.stringMatching(/^\d+_/) });
+      expect(v.integrations.map((i: { key: string }) => i.key)).toEqual(['sms', 'email', 'payment', 'files', 'backup']);
+      const by = Object.fromEntries(v.integrations.map((i: { key: string }) => [i.key, i]));
+      expect(by.sms).toMatchObject({ status: 'test', configuredIn: 'env' });
+      expect(by.email).toMatchObject({ status: 'missing' });
+      expect(by.payment).toMatchObject({ status: 'test', manage: 'finance-settings' });
+      expect(by.backup).toMatchObject({ status: 'off', manage: 'backup', secrets: [{ name: 'BACKUP_DIR', set: true }] });
+      for (const i of v.integrations) for (const s of i.secrets) expect(Object.keys(s).sort()).toEqual(['name', 'set']);
+    } finally {
+      delete process.env.FILES_S3_SECRET_ACCESS_KEY;
+    }
+  });
+});
+
+describe('in-app notifications (P-69)', () => {
+  const uniq = () => `09${String(Date.now()).slice(-6)}${Math.floor(Math.random() * 900 + 100)}`;
+  async function registered(name: string) {
+    const mobile = uniq();
+    await clearOtp(mobile);
+    await http().post('/auth/otp/request').send({ mobile, purpose: 'register' }).expect(200);
+    const res = await http().post('/auth/register').send({ fullName: 'عضو اول', companyName: name, mobile, code: '11111' }).expect(200);
+    return { mobile, cookie: ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('radar_session='))!.split(';')[0]! };
+  }
+
+  it('company members hear support; the assignee hears the company; each person reads and marks only their own', async () => {
+    const a = await registered(`[آزمایشی] شرکت اعلان ${Date.now()}`);
+    const companyId = (await prisma.client.companyMember.findFirstOrThrow({ where: { user: { mobile: a.mobile } } })).companyId;
+    const second = await prisma.client.user.create({ data: { mobile: uniq(), fullName: 'عضو دوم', roles: { create: { role: 'company_member' } } } });
+    await prisma.client.companyMember.create({ data: { companyId, userId: second.id } });
+    const b = await signIn(second.mobile);
+    const agent = await signIn('09000000024');
+    const agentId = (await http().get('/me').set('Cookie', agent).expect(200)).body.id;
+
+    const empty = (await http().get('/me/notifications/summary').query({ audience: 'company' }).set('Cookie', a.cookie).expect(200)).body;
+    expect(empty).toEqual({ unread: 0, latest: [] });
+    await http().get('/me/notifications/summary').set('Cookie', a.cookie).expect(400);
+
+    const cats = (await http().get('/workspace/company/support').set('Cookie', a.cookie).expect(200)).body.categories;
+    const t = (await http().post('/workspace/company/support').set('Cookie', a.cookie).send({ categoryId: cats[0].id, subject: 'ورود به دوره ممکن نیست', body: 'پس از پرداخت دوره باز نمی‌شود.' }).expect(201)).body;
+    // Support replies (and so takes the ticket): both members hear it, the agent does not hear their own action.
+    await http().post(`/admin/support/tickets/${t.id}/messages`).set('Cookie', agent).send({ body: 'دسترسی باز شد؛ دوباره امتحان کنید.', status: 'waiting_user' }).expect(200);
+    for (const cookie of [a.cookie, b]) {
+      const s = (await http().get('/me/notifications/summary').query({ audience: 'company' }).set('Cookie', cookie).expect(200)).body;
+      // A reply that also sets the status is one notification, not two.
+      expect(s.unread).toBe(1);
+      expect(s.latest.map((n: { type: string }) => n.type)).toEqual(['ticket.replied']);
+      expect(s.latest[0]).toMatchObject({ read: false, ref: { kind: 'ticket', id: t.id, companyId } });
+      expect(s.latest.find((n: { type: string }) => n.type === 'ticket.replied').body).toBe('پشتیبانی به تیکت «ورود به دوره ممکن نیست» پاسخ داد.');
+    }
+    expect((await http().get('/me/notifications/summary').query({ audience: 'staff' }).set('Cookie', agent).expect(200)).body.latest.filter((n: { ref: { id: string } }) => n.ref.id === t.id)).toEqual([]);
+
+    // The company writes back: the assignee hears it in the staff workspaces, not the company one.
+    await http().post(`/workspace/company/support/${t.id}/messages`).set('Cookie', b).send({ body: 'درست شد، ممنون.' }).expect(200);
+    const staff = (await http().get('/me/notifications').query({ audience: 'staff' }).set('Cookie', agent).expect(200)).body;
+    const mine = staff.items.find((n: { ref: { id: string } }) => n.ref.id === t.id);
+    expect(mine).toMatchObject({ type: 'ticket.company_replied', title: 'پاسخ تازه از شرکت', read: false });
+    expect((await prisma.client.notification.count({ where: { userId: agentId, refId: t.id, audience: 'company' } }))).toBe(0);
+    // b's own reply tells b nothing new; a hears nothing about it either (company replies are for support).
+    expect((await http().get('/me/notifications/summary').query({ audience: 'company' }).set('Cookie', b).expect(200)).body.unread).toBe(1);
+    // Support moves the ticket on: a status change on its own is a notification.
+    const cur = (await http().get(`/admin/support/tickets/${t.id}`).set('Cookie', agent).expect(200)).body;
+    await http().put(`/admin/support/tickets/${t.id}`).set('Cookie', agent).send({ status: 'in_progress', version: cur.version }).expect(200);
+
+    // Marking: only one's own; read-all for one workspace; the unread filter.
+    const aList = (await http().get('/me/notifications').query({ audience: 'company' }).set('Cookie', a.cookie).expect(200)).body;
+    expect(aList).toMatchObject({ total: 2, unread: 2, page: 1 });
+    await http().post(`/me/notifications/${aList.items[0].id}/read`).set('Cookie', b).expect(404);
+    await http().post(`/me/notifications/${aList.items[0].id}/read`).set('Cookie', a.cookie).expect(204);
+    const unread = (await http().get('/me/notifications').query({ audience: 'company', unread: '1' }).set('Cookie', a.cookie).expect(200)).body;
+    expect(unread).toMatchObject({ total: 1, unread: 1 });
+    await http().post('/me/notifications/read-all').query({ audience: 'company' }).set('Cookie', a.cookie).expect(204);
+    expect((await http().get('/me/notifications/summary').query({ audience: 'company' }).set('Cookie', a.cookie).expect(200)).body.unread).toBe(0);
+    expect((await http().get('/me/notifications/summary').query({ audience: 'company' }).set('Cookie', b).expect(200)).body).toMatchObject({ unread: 2, latest: [{ type: 'ticket.status' }, { type: 'ticket.replied' }] });
+  });
+
+  it('turns domain events into notifications without the actor, and ignores events it has no template for', async () => {
+    const { NotificationsService } = await import('../src/modules/notifications/notifications.service.js');
+    const svc = app.get(NotificationsService);
+    const a = await registered(`[آزمایشی] شرکت رویداد ${Date.now()}`);
+    const member = await prisma.client.companyMember.findFirstOrThrow({ where: { user: { mobile: a.mobile } } });
+    const coach = (await http().get('/me').set('Cookie', await signIn('09000000011')).expect(200)).body.id;
+    const ref = { kind: 'event', id: '00000000-0000-4000-8000-0000000000e1' };
+    expect(await svc.deliver({ type: 'unknown.thing', actorId: null, audience: { companyIds: [member.companyId] }, ref, subject: 'x' })).toBe(0);
+    // A meeting the coach set up with the company: the coach (actor) is left out, the member hears it.
+    expect(await svc.deliver({ type: 'event.created', actorId: coach, audience: { userIds: [coach], companyIds: [member.companyId] }, ref, subject: 'جلسه‌ی آشنایی' })).toBe(1);
+    // A meeting someone else set: the coach hears it in the staff workspaces.
+    expect(await svc.deliver({ type: 'event.cancelled', actorId: null, audience: { userIds: [coach, member.userId], companyIds: [member.companyId] }, ref, subject: 'جلسه‌ی آشنایی' })).toBe(2);
+    const rows = await prisma.client.notification.findMany({ where: { refId: ref.id }, orderBy: { createdAt: 'asc' } });
+    expect(rows.map((r) => [r.userId === coach ? 'coach' : 'member', r.audience, r.type])).toEqual(
+      expect.arrayContaining([['member', 'company', 'event.created'], ['member', 'company', 'event.cancelled'], ['coach', 'staff', 'event.cancelled']]),
+    );
+    expect(rows.find((r) => r.type === 'event.cancelled')!.body).toBe('جلسه‌ی «جلسه‌ی آشنایی» لغو شد.');
+  });
+  it('admins change wording and channels per type; new notifications use them, SMS without a provider is recorded as not sent (P-70)', async () => {
+    const admin = await signIn('09000000021');
+    const agent = await signIn('09000000024');
+    await http().get('/admin/notifications/settings').set('Cookie', await signIn('09000000011')).expect(403);
+    let v = (await http().get('/admin/notifications/settings').set('Cookie', admin).expect(200)).body;
+    expect(v).toMatchObject({ canManage: true, channels: { sms: { live: false }, email: { live: false } } });
+    expect(v.items.length).toBe(18);
+    const row = v.items.find((i: { type: string }) => i.type === 'ticket.replied');
+    expect(row).toMatchObject({ enabled: true, isDefault: true, sms: false, version: 0, group: 'پشتیبانی' });
+    await http().put('/admin/notifications/settings/nope.nope').set('Cookie', admin).send({ ...row, version: 0 }).expect(400);
+    await http().put('/admin/notifications/settings/ticket.replied').set('Cookie', admin).send({ enabled: true, title: 'کم', body: 'کوتاه', sms: false, email: false, version: 0 }).expect(400);
+    const edit = { enabled: true, title: 'پاسخ پشتیبانی رسید', body: 'کارشناس پشتیبانی به «{subject}» پاسخ داد؛ برای دیدن آن وارد شوید.', sms: true, email: false };
+    v = (await http().put('/admin/notifications/settings/ticket.replied').set('Cookie', admin).send({ ...edit, version: 0 }).expect(200)).body;
+    expect(v.items.find((i: { type: string }) => i.type === 'ticket.replied')).toMatchObject({ ...edit, isDefault: false, version: 1, updatedBy: expect.any(String) });
+    await http().put('/admin/notifications/settings/ticket.replied').set('Cookie', admin).send({ ...edit, sms: false, version: 0 }).expect(409);
+    const log = (await http().get('/admin/reports/activity').query({ group: 'notification' }).set('Cookie', admin).expect(200)).body;
+    expect(log.items[0]).toMatchObject({ action: 'notification.setting_updated' });
+
+    // A new reply uses the new words; the SMS copy is recorded as not sent while no provider is connected.
+    const a = await registered(`[آزمایشی] شرکت قالب اعلان ${Date.now()}`);
+    const cats = (await http().get('/workspace/company/support').set('Cookie', a.cookie).expect(200)).body.categories;
+    const t = (await http().post('/workspace/company/support').set('Cookie', a.cookie).send({ categoryId: cats[0].id, subject: 'گواهی دوره صادر نشد', body: 'دوره تمام شده ولی گواهی نمی‌بینیم.' }).expect(201)).body;
+    await http().post(`/admin/support/tickets/${t.id}/messages`).set('Cookie', agent).send({ body: 'گواهی صادر شد.' }).expect(200);
+    const s = (await http().get('/me/notifications/summary').query({ audience: 'company' }).set('Cookie', a.cookie).expect(200)).body;
+    expect(s.latest[0]).toMatchObject({ title: 'پاسخ پشتیبانی رسید', body: 'کارشناس پشتیبانی به «گواهی دوره صادر نشد» پاسخ داد؛ برای دیدن آن وارد شوید.' });
+    const h = (await http().get('/admin/notifications/history').query({ type: 'ticket.replied' }).set('Cookie', admin).expect(200)).body;
+    expect(h.items[0]).toMatchObject({ type: 'ticket.replied', recipient: 'عضو اول', audience: 'company', readAt: null, deliveries: [{ channel: 'sms', status: 'skipped', detail: 'سرویس پیامک هنوز وصل نشده است.' }] });
+    expect(h.types).toHaveLength(18);
+
+    // Turned off: no new notifications of that type. Then back to the defaults for the other tests.
+    v = (await http().put('/admin/notifications/settings/ticket.replied').set('Cookie', admin).send({ ...edit, enabled: false, version: 1 }).expect(200)).body;
+    await http().post(`/admin/support/tickets/${t.id}/messages`).set('Cookie', agent).send({ body: 'پیگیری دوم.' }).expect(200);
+    expect((await http().get('/me/notifications/summary').query({ audience: 'company' }).set('Cookie', a.cookie).expect(200)).body.unread).toBe(1);
+    await http().put('/admin/notifications/settings/ticket.replied').set('Cookie', admin).send({ enabled: true, title: row.defaults.title, body: row.defaults.body, sms: false, email: false, version: 2 }).expect(200);
+    expect((await http().get('/admin/notifications/settings').set('Cookie', admin).expect(200)).body.items.find((i: { type: string }) => i.type === 'ticket.replied')).toMatchObject({ isDefault: true, version: 3 });
+  });
+
+  it('announcements reach every member of participating companies once and stay in their history (P-71)', async () => {
+    const admin = await signIn('09000000021');
+    await http().get('/admin/announcements').set('Cookie', await signIn('09000000011')).expect(403);
+    const before = (await http().get('/admin/announcements').set('Cookie', admin).expect(200)).body;
+    expect(before.canManage).toBe(true);
+    const target = before.programs.find((p: { participants: number }) => p.participants > 0);
+    expect(target).toBeTruthy();
+    const empty = before.programs.find((p: { participants: number }) => p.participants === 0);
+    await http().post('/admin/announcements').set('Cookie', admin).send({ title: 'کم', body: 'کوتاه', programId: target.id }).expect(400);
+    if (empty) await http().post('/admin/announcements').set('Cookie', admin).send({ title: 'اطلاعیه‌ی بی‌گیرنده', body: 'این اطلاعیه نباید فرستاده شود چون گیرنده ندارد.', programId: empty.id }).expect(403);
+    const title = `جلسه‌ی عمومی ماه آینده ${Date.now()}`;
+    const after = (await http().post('/admin/announcements').set('Cookie', admin).send({ title, body: 'جلسه‌ی عمومی همه‌ی تیم‌ها پنج‌شنبه‌ی آینده برگزار می‌شود؛ جزئیات در تقویم.', programId: target.id }).expect(201)).body;
+    expect(after.items[0]).toMatchObject({ title, program: target.title, companies: target.participants, createdBy: expect.any(String) });
+    // An accepted company in that program sees it, and has a notification for it.
+    const company = await signIn('09000000003');
+    const list = (await http().get('/workspace/company/announcements').set('Cookie', company).expect(200)).body;
+    const mine = list.items.find((a: { title: string }) => a.title === title);
+    if (mine) {
+      const n = await prisma.client.notification.findFirst({ where: { refId: mine.id, type: 'announcement.published' } });
+      expect(n?.body).toBe(`«${title}»`);
+    }
+    expect(await prisma.client.notification.count({ where: { refId: after.items[0].id } })).toBe(after.items[0].people);
+    // Sent once, kept as sent.
+    await expect(prisma.client.announcement.update({ where: { id: after.items[0].id }, data: { title: 'x' } })).rejects.toThrow();
+    await http().get('/workspace/company/announcements').set('Cookie', await signIn('09000000011')).expect(403);
   });
 });

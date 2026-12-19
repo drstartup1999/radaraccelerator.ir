@@ -22,6 +22,7 @@ import {
   type TimeZone,
 } from '@radar/contracts';
 import type { Prisma } from '@radar/db';
+import { DomainEvents } from '../../core/events.js';
 import { PrismaService } from '../../core/prisma.service.js';
 import { TaskService } from '../acceleration/task.service.js';
 import { AccessService } from '../access/access.service.js';
@@ -51,6 +52,7 @@ export type Actor = { id: string; ip: string | null };
 export interface CalendarChange {
   kind: EventChangeKind;
   eventId: string;
+  title: string;
   actorId: string;
   /** People and companies the event concerns after the change. */
   userIds: string[];
@@ -82,6 +84,7 @@ export class CalendarService implements OnModuleInit {
     private readonly access: AccessService,
     private readonly tasks: TaskService,
     private readonly audit: AuditService,
+    private readonly events: DomainEvents,
   ) {}
 
   /** System types from the spec exist in every environment; their labels and tones stay as admins left them. */
@@ -664,16 +667,19 @@ export class CalendarService implements OnModuleInit {
   private async after(actor: Actor, kind: EventChangeKind, id: string, input: EventInput, data: object) {
     const t = this.inputTies(input);
     await this.audit.record({ actorId: actor.id, action: `event.${kind}`, entityType: 'calendar_event', entityId: id, ip: actor.ip, data: { title: input.title, startsAt: input.startsAt, endsAt: input.endsAt, ...data } });
-    await this.emit({ kind, eventId: id, actorId: actor.id, userIds: t.users, companyIds: t.companies });
+    await this.emit({ kind, eventId: id, title: input.title, actorId: actor.id, userIds: t.users, companyIds: t.companies });
   }
 
   private async afterRow(actor: Actor, kind: EventChangeKind, r: EventRow, data: object) {
     const t = this.ties(r);
     await this.audit.record({ actorId: actor.id, action: `event.${kind}`, entityType: 'calendar_event', entityId: r.id, ip: actor.ip, data: { title: r.title, ...data } });
-    await this.emit({ kind, eventId: r.id, actorId: actor.id, userIds: t.users, companyIds: t.companies });
+    await this.emit({ kind, eventId: r.id, title: r.title, actorId: actor.id, userIds: t.users, companyIds: t.companies });
   }
 
   private async emit(change: CalendarChange) {
+    if (change.kind !== 'completed') {
+      await this.events.publish({ type: `event.${change.kind}`, actorId: change.actorId, audience: { userIds: change.userIds, companyIds: change.companyIds }, ref: { kind: 'event', id: change.eventId }, subject: change.title });
+    }
     for (const l of this.listeners) {
       try {
         await l(change);

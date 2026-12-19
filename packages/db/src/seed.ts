@@ -256,6 +256,7 @@ const BUILT_IN_PROFILES = [
     permissions: ['programs.manage', 'users.manage', 'users.permissions', 'companies.manage', 'content.manage', 'content.brand', 'finance.manage', 'finance.configure', 'finance.refund', 'finance.export', 'support.manage', 'reports.export', 'templates.manage', 'system.manage'],
   },
   { key: 'financial_admin', name: 'مدیر مالی', description: 'مالی و پرداخت‌ها و گزارش‌ها.', permissions: ['finance.manage', 'finance.configure', 'finance.refund', 'finance.export', 'reports.view'] },
+  { key: 'support_agent', name: 'کارشناس پشتیبانی', description: 'پاسخ به تیکت‌های شرکت‌ها و مدیریت آن‌ها.', permissions: ['support.manage'] },
   { key: 'user_manager', name: 'مدیر کاربران', description: 'ساخت و ویرایش حساب کوچ، منتور، ارزیاب و شورا؛ بدون تغییر مجوز مدیران.', permissions: ['users.manage'] },
 ];
 
@@ -272,6 +273,7 @@ export const SEED_USERS: SeedUser[] = [
   { mobile: '09000000014', fullName: 'عضو آزمایشی شورای راهبردی', roles: ['council'], staff: ['council'] },
   { mobile: '09000000021', fullName: 'مدیر ارشد آزمایشی', roles: ['super_admin'], staff: ['admin'] },
   { mobile: '09000000022', fullName: 'مدیر مالی آزمایشی', roles: ['admin'], profiles: ['financial_admin'] },
+  { mobile: '09000000024', fullName: 'کارشناس پشتیبانی آزمایشی', roles: ['admin'], profiles: ['support_agent'] },
   { mobile: '09000000023', fullName: 'مدیر کاربران آزمایشی', roles: ['admin'], profiles: ['user_manager'] },
   { mobile: '09000000031', fullName: 'کوچ و منتور آزمایشی', roles: ['coach', 'mentor'], staff: ['coach', 'mentor'] },
 ];

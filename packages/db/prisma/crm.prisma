@@ -1,0 +1,69 @@
+// Module: crm — the internal CRM (Admin §6.2; 7.3d, P-65). RADAR's own relationships, not companies' sales.
+
+/// An organization or person RADAR keeps a relationship with. Never deleted: closed records stay in history.
+model CrmRecord {
+  id             String     @id @default(uuid()) @db.Uuid
+  name           String
+  category       String
+  status         String     @default("new")
+  /// Responsible person (an admin with companies.manage or a coach); null = nobody yet.
+  ownerId        String?    @db.Uuid
+  summary        String     @default("")
+  city           String     @default("")
+  phone          String     @default("")
+  email          String     @default("")
+  website        String     @default("")
+  address        String     @default("")
+  /// Next follow-up day, stored as the start of that day in Tehran.
+  nextFollowUp   DateTime?
+  lastActivityAt DateTime   @default(now())
+  version        Int        @default(1)
+  createdById    String     @db.Uuid
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  contacts       CrmContact[]
+  entries        CrmEntry[]
+
+  @@index([status])
+  @@index([ownerId])
+  @@index([nextFollowUp])
+  @@map("crm_records")
+}
+
+/// A person at the organization. Archived instead of deleted.
+model CrmContact {
+  id        String    @id @default(uuid()) @db.Uuid
+  recordId  String    @db.Uuid
+  record    CrmRecord @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  name      String
+  title     String    @default("")
+  phone     String    @default("")
+  email     String    @default("")
+  note      String    @default("")
+  archived  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([recordId])
+  @@map("crm_contacts")
+}
+
+/// Append-only relationship history: notes, calls, meetings, emails, documents and field changes.
+model CrmEntry {
+  id         String    @id @default(uuid()) @db.Uuid
+  recordId   String    @db.Uuid
+  record     CrmRecord @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  kind       String
+  subject    String
+  body       String    @default("")
+  occurredAt DateTime
+  /// Stored file (files module, owner «crm»/record id) for «document» entries.
+  fileId     String?   @db.Uuid
+  /// For «change» entries: the fields before and after.
+  data       Json?
+  actorId    String    @db.Uuid
+  createdAt  DateTime  @default(now())
+
+  @@index([recordId, occurredAt])
+  @@map("crm_entries")
+}

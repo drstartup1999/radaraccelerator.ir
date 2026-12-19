@@ -54,7 +54,7 @@ function Report({ r }: { r: FinanceReport }) {
         </Alert>
       ) : null}
       <Card className="overflow-hidden p-0">
-        <ReportFilters report={r} />
+        <ReportFilters report={r} selects={[{ param: 'course', label: 'دوره', all: 'همه‌ی دوره‌ها', options: r.courses }]} />
         <div className="border-t border-border bg-surface-2/40 px-4 py-2.5 text-[14px] text-muted">
           {ymdLabel(r.range.from)} تا {ymdLabel(r.range.to)} · {formatNumber(r.range.days)} روز{r.filters.course ? <> · دوره‌ی «{r.filters.course.title}»</> : null}
         </div>

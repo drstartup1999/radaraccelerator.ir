@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { UsersImportTarget } from './import-target.js';
 import { AccessModule } from '../access/access.module.js';
 import { CompaniesModule } from '../companies/companies.service.js';
 import { AuthController } from './auth.controller.js';
@@ -15,7 +16,7 @@ import { LogSmsSender, SmsSender } from './sms.adapter.js';
   imports: [AccessModule, CompaniesModule],
   controllers: [AuthController, UsersAdminController],
   // The real SMS provider replaces LogSmsSender here once chosen (inputs-needed.md).
-  providers: [OtpService, RegistrationService, UsersAdminService, UserDirectoryService, SessionService, SessionGuard, { provide: SmsSender, useClass: LogSmsSender }],
-  exports: [SessionService, SessionGuard, UserDirectoryService],
+  providers: [OtpService, RegistrationService, UsersAdminService, UsersImportTarget, UserDirectoryService, SessionService, SessionGuard, { provide: SmsSender, useClass: LogSmsSender }],
+  exports: [SessionService, SessionGuard, UserDirectoryService, SmsSender],
 })
 export class IdentityModule {}
