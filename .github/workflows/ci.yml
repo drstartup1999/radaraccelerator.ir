@@ -37,7 +37,11 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Check PostgreSQL client (backup tests use pg_dump / pg_restore)
+      - name: Install PostgreSQL 16 client (same as the API image and the DB service; backup tests use pg_dump / pg_restore)
+        run: |
+          sudo apt-get install -y --no-install-recommends postgresql-client-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      - name: Check PostgreSQL client
         run: pg_dump --version && pg_restore --version
       - name: Create test database
         run: PGPASSWORD=radar psql -h localhost -U radar -d radar -c 'CREATE DATABASE radar_test'
