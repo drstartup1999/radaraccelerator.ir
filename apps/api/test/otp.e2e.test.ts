@@ -15,7 +15,11 @@ process.env.OTP_RESEND_SECONDS = '0';
 
 /** Who was texted. The real code is random here (no fixed dev code), so nothing else can sign in. */
 const sent: string[] = [];
-const spySms: SmsSender = { sendOtp: async (mobile: string) => void sent.push(mobile) };
+const spySms: SmsSender = {
+  sendOtp: async (mobile: string) => void sent.push(mobile),
+  sendText: async () => undefined,
+  describe: () => ({ provider: 'spy', live: false, secrets: [] }),
+};
 
 let app: INestApplication;
 let prisma: PrismaService;
