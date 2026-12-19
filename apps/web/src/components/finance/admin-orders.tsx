@@ -28,7 +28,7 @@ import { AdminRecheck, ListFilters, RefundButton } from './admin-order-forms';
 import { FinanceHeader, Failed, day } from './bits';
 import { Breakdown } from './company-forms';
 import { OrderBadge } from './company-pages';
-import { adminOrderHref, FINANCE_ORDERS, FINANCE_PAYMENTS } from './paths';
+import { adminOrderHref, companyReportHref, FINANCE_ORDERS, FINANCE_PAYMENTS } from './paths';
 
 /** Server pages of Admin › Finance › orders and transactions (7.1c, P-58). */
 
@@ -88,7 +88,7 @@ export async function FinanceOrdersPage({ searchParams }: { searchParams: Promis
       <FinanceHeader title="سفارش‌ها" lead="همه‌ی سفارش‌های شرکت‌ها، پرداخت‌ها و استردادهای هر سفارش. مبلغ‌ها به تومان." current="orders" />
       {data?.company ? (
         <Alert tone="info" icon={<Building2 aria-hidden />} title={`سابقه‌ی مالی ${data.company.name}`} action={<Link href={FINANCE_ORDERS} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>همه‌ی شرکت‌ها</Link>}>
-          <Link href={companyHref(data.company.id)} className="text-link hover:underline">پرونده‌ی شرکت</Link>
+          <Link href={companyHref(data.company.id)} className="text-link hover:underline">پرونده‌ی شرکت</Link> · <Link href={companyReportHref(data.company.id)} className="text-link hover:underline">گزارش مالی شرکت</Link>
         </Alert>
       ) : null}
       {data ? (

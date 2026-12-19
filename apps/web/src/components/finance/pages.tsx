@@ -10,7 +10,7 @@ import { formatJalaliDateTime, toPersianDigits } from '@/lib/format';
 import { getFinanceDiscount, getFinanceDiscounts, getFinanceOverview, getFinancePricing, getFinanceSettings } from '@/lib/server-api';
 import { day, DiscountBadge, Failed, FinanceHeader, OfferingBadge, price, ymdLabel } from './bits';
 import { ChargesEditor, DiscountForm, GatewayEditor, PriceEditor } from './forms';
-import { discountHref, FINANCE_DISCOUNTS, FINANCE_ORDERS, FINANCE_PAYMENTS, FINANCE_PRICING, FINANCE_SETTINGS } from './paths';
+import { discountHref, FINANCE_DISCOUNTS, FINANCE_ORDERS, FINANCE_PAYMENTS, FINANCE_PRICING, FINANCE_REPORTS, FINANCE_SETTINGS } from './paths';
 
 /** Server pages of Admin › Finance & Payments (7.1a, P-56). */
 
@@ -23,7 +23,7 @@ const SECTIONS: { title: string; description: string; icon: LucideIcon; href?: s
   { title: 'مالیات و درگاه پرداخت', description: 'مالیات و هزینه‌های اضافی، و درگاه پرداخت آنلاین.', icon: Landmark, href: FINANCE_SETTINGS },
   { title: 'سفارش‌ها و فاکتورها', description: 'همه‌ی سفارش‌های شرکت‌ها با جست‌وجو، وضعیت، پرداخت‌ها و استرداد هر سفارش.', icon: ReceiptText, href: FINANCE_ORDERS },
   { title: 'تراکنش‌ها و استرداد', description: 'همه‌ی تلاش‌های پرداخت، نتیجه‌های نامعلوم، پرداخت‌های تکراری و استردادها.', icon: RotateCcw, href: FINANCE_PAYMENTS },
-  { title: 'گزارش‌های مالی', description: 'درآمد، تخفیف‌ها، مالیات و استردادها با فیلتر دوره و خروجی.', icon: FileText, at: '۷.۱د' },
+  { title: 'گزارش‌های مالی', description: 'درآمد، تخفیف‌ها، مالیات و استردادها در هر بازه، با فیلتر دوره و خروجی CSV.', icon: FileText, href: FINANCE_REPORTS },
 ];
 
 export async function FinanceOverviewPage() {

@@ -1,17 +1,25 @@
 # وضعیت فعلی پروژه
 
-> **هر جلسه‌ی کار (انسان یا هوش مصنوعی) از این فایل شروع می‌شود.** آخرین به‌روزرسانی: 2026-12-18
+> **هر جلسه‌ی کار (انسان یا هوش مصنوعی) از این فایل شروع می‌شود.** آخرین به‌روزرسانی: 2026-12-18 (۷.۱د)
 
 ## کجا هستیم
 
 | مورد | مقدار |
 | --- | --- |
 | فاز | ۷ — ابزارها (مالی، تیکت، گزارش‌ها) |
-| نقطه‌ی بازبینی فعلی | ۷.۱ج — سفارش‌ها، تراکنش‌ها، استرداد و سابقه‌ی مالی هر شرکت برای مدیر مالی (P-58)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
-| شاخه / PR | `checkpoint/7.1c-refunds` / PR #41 |
-| نقطه‌ی قبلی | ۷.۱ب ادغام شد ([PR #40](https://github.com/drstartup1999/radaraccelerator.ir/pull/40)، bca1b46) |
-| نقطه‌ی بعدی | ۷.۱د — گزارش‌های مالی (درآمد، تخفیف، مالیات، استرداد با فیلتر دوره) و خروجی CSV/Excel با مجوز `reports.export`؛ شاخه‌ی `checkpoint/7.1d-finance-reports` |
+| نقطه‌ی بازبینی فعلی | ۷.۱د — گزارش‌های مالی و خروجی CSV (P-59)؛ با اجازه‌ی hamed (D-10) بعد از CI سبز ادغام می‌شود |
+| شاخه / PR | `claude/project-thread-wz8ob1` / PR #42 |
+| نقطه‌ی قبلی | ۷.۱ج ادغام شد ([PR #41](https://github.com/drstartup1999/radaraccelerator.ir/pull/41)، dfdc7b2) |
+| نقطه‌ی بعدی | ۷.۲ — تیکتینگ شرکت و ادمین (ماژول `support`)؛ مشخصات در `docs/specs/12-global-support-ticketing.md` |
 | میزبانی | گردو کلاد + radaraccelerator.ir (D-11)؛ Dockerfileها آماده، پروژه‌ی گردو هنوز ساخته نشده |
+
+## آن‌چه در ۷.۱د ساخته شد
+
+- قراردادها (`finance.ts`): `FINANCE_REPORT_MAX_DAYS` (۷۳۱)، `FINANCE_EXPORT_MAX_ROWS`، پیش‌تنظیم‌های بازه (`financeReportPreset`)، `financeReportQuerySchema`/`financeExportQuerySchema`، دسته‌بندی نمودار (`financeBuckets`، `financeBucketOf`، `financeBucketLabel`)، نمای `FinanceReport`، `csvCell`/`toCsv` (BOM، CRLF، خنثی‌سازی فرمول). مجوز تازه‌ی `finance.export` در `access.ts` (ردیف اضافه‌ی بخش مالی).
+- داده: Migration `20261219260000_finance_export` (فقط افزودن `finance.export` به پروفایل‌های `full_admin` و `financial_admin`). Seed هم به‌روز شد.
+- API: `FinanceReportsService` (`reports.service.ts`)؛ مسیرها زیر `/admin/finance`: GET `reports` (finance.view)، GET `reports/export?kind=orders|payments|refunds` (finance.export، CSV). Audit: `finance.exported`.
+- وب: `components/finance/reports.tsx` و `report-filters.tsx`؛ مسیر `/admin/finance/reports`؛ زبانه‌ی «گزارش‌ها»؛ کارت خلاصه‌ی مالی حالا به گزارش‌ها می‌رود؛ پیوند «گزارش مالی شرکت» در سابقه‌ی مالی. `BarChart` در `packages/ui` برچسب‌های محور را وقتی زیادند یکی‌درمیان نشان می‌دهد.
+- تست: سناریوی P-59 در تست‌های API (۱۳۹/۱۳۹)، contracts ۷۳/۷۳، `e2e/finance-report.spec.ts` (پروژه‌ی `finance`)، اسکرین‌شات‌ها در `docs/reviews/7.1d/`. تصویرها با `DATABASE_URL` تاریخ سفارش‌های آزمایشی را با psql به عقب می‌برند تا نمودار یک ماه واقعی نشان دهد. پاک‌سازی محلی پیش از تصویر مثل ۷.۱ج.
 
 ## آن‌چه در ۷.۱ج ساخته شد
 
@@ -336,7 +344,7 @@
 
 ## قدم بعدی دقیقاً چیست
 
-1. ۷.۱ب را روی شاخه‌ی `checkpoint/7.1b-orders` بساز: کاتالوگ دوره‌های در حال فروش برای شرکت (زیر «برنامه و آموزش»)، سفارش با Snapshot قیمت، تخفیف و مالیات، پیش‌فاکتور، پرداخت با درگاه آزمایشی (بازگشت + تأیید سمت سرور، idempotent، تلاش دوباره)، فاکتور نهایی و رسید جدا، «سفارش‌ها و پرداخت‌ها» برای شرکت، و دسترسی شرکت به دوره‌ی خریده‌شده (پیشرفت آموزشی فعلاً به Enrollment بسته است؛ برای خریدار بیرون از برنامه باید یادگیرنده‌ی شرکت ساخته شود). شرکت‌کننده‌ی برنامه‌ای که دوره در آن است برای آن دوره پول نمی‌دهد (Finance §2). بعد ۷.۱ج، ۷.۲ تیکتینگ و ۷.۳ گزارش‌ساز/ورود و خروج/پشتیبان/CRM (نمای مدیر روی مشکلات شرکت‌ها، P-55).
+1. ۷.۲ تیکتینگ را بساز (ماژول `support` که فعلاً فقط manifest دارد): تیکت شرکت (همه‌ی اعضای شرکت تیکت‌های شرکت را می‌بینند)، دسته، اولویت عادی/مهم/فوری، وضعیت باز/در حال بررسی/منتظر کاربر/پاسخ داده شد/بسته، پیوست، سابقه، زمان اولین پاسخ و حل، تخصیص عمومی یا اختصاصی، پاسخ‌های آماده، امتیاز رضایت، ساعات کاری، گزارش عملکرد؛ فقط شرکت و مدیر. بعد ۷.۳ گزارش‌ساز/ورود و خروج/پشتیبان/CRM (نمای مدیر روی مشکلات شرکت‌ها، P-55).
 2. اگر hamed پروژه‌ی گردو را ساخت: طبق `docs/deployment/gerdoo.md` محیط Staging را راه بینداز و لینک بده.
 3. اگر لوگوی SVG رسید، فایل‌ها با بخش فایل‌ها بارگذاری و در «هویت بصری» نشان داده می‌شوند.
 
@@ -359,7 +367,8 @@
 ## نکات فنی برای جلسه‌ی بعد
 
 - Prisma اجازه نمی‌دهد هوش مصنوعی `migrate reset` اجرا کند؛ تست‌ها دیتابیسی را که نامش به `_test` ختم می‌شود خودشان خالی می‌کنند.
-- مرورگر Playwright در محیط ابری Claude دانلود نمی‌شود؛ از `PW_CHROME_PATH=/usr/bin/google-chrome` استفاده کن.
+- مرورگر Playwright در محیط ابری Claude دانلود نمی‌شود؛ از `PW_CHROME_PATH=/usr/bin/google-chrome` یا (اگر نبود) `PW_CHROME_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome` استفاده کن. Postgres محلی: `service postgresql start` و کاربر `radar`.
+- قبل از راه‌اندازی دوباره‌ی وب هر دو را ببند: `pkill -f next-server; pkill -f web/server.js`؛ وگرنه سرور قدیمی پورت را نگه می‌دارد و صفحه‌ها «couldn’t load» می‌شوند.
 - بعد از `pnpm build` وب: `rm -rf .next/standalone/apps/web/.next/static` و بعد کپی static؛ وگرنه کپی تودرتو می‌شود و chunkها ۴۰۴ می‌دهند. سرور قدیمی با `pkill -f next-server` بسته می‌شود.
 - صفحه‌های پنل زیر `admin/loading.tsx` استریم می‌شوند؛ `notFound()` آن‌جا کد ۲۰۰ با صفحه‌ی «پیدا نشد» می‌دهد، پس تست مرورگر متن را بررسی کند نه کد.
 - تست‌های e2e فرم تماس با سقف ۵ پیام در ساعت گیر می‌کنند؛ API محلی را با `CONTACT_MAX_PER_IP_HOUR=10000` اجرا کن (در production همیشه ۵).
