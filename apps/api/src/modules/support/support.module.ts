@@ -8,12 +8,13 @@ import { AdminSupportController, AdminSupportDeskController, CompanySupportContr
 import { SupportDeskService } from './support-desk.service.js';
 import { SupportReportsService } from './support-reports.service.js';
 import { SupportService } from './support.service.js';
+import { SupportDashboardWidget } from './dashboard-widget.js';
 
 /** Support & ticketing (7.2a, P-60): one ticket core for the company and admin workspaces. */
 @Module({
   imports: [AccessModule, IdentityModule, CompaniesModule, FilesModule],
   controllers: [CompanySupportController, AdminSupportController, AdminSupportDeskController],
-  providers: [SupportService, SupportDeskService, SupportReportsService, SupportReportSource],
+  providers: [SupportService, SupportDeskService, SupportReportsService, SupportReportSource, SupportDashboardWidget],
   exports: [SupportService],
 })
 export class SupportModule {}

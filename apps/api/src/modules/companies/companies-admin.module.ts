@@ -12,6 +12,7 @@ import { AdmissionDecisionsService } from './admission-decisions.service.js';
 import { CompaniesAdminService } from './companies-admin.service.js';
 import { CompaniesModule } from './companies.service.js';
 import { CompaniesReportSource } from './report-source.js';
+import { CompaniesDashboardWidgets } from './dashboard-widget.js';
 
 /** Admin › Companies. Reading needs companies.view (the nav item); tagging coaches needs companies.manage. */
 @Controller('admin/companies')
@@ -94,6 +95,6 @@ export class ProgramApplicantsController {
 @Module({
   imports: [AccessModule, IdentityModule, ProgramsModule, AdmissionModule, CompaniesModule],
   controllers: [CompaniesAdminController, ProgramApplicantsController],
-  providers: [CompaniesAdminService, AdmissionDecisionsService, CompaniesReportSource],
+  providers: [CompaniesAdminService, AdmissionDecisionsService, CompaniesReportSource, CompaniesDashboardWidgets],
 })
 export class CompaniesAdminModule {}

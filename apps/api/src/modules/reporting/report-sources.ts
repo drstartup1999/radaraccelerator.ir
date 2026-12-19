@@ -1,4 +1,5 @@
 import { Global, Injectable, Module } from '@nestjs/common';
+import { DashboardWidgetRegistry } from './dashboard-widgets.js';
 import { ImportTargetRegistry } from './import-targets.js';
 import { REPORT_MAX_ROWS, type AdminPermission, type ReportFieldDef, type BuilderRow } from '@radar/contracts';
 
@@ -50,7 +51,7 @@ export class ReportSourceRegistry {
 }
 
 @Global()
-@Module({ providers: [ReportSourceRegistry, ImportTargetRegistry], exports: [ReportSourceRegistry, ImportTargetRegistry] })
+@Module({ providers: [ReportSourceRegistry, ImportTargetRegistry, DashboardWidgetRegistry], exports: [ReportSourceRegistry, ImportTargetRegistry, DashboardWidgetRegistry] })
 export class ReportSourcesModule {}
 
 /** Enum options from a label map, in its order. */

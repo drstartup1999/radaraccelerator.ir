@@ -3563,3 +3563,37 @@ describe('in-app notifications (P-69)', () => {
     await http().get('/workspace/company/announcements').set('Cookie', await signIn('09000000011')).expect(403);
   });
 });
+
+describe('admin dashboard (8.2a)', () => {
+  it('shows each area only to admins allowed to see it, collects pending actions, and is closed to other roles', async () => {
+    const keys = (b: { widgets: { key: string }[] }) => b.widgets.map((w) => w.key).sort();
+    const superAdmin = await http().get('/admin/dashboard').set('Cookie', await signIn('09000000021')).expect(200);
+    expect(keys(superAdmin.body)).toEqual(['acceleration', 'activity', 'admission', 'announcements', 'calendar', 'companies', 'contact', 'finance', 'partners', 'programs', 'support']);
+    expect(superAdmin.body.failed).toEqual([]);
+    for (const w of superAdmin.body.widgets) {
+      expect(w.title).toBeTruthy();
+      expect(w.href).toMatch(/^\/admin/);
+      for (const m of w.metrics) expect(Number.isInteger(m.value)).toBe(true);
+    }
+    // Every listed action comes from an action metric above zero.
+    for (const a of superAdmin.body.actions) expect(a.value).toBeGreaterThan(0);
+
+    // A new contact message shows up as pending work.
+    const msg = await prisma.client.contactMessage.create({ data: { name: 'آزمون داشبورد', phone: '09120000000', topic: 'other', message: 'پیام آزمایشی برای داشبورد مدیر.' } });
+    try {
+      const after = await http().get('/admin/dashboard').set('Cookie', await signIn('09000000021')).expect(200);
+      expect(after.body.actions.find((a: { label: string }) => a.label === 'پیام تماس خوانده‌نشده')?.value).toBeGreaterThan(0);
+    } finally {
+      await prisma.client.contactMessage.delete({ where: { id: msg.id } });
+    }
+
+    // Profiles see only their areas: finance admin → finance; support agent → support and announcements.
+    const finance = await http().get('/admin/dashboard').set('Cookie', await signIn('09000000022')).expect(200);
+    expect(keys(finance.body)).toEqual(['finance']);
+    const support = await http().get('/admin/dashboard').set('Cookie', await signIn('09000000024')).expect(200);
+    expect(keys(support.body)).toEqual(['announcements', 'support']);
+
+    await http().get('/admin/dashboard').set('Cookie', await signIn('09000000011')).expect(403);
+    await http().get('/admin/dashboard').set('Cookie', await signIn('09000000003')).expect(403);
+  });
+});

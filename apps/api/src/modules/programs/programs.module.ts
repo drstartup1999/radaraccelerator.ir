@@ -4,6 +4,7 @@ import {
   programPublicInfoSchema,
   type PublicProgram,
   type PublicProgramDetail,
+  type ProgramStatus,
   type PublicProgramStatus,
 } from '@radar/contracts';
 import { Public } from '../../core/http.js';
@@ -12,6 +13,7 @@ import { AccessModule } from '../access/access.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ProgramsAdminController } from './programs-admin.controller.js';
 import { ProgramsAdminService } from './programs-admin.service.js';
+import { ProgramsDashboardWidget } from './dashboard-widget.js';
 
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -95,6 +97,11 @@ export class ProgramsService {
     return { id: p.id, title: p.title, path: pub.path, applyUntil: pub.applyUntil, applicationOpen: (ALL as readonly string[]).includes(p.status) && pub.applicationOpen };
   }
 
+  /** Programs in the given states, for dashboards (8.2a). */
+  async withStatus(statuses: ProgramStatus[]): Promise<{ id: string; title: string; status: ProgramStatus }[]> {
+    return this.prisma.client.program.findMany({ where: { status: { in: statuses } }, select: { id: true, title: true, status: true }, orderBy: { createdAt: 'desc' }, take: 50 });
+  }
+
   /** Every program for filters, newest first. */
   async options(): Promise<{ id: string; title: string }[]> {
     return this.prisma.client.program.findMany({ select: { id: true, title: true }, orderBy: { createdAt: 'desc' }, take: 200 });
@@ -152,7 +159,7 @@ export class ProgramsController {
 @Module({
   imports: [AccessModule, IdentityModule],
   controllers: [ProgramsController, ProgramsAdminController],
-  providers: [ProgramsService, ProgramsAdminService],
+  providers: [ProgramsService, ProgramsAdminService, ProgramsDashboardWidget],
   exports: [ProgramsService],
 })
 export class ProgramsModule {}
