@@ -2,6 +2,10 @@
 
 جدیدترین در بالا.
 
+## 2026-12-20
+
+- **رفع خطای نصب وابستگی‌ها در استقرار:** ساخت سرویس `radar-accelerator` با `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` (بخش `overrides`) متوقف می‌شد. علت: سازنده‌ی سرور pnpm 9 دارد و pnpm 9 `overrides` را فقط از `package.json` می‌خواند، نه از `pnpm-workspace.yaml` (جایی که در ۸.۱الف گذاشته شده بود). پس از نظر pnpm 9 هیچ override وجود نداشت و با lockfile نمی‌خواند. `overrides` به `package.json` زیر `pnpm.overrides` منتقل شد؛ مقدارها و `pnpm-lock.yaml` تغییری نکردند. `pnpm install --frozen-lockfile` با pnpm 9.15.9 و 10.28.0 بدون خطا اجرا شد. فقط اجرای `pnpm install --no-frozen-lockfile` مشکل را حل نمی‌کرد، چون lockfile با pnpm 10 از قبل همگام بود.
+
 ## 2026-12-19
 
 - **PR #42 (۷.۱د) و PR #43 (۷.۲الف تا ۷.۴ج) ادغام شدند**، هر دو با تأیید hamed. بقیه‌ی فاز ۷ یک PR شد، چون بخش‌ها روی هم ساخته شده بودند و فایل‌های مشترک داشتند. CI در PR #43 دو بار قرمز شد و هر دو رفع شد:
